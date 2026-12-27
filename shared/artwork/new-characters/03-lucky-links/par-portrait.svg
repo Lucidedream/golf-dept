@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="66 -74 1000 1000" width="1024" height="1024"><title>Par portrait / Lucky Links</title><rect x="66" y="-74" width="1000" height="1000" fill="#f6dc90"/><defs><path id="num" d="M352 156 C470 146 560 146 640 156 C772 172 848 262 844 392 C840 528 744 616 610 620 C580 621 556 622 536 622 C524 622 518 630 519 644 C522 710 526 770 534 818 C538 846 526 856 500 858 C440 864 390 864 338 858 C314 855 304 844 304 818 C312 620 312 400 304 204 C303 172 318 158 352 156Z M534 356 C520 356 514 364 514 380 C516 410 516 430 514 452 C514 466 522 474 536 474 C566 476 590 474 610 470 C646 462 660 440 658 412 C654 380 630 360 600 357 C576 355 556 355 534 356Z"/><clipPath id="coat"><use xlink:href="#num"/></clipPath></defs><g fill="#fef9f5" stroke="#073f30" stroke-linejoin="round" stroke-linecap="round" stroke-width="17">
+<g id="depth" fill="#073f30">
+<use xlink:href="#num" x="1" y="1"/>
+<use xlink:href="#num" x="2" y="3"/>
+<use xlink:href="#num" x="3" y="4"/>
+<use xlink:href="#num" x="4" y="6"/>
+<use xlink:href="#num" x="5" y="7"/>
+<use xlink:href="#num" x="6" y="9"/>
+<use xlink:href="#num" x="7" y="11"/>
+<use xlink:href="#num" x="8" y="12"/>
+<use xlink:href="#num" x="9" y="14"/>
+<use xlink:href="#num" x="10" y="15"/>
+<use xlink:href="#num" x="11" y="17"/>
+<use xlink:href="#num" x="12" y="18"/>
+<use xlink:href="#num" x="13" y="20"/>
+<use xlink:href="#num" x="14" y="22"/>
+<use xlink:href="#num" x="15" y="23"/>
+<use xlink:href="#num" x="16" y="25"/>
+<use xlink:href="#num" x="17" y="26"/>
+<use xlink:href="#num" x="18" y="28"/>
+<use xlink:href="#num" x="19" y="29"/>
+<use xlink:href="#num" x="20" y="31"/>
+<use xlink:href="#num" x="21" y="33"/>
+<use xlink:href="#num" x="22" y="34"/>
+<use xlink:href="#num" x="23" y="36"/>
+<use xlink:href="#num" x="24" y="37"/>
+<use xlink:href="#num" x="25" y="39"/>
+<use xlink:href="#num" x="26" y="40"/>
+<use xlink:href="#num" x="27" y="42"/>
+<use xlink:href="#num" x="28" y="44"/>
+<use xlink:href="#num" x="29" y="45"/>
+<use xlink:href="#num" x="30" y="47"/>
+<use xlink:href="#num" x="31" y="48"/>
+<use xlink:href="#num" x="32" y="50"/>
+<use xlink:href="#num" x="33" y="51"/>
+<use xlink:href="#num" x="34" y="53"/>
+<use xlink:href="#num" x="35" y="55"/>
+<use xlink:href="#num" x="36" y="56"/>
+<use xlink:href="#num" x="37" y="58"/>
+<use xlink:href="#num" x="38" y="59"/>
+<use xlink:href="#num" x="39" y="61"/>
+<use xlink:href="#num" x="40" y="62"/>
+<use xlink:href="#num" x="41" y="64"/>
+<use xlink:href="#num" x="42" y="66"/>
+<use xlink:href="#num" x="43" y="67"/>
+<use xlink:href="#num" x="44" y="69"/>
+<use xlink:href="#num" x="45" y="70"/>
+<use xlink:href="#num" x="46" y="72"/>
+<use xlink:href="#num" x="47" y="73"/>
+<use xlink:href="#num" x="48" y="75"/>
+<use xlink:href="#num" x="49" y="77"/>
+<use xlink:href="#num" x="50" y="78"/>
+<use xlink:href="#num" x="51" y="80"/>
+<use xlink:href="#num" x="52" y="81"/>
+<use xlink:href="#num" x="53" y="83"/>
+<use xlink:href="#num" x="54" y="84"/>
+<use xlink:href="#num" x="55" y="86"/>
+<use xlink:href="#num" x="56" y="88"/>
+</g>
+<use xlink:href="#num" fill="#fef9f5"/><g clip-path="url(#coat)"></g><use xlink:href="#num" fill="none"/>
+<g id="outfit"><clipPath id="cloth"><path d="M298 716 C340 752 390 766 440 766 C480 766 512 756 538 736 C600 752 648 794 650 852 C650 930 572 974 450 974 C328 974 252 930 252 852 C252 796 270 750 298 716Z"/></clipPath><g clip-path="url(#cloth)"><g transform="translate(446 766) scale(.76 .74)"><path d="M-400 -160 H400 V420 H-400Z" fill="#078657" stroke="none"/><path d="M-340 -110 C-230 -10 -110 4 0 4 C130 4 240 -40 350 -130" transform="translate(0 92)" fill="none" stroke="#fff5dd" stroke-width="46" stroke-linecap="butt"/>
+<path d="M-340 -110 C-230 -10 -110 4 0 4 C130 4 240 -40 350 -130" transform="translate(0 92)" fill="none" stroke="#f6bc40" stroke-width="14" stroke-linecap="butt"/>
+<path d="M-340 -110 C-230 -10 -110 4 0 4 C130 4 240 -40 350 -130" transform="translate(0 158)" fill="none" stroke="#fff5dd" stroke-width="46" stroke-linecap="butt"/>
+<path d="M-340 -110 C-230 -10 -110 4 0 4 C130 4 240 -40 350 -130" transform="translate(0 158)" fill="none" stroke="#f6bc40" stroke-width="14" stroke-linecap="butt"/>
+<path d="M-340 90 C-290 230 -140 290 0 290 C160 290 300 230 350 80" transform="translate(0 -8)" fill="none" stroke="#f6bc40" stroke-width="16" stroke-linecap="butt"/>
+<g stroke-width="12"><path d="M-170 -80 L-136 14 L-66 70 L2 10 L-10 -50Z" fill="#fff5dd"/><path d="M190 -110 L158 6 L74 68 L2 10 L10 -50Z" fill="#fff5dd"/></g>
+<g transform="translate(150 226) rotate(-8) scale(1.2)"><g fill="#f6bc40" stroke="none"><circle cy="-17" r="15"/><circle cx="-17" cy="5" r="15"/><circle cx="17" cy="5" r="15"/><path d="M-4 0 H4 Q4 22 16 32 L6 36 Q-6 20 -4 0Z"/></g></g></g></g><path d="M298 716 C340 752 390 766 440 766 C480 766 512 756 538 736 C600 752 648 794 650 852 C650 930 572 974 450 974 C328 974 252 930 252 852 C252 796 270 750 298 716Z" fill="none"/></g>
+<path d="M534 356 C520 356 514 364 514 380 C516 410 516 430 514 452 C514 466 522 474 536 474 C566 476 590 474 610 470 C646 462 660 440 658 412 C654 380 630 360 600 357 C576 355 556 355 534 356Z" fill="#073f30"/>
+<g id="eyes" transform="translate(580 278)"><path d="M-20 -8 Q0 -16 20 -6" fill="none" stroke-width="13"/>
+<ellipse cx="-47" cy="0" rx="35" ry="49" transform="rotate(4 -47 0)"/><ellipse cx="48" cy="9" rx="35" ry="49" transform="rotate(4 48 9)"/>
+<path d="M-39 -26 C-9 -28 -11 40 -38 40 C-65 36 -63 -22 -39 -26Z M56 -17 C86 -19 84 49 57 49 C30 45 32 -13 56 -17Z" fill="#073f30" stroke="none"/></g>
+<g id="hat" transform="translate(574 184) rotate(-2) scale(-1.24 1.24)" stroke-width="12.9032">
+<path d="M-120 -40 C-200 -40 -258 -20 -286 10 C-292 32 -230 42 -170 34 C-110 28 -60 16 -10 2Z" fill="#0a6b49"/><path d="M-214 10 C-236 -40 -130 -112 0 -132 C130 -146 236 -92 232 36 C230 66 204 80 180 62 C110 8 -40 -14 -214 10Z" fill="#078657"/><clipPath id="hatclip"><path d="M-214 10 C-236 -40 -130 -112 0 -132 C130 -146 236 -92 232 36 C230 66 204 80 180 62 C110 8 -40 -14 -214 10Z"/></clipPath><g clip-path="url(#hatclip)"><g transform="translate(60 -66) rotate(8) scale(1.3)"><g fill="#f6bc40" stroke="none"><circle cy="-17" r="15"/><circle cx="-17" cy="5" r="15"/><circle cx="17" cy="5" r="15"/><path d="M-4 0 H4 Q4 22 16 32 L6 36 Q-6 20 -4 0Z"/></g></g></g><path d="M-196 4 C-100 -22 -50 -84 4 -132 M4 -132 C120 -122 186 -50 190 62" fill="none" stroke-width="7.25806"/><path d="M-214 10 C-236 -40 -130 -112 0 -132 C130 -146 236 -92 232 36 C230 66 204 80 180 62 C110 8 -40 -14 -214 10Z" fill="none"/><path d="M-12 -134 Q6 -146 26 -134" fill="none"/>
+</g>
+</g></svg>
