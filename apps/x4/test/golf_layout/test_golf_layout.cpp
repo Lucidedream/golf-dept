@@ -6,6 +6,7 @@
 #include "GolfListNav.h"
 #include "GolfMajorLayout.h"
 #include "GolfMajorPrint.h"
+#include "GolfParPrint.h"
 #include "GolfPlayerSetupPolicy.h"
 #include "GolfUiLayout.h"
 
@@ -240,6 +241,13 @@ TEST(GolfClubhouse, HeroResumeAndReaderToolsUseDisjointTouchTargets) {
       for (const int header : {40, 56, 64}) {
         for (bool resume : {false, true}) {
           const auto layout = golfui::clubhouseLayout(safe, header, resume);
+          const auto monthly = golfart::parHomeRect(layout.print);
+          EXPECT_TRUE(inside(layout.print, monthly));
+          EXPECT_EQ(monthly.width, 400);
+          EXPECT_EQ(monthly.height, 162);
+          EXPECT_EQ(monthly.x + monthly.width / 2, layout.print.x + layout.print.width / 2);
+          EXPECT_GE(monthly.y - layout.print.y, 29 + 24 + 2);
+          EXPECT_LE(monthly.bottom(), layout.action.y - 2);
           EXPECT_GE(layout.hero.y, std::max(44, header));
           EXPECT_TRUE(inside(layout.hero, layout.print));
           EXPECT_TRUE(inside(layout.hero, layout.action));

@@ -2,12 +2,22 @@ diff --git a/src/CrossPointSettings.h b/src/CrossPointSettings.h
 index f7a9d49ebabd0e4cdaa3112f26b722bed94db429..de6e53feddce42cf8309e3a43d18a1c96660c2ba 100644
 --- a/src/CrossPointSettings.h
 +++ b/src/CrossPointSettings.h
-@@ -259,6 +259,9 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
+@@ -27,6 +27,9 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
+     QUICK_RESUME = 6,
+     TRANSPARENT_CUSTOM = 7,
+     COVER_TRANSPARENT = 8,
++#if defined(CROSSPOINT_GOLF) && FREEINK_DEVICE_X4PRO
++    CLUBHOUSE = 9,
++#endif
+     SLEEP_SCREEN_MODE_COUNT
+   };
+   enum SLEEP_SCREEN_COVER_MODE { FIT = 0, CROP = 1, SLEEP_SCREEN_COVER_MODE_COUNT };
+@@ -259,6 +262,9 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
    uint8_t sleepScreenCoverMode = FIT;
    // Sleep screen cover filter
    uint8_t sleepScreenCoverFilter = NO_FILTER;
 +#if defined(CROSSPOINT_GOLF) && FREEINK_DEVICE_X4PRO
-+  uint8_t golfMajorTheme = 0;  // Automatic, four fixed majors, rotation.
++  uint8_t golfMajorTheme = 6;  // Monthly Par; slots 0..5 retain the original artwork choices.
 +#endif
    // Status bar settings
    uint8_t statusBarChapterPageCount = 1;
@@ -27,7 +37,17 @@ index e5dde55a830d6369eb6027376f2d463b56dac26e..276fa7885bb436185df8a1ca767ad22e
  void forEachBaseSetting(SettingVisitor visit, void* context) {
    // Load and save walk this list, so every condition here must be fixed before
    // settings load. Runtime probes belong in getSettingsList().
-@@ -51,6 +55,10 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
+@@ -20,6 +24,9 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
+     values[CrossPointSettings::QUICK_RESUME] = StrId::STR_QUICK_RESUME;
+     values[CrossPointSettings::TRANSPARENT_CUSTOM] = StrId::STR_TRANSPARENT;
+     values[CrossPointSettings::COVER_TRANSPARENT] = StrId::STR_COVER_TRANSPARENT;
++#if defined(CROSSPOINT_GOLF) && FREEINK_DEVICE_X4PRO
++    values[CrossPointSettings::CLUBHOUSE] = StrId::STR_GOLF_CLUBHOUSE_LABEL;
++#endif
+     return values;
+   }();
+   static constexpr auto STATUS_BAR_CLOCK_VALUES = [] {
+@@ -51,6 +58,10 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
                           "refreshFrequency", StrId::STR_CAT_DISPLAY));
    emit(SettingInfo::Enum(StrId::STR_UI_THEME, &CrossPointSettings::uiTheme, homeThemeValues(), "uiTheme",
                           StrId::STR_CAT_DISPLAY));
@@ -38,6 +58,32 @@ index e5dde55a830d6369eb6027376f2d463b56dac26e..276fa7885bb436185df8a1ca767ad22e
    if (!BoardConfig::hasTouch())
      emit(SettingInfo::Toggle(StrId::STR_SUNLIGHT_FADING_FIX, &CrossPointSettings::fadingFix, "fadingFix",
                               StrId::STR_CAT_DISPLAY));
+diff --git a/src/activities/boot_sleep/SleepActivity.cpp b/src/activities/boot_sleep/SleepActivity.cpp
+--- a/src/activities/boot_sleep/SleepActivity.cpp
++++ b/src/activities/boot_sleep/SleepActivity.cpp
+@@ -25,6 +25,9 @@
+ 
+ #include "CrossPointSettings.h"
+ #include "CrossPointState.h"
++#if defined(CROSSPOINT_GOLF) && FREEINK_DEVICE_X4PRO
++#include "activities/golf/GolfParPrint.h"
++#endif
+ #include "activities/reader/ReaderUtils.h"
+ #include "components/UITheme.h"
+ #include "fontIds.h"
+@@ -707,6 +710,12 @@ void SleepActivity::onEnter() {
+   display.setInverted(false);
+ 
+   const uint8_t sleepScreen = SETTINGS.sleepScreen;
++#if defined(CROSSPOINT_GOLF) && FREEINK_DEVICE_X4PRO
++  if (sleepScreen == CrossPointSettings::CLUBHOUSE) {
++    golfart::drawParSleep(renderer);
++    return renderer.displayBuffer(kSleepClean);
++  }
++#endif
+   if (sleepScreen == CrossPointSettings::SLEEP_SCREEN_MODE::TRANSPARENT_CUSTOM ||
+       sleepScreen == CrossPointSettings::SLEEP_SCREEN_MODE::COVER_TRANSPARENT) {
+     // Transparent mode retains the current framebuffer. Materialize any
 diff --git a/src/activities/settings/OtaUpdateActivity.cpp b/src/activities/settings/OtaUpdateActivity.cpp
 index b3e54ada42b2ebc94f97564a6c500858957d93e5..4644798316892e5573416539c3d0744064cbf8c5 100644
 --- a/src/activities/settings/OtaUpdateActivity.cpp

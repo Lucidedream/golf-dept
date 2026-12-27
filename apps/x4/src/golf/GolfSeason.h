@@ -9,6 +9,7 @@ namespace golfseason {
 enum class Major : uint8_t { Masters, Pga, UsOpen, Open, Count };
 inline constexpr uint8_t AUTOMATIC = 0;
 inline constexpr uint8_t ROTATE = static_cast<uint8_t>(Major::Count) + 1;
+inline constexpr uint8_t MONTHLY_PAR = ROTATE + 1;
 
 constexpr uint8_t choice(const Major major) { return static_cast<uint8_t>(major) + 1; }
 
@@ -47,6 +48,51 @@ constexpr std::chrono::year_month_day calendarDay(const uint16_t dateYmd) {
   return {year{2000 + (dateYmd >> 9)}, month{(dateYmd >> 5) & 15u}, day{dateYmd & 31u}};
 }
 
+enum class ParPrint : uint8_t {
+  Frost,
+  Heart,
+  Clover,
+  Masters,
+  Pga,
+  Us,
+  Links,
+  Summer,
+  Club,
+  Spooky,
+  Harvest,
+  Christmas,
+  Count
+};
+
+struct ParEdition {
+  ParPrint print = ParPrint::Club;
+  uint8_t month = 0;
+  uint16_t year = 0;
+};
+
+// ClubAlmanac assigns the whole month of a major's final Sunday, not its opening week.
+constexpr ParEdition monthlyPar(const uint16_t dateYmd) {
+  const auto date = calendarDay(dateYmd);
+  if (!date.ok()) return {};
+  const auto month = static_cast<uint8_t>(unsigned(date.month()));
+  const auto year = static_cast<uint16_t>(int(date.year()));
+  auto print = static_cast<ParPrint>(month - 1);
+  for (unsigned i = 0; i < static_cast<unsigned>(Major::Count); ++i) {
+    const auto major = static_cast<Major>(i);
+    if (major == Major::Open && year == 2020) continue;
+    const std::chrono::year_month_day final{finalSunday(major, date.year())};
+    const auto scheduled = static_cast<ParPrint>(unsigned(final.month()) - 1);
+    // A month that already hosts a major keeps it (July 2016).
+    if (scheduled >= ParPrint::Masters && scheduled <= ParPrint::Links) continue;
+    const auto usual = static_cast<ParPrint>(static_cast<unsigned>(ParPrint::Masters) + i);
+    if (print == usual)
+      print = scheduled;
+    else if (print == scheduled)
+      print = usual;
+  }
+  return {print, month, year};
+}
+
 // Stamps cover Monday through Sunday, not the longer promotional artwork window.
 constexpr Major stampWeek(const uint16_t dateYmd, const uint16_t today) {
   using namespace std::chrono;
@@ -66,17 +112,17 @@ constexpr Edition select(const uint16_t dateYmd, const uint8_t preference, const
   using namespace std::chrono;
   const bool manual = preference > AUTOMATIC && preference < ROTATE;
   Major selected = manual ? static_cast<Major>(preference - 1) : rotation;
-  const auto local = calendarDay(dateYmd);
-  if (preference == ROTATE || !local.ok() || local.year() < year{2021}) return {selected};
+  const auto localDate = calendarDay(dateYmd);
+  if (preference == ROTATE || !localDate.ok() || localDate.year() < year{2021}) return {selected};
 
-  const sys_days today{local};
+  const sys_days today{localDate};
   if (!manual) {
     // Distance to the nearest tournament day. Later editions win ties.
     days best = days::max();
     for (int offset = -1; offset <= 1; ++offset) {
       for (unsigned i = 0; i < static_cast<unsigned>(Major::Count); ++i) {
         const auto major = static_cast<Major>(i);
-        const days delta = finalSunday(major, local.year() + years{offset}) - today;
+        const days delta = finalSunday(major, localDate.year() + years{offset}) - today;
         const days distance = delta < days{0} ? -delta : (delta > days{3} ? delta - days{3} : days{0});
         if (distance <= best) {
           best = distance;
@@ -87,8 +133,8 @@ constexpr Edition select(const uint16_t dateYmd, const uint8_t preference, const
   }
 
   // A past tournament can still be closest. Count down to its next edition.
-  auto sunday = finalSunday(selected, local.year());
-  if (sunday < today) sunday = finalSunday(selected, local.year() + years{1});
+  auto sunday = finalSunday(selected, localDate.year());
+  if (sunday < today) sunday = finalSunday(selected, localDate.year() + years{1});
   const auto first = sunday - days{3};
   const year_month_day opening{first};
   return {selected, static_cast<uint16_t>(int(opening.year())), static_cast<uint8_t>(unsigned(opening.month())),

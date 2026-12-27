@@ -17,7 +17,54 @@ golfseason::Edition editionOn(const char* date, const uint8_t preference = golfs
   EXPECT_TRUE(golfParseDate(date, ymd));
   return golfseason::select(ymd, preference, Major::Pga);
 }
+
+golfseason::ParEdition parOn(const char* date) {
+  uint16_t ymd = 0;
+  EXPECT_TRUE(golfParseDate(date, ymd));
+  return golfseason::monthlyPar(ymd);
+}
 }  // namespace
+
+TEST(GolfSeason, MonthlyParUsesCalendarMonthsWithoutChangingOtherMajorSurfaces) {
+  using golfseason::ParPrint;
+  constexpr ParPrint order[] = {ParPrint::Frost, ParPrint::Heart,  ParPrint::Clover,  ParPrint::Masters,
+                                ParPrint::Pga,   ParPrint::Us,     ParPrint::Links,   ParPrint::Summer,
+                                ParPrint::Club,  ParPrint::Spooky, ParPrint::Harvest, ParPrint::Christmas};
+  for (unsigned month = 1; month <= 12; ++month) {
+    const auto date = static_cast<uint16_t>((27 << 9) | (month << 5) | 1);
+    const auto edition = golfseason::monthlyPar(date);
+    EXPECT_EQ(edition.month, month);
+    EXPECT_EQ(edition.year, 2027);
+    EXPECT_EQ(edition.print, order[month - 1]);
+    EXPECT_EQ(golfseason::select(date, golfseason::MONTHLY_PAR, Major::Pga).major,
+              golfseason::select(date, golfseason::AUTOMATIC, Major::Pga).major);
+  }
+  EXPECT_EQ(parOn("2027-12-31").print, ParPrint::Christmas);
+  EXPECT_EQ(parOn("2028-01-01").print, ParPrint::Frost);
+  EXPECT_EQ(parOn("2028-02-29").print, ParPrint::Heart);
+}
+
+TEST(GolfSeason, MonthlyParSwapsTheEntireMovedFinalMonthAndKeepsMajorCollisions) {
+  using golfseason::ParPrint;
+  EXPECT_EQ(parOn("2028-07-31").print, ParPrint::Summer);
+  EXPECT_EQ(parOn("2028-08-01").print, ParPrint::Links);
+  EXPECT_EQ(parOn("2028-08-31").print, ParPrint::Links);
+  EXPECT_EQ(parOn("2029-07-01").print, ParPrint::Links);
+  EXPECT_EQ(parOn("2020-11-15").print, ParPrint::Masters);
+  EXPECT_EQ(parOn("2020-04-01").print, ParPrint::Harvest);
+  EXPECT_EQ(parOn("2020-08-01").print, ParPrint::Pga);
+  EXPECT_EQ(parOn("2020-09-01").print, ParPrint::Us);
+  EXPECT_EQ(parOn("2016-07-31").print, ParPrint::Links);
+}
+
+TEST(GolfSeason, MissingOrInvalidDateChoosesUndatedClubhousePrint) {
+  for (uint16_t date : {0, (27 << 9) | (2 << 5) | 29, (27 << 9) | (13 << 5) | 1}) {
+    const auto edition = golfseason::monthlyPar(date);
+    EXPECT_EQ(edition.print, golfseason::ParPrint::Club);
+    EXPECT_EQ(edition.month, 0);
+    EXPECT_EQ(edition.year, 0);
+  }
+}
 
 TEST(GolfSeason, MatchesClubhouseAcrossSeasonBoundariesAndTies) {
   EXPECT_EQ(editionOn("2026-11-27").major, Major::Open);

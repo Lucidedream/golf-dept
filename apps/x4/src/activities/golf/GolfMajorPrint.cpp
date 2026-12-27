@@ -56,8 +56,8 @@ bool HomeSeason::refreshDate() {
   lastDateCheck = now;
   const auto today = golfToday();
   if (today == localDay) return false;
-  localDay = today;
   RenderLock lock;
+  localDay = today;
   edition = golfseason::select(today, SETTINGS.golfMajorTheme, edition.major);
   return true;
 }

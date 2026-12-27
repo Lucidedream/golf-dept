@@ -8,8 +8,10 @@
 
 #include <cstdio>
 
+#include "CrossPointSettings.h"
 #include "GolfClubhouseLayout.h"
 #include "GolfNavigation.h"
+#include "GolfParPrint.h"
 #include "GolfReviewFormat.h"
 #include "GolfStrings.h"
 #include "components/UITheme.h"
@@ -41,6 +43,51 @@ void describeLiveRound(char* output, const size_t size) {
     snprintf(status, sizeof(status), "%s", tr(STR_GOLF_EM_DASH));
   }
   snprintf(output, size, tr(STR_GOLF_MENU_CONTEXT_FORMAT), round.currentHole + 1u, status);
+}
+
+void drawMonthlyPar(UiAppHost::UiScreen& screen, const fui::Rect band, const uint16_t localDay) {
+  static constexpr StrId TITLES[] = {
+      StrId::STR_GOLF_PAR_FROST,  StrId::STR_GOLF_PAR_HEART,   StrId::STR_GOLF_PAR_CLOVER,
+      StrId::STR_GOLF_MASTERS,    StrId::STR_GOLF_PGA,         StrId::STR_GOLF_US_OPEN,
+      StrId::STR_GOLF_THE_OPEN,   StrId::STR_GOLF_PAR_SUMMER,  StrId::STR_GOLF_PAR_CLUB,
+      StrId::STR_GOLF_PAR_SPOOKY, StrId::STR_GOLF_PAR_HARVEST, StrId::STR_GOLF_PAR_CHRISTMAS};
+  static constexpr StrId MONTHS[] = {StrId::STR_GOLF_JANUARY, StrId::STR_GOLF_FEBRUARY, StrId::STR_GOLF_MARCH,
+                                     StrId::STR_GOLF_APRIL,   StrId::STR_GOLF_MAY,      StrId::STR_GOLF_JUNE,
+                                     StrId::STR_GOLF_JULY,    StrId::STR_GOLF_AUGUST,   StrId::STR_GOLF_SEPTEMBER,
+                                     StrId::STR_GOLF_OCTOBER, StrId::STR_GOLF_NOVEMBER, StrId::STR_GOLF_DECEMBER};
+  static_assert(std::size(TITLES) == static_cast<unsigned>(golfseason::ParPrint::Count));
+  static_assert(std::size(MONTHS) == 12);
+  const auto edition = golfseason::monthlyPar(localDay);
+  auto& target = screen.target();
+  target.fill(band, WHITE);
+  const auto scene = golfart::parHomeRect(band);
+  auto header = band;
+  if (!scene.empty()) {
+    header.height = scene.y - band.y - 2;
+    target.bitmap(scene, golfart::parHomeScene(edition.print), fui::BitmapMode::Center);
+  }
+  auto style = screen.theme().bodyText;
+  style.color = fui::Color::Black;
+  style.bold = true;
+  style.align = fui::TextAlign::Center;
+  style.maxLines = 1;
+  const int16_t title = target.lineHeight(style.font);
+  const int16_t line = target.lineHeight(screen.theme().smallText.font);
+  const bool dated = edition.month && header.height >= title + line;
+  if (dated) {
+    header.y += (header.height - title - line) / 2;
+    header.height = title;
+  }
+  target.text(header,
+              edition.month ? I18N.get(TITLES[static_cast<uint8_t>(edition.print)]) : tr(STR_GOLF_CLUBHOUSE_LABEL),
+              style);
+  if (!dated) return;
+  char date[48];
+  snprintf(date, sizeof(date), tr(STR_GOLF_PAR_MONTH_FORMAT), I18N.get(MONTHS[edition.month - 1]),
+           static_cast<unsigned>(edition.year));
+  style.font = screen.theme().smallText.font;
+  style.bold = false;
+  target.text({header.x, header.bottom(), header.width, line}, date, style);
 }
 
 void drawEdition(UiAppHost::UiScreen& screen, const fui::Rect band, const golfseason::Edition& edition) {
@@ -133,7 +180,10 @@ void GolfClubhouse::draw(UiScreen& screen) {
       screen.frame().safeRect(), UITheme::getInstance().getMetrics().homeTopPadding, resumeDetail[0] != '\0');
   auto& target = screen.target();
   screen.frame().hit(layout.hero, SELECT, 0, fui::InputTouch);
-  drawEdition(screen, layout.print, season.edition);
+  if (SETTINGS.golfMajorTheme == golfseason::MONTHLY_PAR)
+    drawMonthlyPar(screen, layout.print, season.localDay);
+  else
+    drawEdition(screen, layout.print, season.edition);
   target.stroke(layout.hero, BLACK, 2);
 
   const auto bar = layout.action;
