@@ -11,6 +11,7 @@
 		14206CC4EC6643B38987387A /* ClubhouseTabs.swift in Sources */ = {isa = PBXBuildFile; fileRef = E50838A838C8440282A3DC1F /* ClubhouseTabs.swift */; };
 		4F4D40C853834BB9BD89DF21 /* ClubhouseView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46633BA550074D9E904CA0A3 /* ClubhouseView.swift */; };
 		7B2D94E16C0A4F5E9A31D801 /* GolfDesign.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B2D94E16C0A4F5E9A31D802 /* GolfDesign.swift */; };
+		A41D7C0E5B2F4E6F8C93D101 /* OpeningPutt.swift in Sources */ = {isa = PBXBuildFile; fileRef = A41D7C0E5B2F4E6F8C93D102 /* OpeningPutt.swift */; };
 		3767E7AF1E6845178671D7C1 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61E2E417022B4878A940B41B /* HomeView.swift */; };
 		56BEBB72C4674430A12226C5 /* ScoringView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50E2AE4E1C824F53B0671489 /* ScoringView.swift */; };
 		5821E6E224F448419F3767A3 /* HistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07410A20581747D4A7106827 /* HistoryView.swift */; };
@@ -39,6 +40,7 @@
 		61E2E417022B4878A940B41B /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		6A447AB641F643D294C5BB37 /* ScorecardTableView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScorecardTableView.swift; sourceTree = "<group>"; };
 		7B2D94E16C0A4F5E9A31D802 /* GolfDesign.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GolfDesign.swift; sourceTree = "<group>"; };
+		A41D7C0E5B2F4E6F8C93D102 /* OpeningPutt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpeningPutt.swift; sourceTree = "<group>"; };
 		83C20FE84D984AB297BF9040 /* ScorecardApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScorecardApp.swift; sourceTree = "<group>"; };
 		C2F0589465B844889A6F183C /* NewRoundView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewRoundView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -67,6 +69,7 @@
 			isa = PBXGroup;
 			children = (
 				7B2D94E16C0A4F5E9A31D802 /* GolfDesign.swift */,
+				A41D7C0E5B2F4E6F8C93D102 /* OpeningPutt.swift */,
 				61E2E417022B4878A940B41B /* HomeView.swift */,
 				E50838A838C8440282A3DC1F /* ClubhouseTabs.swift */,
 				46633BA550074D9E904CA0A3 /* ClubhouseView.swift */,
@@ -188,6 +191,7 @@
 				6FE982B5759A499FAB7E1F88 /* ScorecardApp.swift in Sources */,
 				C17B96F1103E45D0A47BF187 /* AppState.swift in Sources */,
 				7B2D94E16C0A4F5E9A31D801 /* GolfDesign.swift in Sources */,
+				A41D7C0E5B2F4E6F8C93D101 /* OpeningPutt.swift in Sources */,
 				3767E7AF1E6845178671D7C1 /* HomeView.swift in Sources */,
 				14206CC4EC6643B38987387A /* ClubhouseTabs.swift in Sources */,
 				4F4D40C853834BB9BD89DF21 /* ClubhouseView.swift in Sources */,

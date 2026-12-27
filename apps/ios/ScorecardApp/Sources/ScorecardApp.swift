@@ -8,11 +8,16 @@ struct ScorecardApp: App {
     @AppStorage("seasonalIcons") private var seasonalIcons = true
     @State private var updatingIcon = false
     @State private var today = Date.now
-    @State private var appState = AppState()
+    @State private var appState: AppState
+    @State private var showsOpening: Bool
     @State private var homePhotos: [String: String] = [:]
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
+        let state = AppState()
+        _appState = State(initialValue: state)
+        // A round in progress opens straight to Home, without the opening putt.
+        _showsOpening = State(initialValue: state.activeRound == nil)
         let bar = UINavigationBar.appearance()
         bar.titleTextAttributes = Self.titleAttributes(.headline)
         bar.largeTitleTextAttributes = Self.titleAttributes(.largeTitle)
@@ -54,6 +59,15 @@ struct ScorecardApp: App {
                 .environment(appState)
                 .environment(\.clubPalette, palette)
                 .tint(palette.accent)
+                .accessibilityHidden(showsOpening)
+                .overlay {
+                    if showsOpening {
+                        OpeningPutt(month: Calendar(identifier: .gregorian).component(.month, from: today)) {
+                            withAnimation(.easeOut(duration: 0.35)) { showsOpening = false }
+                        }
+                        .transition(.opacity)
+                    }
+                }
                 .onChange(of: seasonalIcons ? palette.theme.artwork : nil, initial: true) {
                     Task { await syncIcon() }
                 }

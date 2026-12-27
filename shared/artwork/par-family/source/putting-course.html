@@ -1,0 +1,78 @@
+<!DOCTYPE html><meta charset="utf-8"><body><script>
+// Renders the course behind Par 3's opening putt. par3-putting.sh saves the two images from the page's DOM.
+// Units match the Par 3 artwork: feet at y 1098, hole at (1300,1100). PuttCourse is x -400..2100, y 780..2180; PuttWide is the same
+// course at lower resolution, x -1400..3100, for landscape. Trees are y 500..800.
+const rnd=(s=>()=>((s=Math.imul(s^s>>>15,s|1)+0x6D2B79F5|0),((s^s>>>14)>>>0)/4294967296))(7);
+const N=512,G=Float32Array.from({length:N*N},rnd);
+const noise=(x,y)=>{const i=Math.floor(x),j=Math.floor(y);let u=x-i,v=y-j;u=u*u*(3-2*u);v=v*v*(3-2*v);const a=i&511,b=i+1&511,c=(j&511)*N,d=(j+1&511)*N;return (G[a+c]*(1-u)+G[b+c]*u)*(1-v)+(G[a+d]*(1-u)+G[b+d]*u)*v};
+const fbm=(x,y)=>noise(x,y)*.55+noise(x*2.1+9,y*2.1+4)*.3+noise(x*4.3+3,y*4.3+8)*.15;
+const step=(a,b,x)=>{x=Math.min(1,Math.max(0,(x-a)/(b-a)));return x*x*(3-2*x)};
+const mix=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
+const lit=(c,k)=>[c[0]*k,c[1]*k,c[2]*k];
+// An island green in the spirit of a famous par-3 17th: timber walls, one pot bunker, a grass walkway and a gallery on the far bank.
+const WALL=62,BANK=3650; // wall height above the water, and distance of the far bank
+const wob=(x,d,f,a)=>(fbm(x*f+31,d*f+17)-.5)*a;
+const green=(x,d)=>Math.pow(Math.pow(Math.abs(x+8)/(612+(d-1700)*.05),2.7)+Math.pow(Math.abs(d-1745)/700,2.7),1/2.7)+wob(x,d,.0022,.1); // <1 inside
+const path=(x,d)=>d>2050&&d<BANK+60?Math.abs(x+420+(d-2150)*.78+wob(0,d,.004,120))/(74+d*.012):9; // <1 on the walkway
+const land=(x,d)=>green(x,d)<1||path(x,d)<1||d>BANK+wob(x,9,.002,260);
+const sandAt=(x,d)=>Math.hypot((x-205)/122,(d-1200)/64)+wob(x,d,.012,.26);
+const timber=(x,d,f)=>{ // f runs from 0 at the cap to 1 at the waterline
+  const s=(x+d*.8)/24,i=Math.floor(s),e=Math.abs(s-i-.5)*2;
+  let c=lit(mix([128,96,64],[166,130,90],G[(i&511)+5*N]),.8+noise(s*3,f*9)*.3);
+  c=lit(c,1-.55*step(.78,1,e));c=lit(c,1.05-.5*step(.45,1,f));
+  return f<.17?lit([188,152,108],.88+noise(x*.05,d*.05)*.22):f<.23?lit(c,.5):c};
+function turf(px,y,x,d){
+  const far=step(1700,4000,d),g=Math.min(green(x,d),path(x,d)+.02),grain=noise(x*.16/(.6+far),d*.05),tuft=noise(px*.09,y*.045+noise(px*.03,y*.02)*4),lie=fbm(x*.0016+5,d*.0013);
+  const rough=lit(mix([66,122,50],[98,152,66],fbm(x*.007,d*.004)),.8+tuft*.3+grain*.12);
+  if(d>2600&&green(x,d)>1.2)return mix(rough,[150,186,130],far*.22);
+  let c=lit(mix([74,134,54],[98,156,66],lie),.84+grain*.16+tuft*.14);
+  if(g<.93){
+    const a=(x*.93+d*.26)/112,b=(d*.93-x*.2)/170,st=t=>step(-.16,.16,Math.sin(t*Math.PI));
+    let p=mix([116,178,76],[138,197,92],st(a)*.62+st(b)*.38);
+    p=lit(p,.95+(fbm(x*.0016+5.06,d*.0013)-lie)*2.4+(lie-.5)*.2+(grain-.5)*.075+(noise(x*.5,d*.17)-.5)*.05);
+    c=mix(c,p,1-step(.905,.92,green(x,d)));
+  }
+  const s=sandAt(x,d);
+  if(s<1.2){
+    if(s<1){c=lit(mix([236,216,166],[250,237,202],fbm(x*.01,d*.014)),.98+Math.sin(d*.34)*.02);
+      c=mix(c,[142,114,74],step(.9,1.1,sandAt(x,d+26))*.85);c=mix(c,[253,244,214],step(.88,1.05,sandAt(x,d-14))*.5)}
+    else c=mix(lit([84,146,58],.9+grain*.25),c,step(1.1,1.2,s));
+  }
+  return lit(c,1-.18*step(.97,1,g));
+}
+function ground(px,y){
+  const k=y-600,Z0=498/k,Z1=(498+WALL)/k,at=Z=>[(px-860)*Z,1500*Z];
+  let [x,d]=at(Z0);if(land(x,d))return turf(px,y,x,d);
+  for(let i=1;i<=14;i++){[x,d]=at(Z0+(Z1-Z0)*i/14);if(land(x,d)){
+    let a=(i-1)/14,b=i/14;for(let n=0;n<8;n++){const m=(a+b)/2;land(...at(Z0+(Z1-Z0)*m))?b=m:a=m} // find the wall face exactly
+    [x,d]=at(Z0+(Z1-Z0)*b);return d>BANK-300?lit(turf(px,y,x,d),.62):timber(x,d,b)}}
+  // Water: a mirror broken up by ripples, so the wall, bank and trees show in it.
+  const rip=fbm(x*.009+d*.004,d*.075),fine=noise(x*.03,d*.16),dx=(rip-.5)*34,lift=(fine-.5)*.35;
+  const near=step(1500,500,d);
+  let c=mix([88,146,150],[34,102,122],step(3300,1500,d));c=mix(c,[18,74,100],near*.75);
+  c=mix(c,[172,214,214],step(.55,.8,rip)*.3*(1-.4*near));
+  let hit=0;for(let i=1;i<=12&&!hit;i++){const Z=Z1+(Z1-Z0)*(i/12+lift*.6);const rx=(px+dx/Z1-860)*Z;if(land(rx,1500*Z))hit=1.05-i/12}
+  if(hit)c=mix(c,1500*Z1>BANK-420?[44,84,50]:lit([84,66,46],.8+fine*.4),.35+hit*.4);
+  c=mix(c,[46,88,60],step(2750,3550,d+(rip-.5)*500)*.62); // trees on the far bank
+  if(land(x,d+22*Z1))c=mix(c,[190,206,194],.3*fine);
+  return lit(c,.94+fine*.12);
+}
+function save(id,cv,type,q){const i=document.createElement('img');i.id=id;i.src=cv.toDataURL(type,q);document.body.append(i)}
+for(const [id,S,left,wide] of [["PuttCourse",1.5,-400,2500],["PuttWide",.6,-1400,4500]]){
+ const W=wide*S,H=1400*S,cv=document.createElement('canvas');cv.width=W;cv.height=H;const c=cv.getContext('2d'),im=c.createImageData(W,H),D=im.data;
+ for(let j=0,k=0;j<H;j++)for(let i=0;i<W;i++){const p=ground(left+(i+.5)/S,780+(j+.5)/S);D[k++]=p[0];D[k++]=p[1];D[k++]=p[2];D[k++]=255}
+ c.putImageData(im,0,0);c.scale(S,S);c.translate(-left,-780);
+ // the gallery
+ const coats=["#f4f1e6","#e9e4d2","#c9483a","#2f5d8c","#f0c74e","#27473a","#8db7d6","#e88f6a","#ffffff","#5b6b75"];
+ for(let r=0;r<3;r++)for(let x=-1400+r*4;x<3100;x+=9){const n=Math.abs(x*7+r*131),q=G[(n*31+r*977)%G.length|0],gap=noise(x*.006+r*.2,40);if(q<.2||gap<.36)continue;
+  const y=804+r*6+q*2;c.fillStyle="rgba(20,50,24,.35)";c.fillRect(x-3,y+6,8,2);c.fillStyle=coats[q*977%10|0];c.fillRect(x-2.6,y,5.2,7);c.fillStyle=q>.6?"#e2b08c":"#a8714d";c.beginPath();c.arc(x,y-2,2.1,0,7);c.fill()}
+ save(id,cv,'image/jpeg',id==="PuttWide"?.78:.84)}
+{const S=.9,cv=document.createElement('canvas');cv.width=2500*S;cv.height=300*S;const c=cv.getContext('2d');c.scale(S,S);c.translate(400,-500);
+ // Two rows of trees; the far row is paler. Both ends match when the picture is mirrored.
+ for(const [n,base,lo,hi,dark,light] of [[40,770,90,170,[96,142,112],[150,186,142]],[34,792,60,135,[52,98,58],[122,164,82]]])
+  for(let t=0;t<n;t++){const x=-440+t*2580/(n-1)+(rnd()-.5)*40,h=lo+(hi-lo)*rnd(),r=h*(.42+rnd()*.2),tone=.9+rnd()*.2,cy=base-h*.62;
+   c.fillStyle=`rgb(${lit(dark,tone*.8)})`;c.fillRect(x-r*.9,cy,r*1.8,820-cy);
+   for(let b=0;b<150;b++){const a=rnd()*6.283,q=Math.sqrt(rnd()),bx=Math.cos(a)*q*r,by=Math.sin(a)*q*h*.44,l=Math.min(1,Math.max(0,.45-by/h*.9-bx/r*.28+(rnd()-.5)*.35));
+    c.fillStyle=`rgb(${lit(mix(dark,light,l),tone).map(Math.round)})`;c.beginPath();c.arc(x+bx,cy+by,r*(.1+rnd()*.13),0,7);c.fill()}}
+ save('PuttTrees',cv,'image/png')}
+</script></body>

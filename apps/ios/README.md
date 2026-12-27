@@ -8,6 +8,14 @@ Native SwiftUI companion & backup app for the X4 Pro Golf Scorecard firmware. Sh
 - `apps/ios/ScorecardApp/` — Native SwiftUI iOS 17+ Xcode project (`ScorecardApp.xcodeproj`).
 - `shared/artwork/Golf.xcassets` — Home photos, posters, emblems and print textures. The app retains its own icon and color sets.
 
+## Opening animation
+
+On a cold launch Par 3 holes a putt in the current month's outfit on an island green while the camera moves in on the hole,
+then the app fades in after about three and a half seconds. Tap to skip. It does not play when a round is in progress, and Reduce Motion
+shows a still instead. [OpeningPutt](ScorecardApp/Sources/Views/OpeningPutt.swift) draws the scene.
+After editing a Par 3 figure or `putting-course.html`, regenerate the pictures from the repo root with
+`bash shared/artwork/par-family/source/par3-putting.sh` (requires Chrome or Edge; set `BROWSER` if it is not found).
+
 ## Home photographs
 
 Home draws from 28 bundled photographs and four original travel posters on launch
