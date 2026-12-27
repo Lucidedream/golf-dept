@@ -64,16 +64,19 @@ final class AlmanacTests: XCTestCase {
             .appendingPathComponent("../../../../../").standardizedFileURL
         let app = root.appendingPathComponent("apps/ios/ScorecardApp/Resources/Assets.xcassets")
         let shared = root.appendingPathComponent("shared/artwork/Golf.xcassets")
-        let data = try Data(contentsOf: app.appendingPathComponent("FlagPositions.dataset/FlagPositions.json"))
-        let atlas = try JSONDecoder().decode(Atlas.self, from: data)
-        let inventory = ClubTheme.allCases.flatMap(\.posters)
-        XCTAssertEqual(inventory.count, 39)
-        XCTAssertEqual(Set(inventory).count, inventory.count)
-        XCTAssertEqual(Set(inventory), Set(atlas.posters.keys))
-        for name in inventory {
-            let path = "\(name).imageset/\(name).jpg"
-            XCTAssertTrue([app, shared].contains { FileManager.default.fileExists(atPath: $0.appendingPathComponent(path).path) }, name)
-            XCTAssertTrue(atlas.posters[name]?.contains { $0.width > 0 } == true, name)
+        let sets = [("FlagPositions", ClubTheme.allCases.flatMap(\.classicPosters)),
+                    ("ParFlagPositions", ClubTheme.allCases.flatMap(\.posters))]
+        for (flags, inventory) in sets {
+            let data = try Data(contentsOf: app.appendingPathComponent("\(flags).dataset/\(flags).json"))
+            let atlas = try JSONDecoder().decode(Atlas.self, from: data)
+            XCTAssertEqual(inventory.count, 39)
+            XCTAssertEqual(Set(inventory).count, inventory.count)
+            XCTAssertEqual(Set(inventory), Set(atlas.posters.keys))
+            for name in inventory {
+                let path = "\(name).imageset/\(name).jpg"
+                XCTAssertTrue([app, shared].contains { FileManager.default.fileExists(atPath: $0.appendingPathComponent(path).path) }, name)
+                XCTAssertTrue(atlas.posters[name]?.contains { $0.width > 0 } == true, name)
+            }
         }
         XCTAssertTrue(ClubTheme.warmHeritage.posters.isEmpty && ClubTheme.monochrome.posters.isEmpty)
         for year in [2018, 2020, 2027, 2028] {

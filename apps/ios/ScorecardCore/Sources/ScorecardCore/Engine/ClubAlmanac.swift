@@ -37,7 +37,13 @@ public enum ClubTheme: String, CaseIterable, Sendable {
 
     public var appIconName: String? { artwork.map { $0 + "Icon" } }
 
-    public var posters: [String] {
+    /// The Par family prints on Home and in Travel Posters. Return `classicPosters` to go back to the originals.
+    public var posters: [String] { classicPosters.map { Self.parPrefix + $0 } }
+
+    public static let parPrefix = "Par"
+
+    /// The original grained travel prints. Every one has a Par family counterpart.
+    public var classicPosters: [String] {
         guard let artwork else { return [] }
         let first = artwork + "Poster"
         if self == .theOpen { return [first] }
@@ -67,7 +73,8 @@ public struct ClubAlmanac: Sendable {
 
     // The illustrated clubhouse stays with its print, not the current tournament host.
     public static func clubhouse(in poster: String) -> (name: String, location: String)? {
-        switch poster {
+        let prefix = ClubTheme.parPrefix
+        return switch poster.hasPrefix(prefix) ? String(poster.dropFirst(prefix.count)) : poster {
         case "FrostPoster3": ("Baltusrol Golf Club", "Springfield, New Jersey")
         case "HeartPoster3": ("The Riviera Country Club", "Pacific Palisades, California")
         case "CloverPoster2": ("Royal County Down Golf Club", "Newcastle, Northern Ireland")

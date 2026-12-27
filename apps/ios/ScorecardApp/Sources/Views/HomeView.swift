@@ -46,7 +46,7 @@ struct HomePhotoDeck {
     let posters: [String]
     let credits: [Photo]
 
-    private static let posterIDs = Set(ClubTheme.allCases.flatMap(\.posters))
+    private static let posterIDs = Set(ClubTheme.allCases.flatMap { $0.posters + $0.classicPosters })
 
     static func isPoster(_ name: String?) -> Bool {
         guard let name else { return false }

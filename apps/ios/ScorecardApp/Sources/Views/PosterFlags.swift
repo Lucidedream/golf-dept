@@ -1,3 +1,4 @@
+import ScorecardCore
 import SwiftUI
 import UIKit
 
@@ -12,6 +13,9 @@ enum PosterFlags {
         let style: String
         let x, y, width: Double
         let ink: Int
+        // Only the Par family cloth has an outline.
+        let line: Double?
+        let lineInk: Int?
         let origin: CGPoint
         let crop: CGRect
     }
@@ -20,6 +24,7 @@ enum PosterFlags {
         let placement: Placement
         let ground: Image
         let ink: Color
+        let line: Color?
         let outline: [CGPoint]
 
         init?(_ placement: Placement, atlas: CGImage, outlines: [String: [CGPoint]]) {
@@ -27,9 +32,13 @@ enum PosterFlags {
             self.placement = placement
             outline = points
             ground = Image(decorative: patch, scale: 1)
-            let rgb = placement.ink
-            ink = Color(red: Double(rgb >> 16) / 255, green: Double(rgb >> 8 & 255) / 255,
-                        blue: Double(rgb & 255) / 255)
+            ink = Self.color(placement.ink)
+            line = placement.lineInk.map(Self.color)
+        }
+
+        private static func color(_ rgb: Int) -> Color {
+            Color(red: Double(rgb >> 16) / 255, green: Double(rgb >> 8 & 255) / 255,
+                  blue: Double(rgb & 255) / 255)
         }
 
         func draw(in context: GraphicsContext, time: Double?) {
@@ -64,17 +73,23 @@ enum PosterFlags {
                 return light > 0 ? .white.opacity(0.18 * light) : .black.opacity(-0.22 * light)
             }
             cloth.fill(edge, with: .linearGradient(Gradient(colors: folds), startPoint: .zero, endPoint: CGPoint(x: 1, y: 0)))
+            if let line, let width = p.line {
+                cloth.stroke(edge, with: .color(line),
+                             style: StrokeStyle(lineWidth: width / p.width, lineCap: .round, lineJoin: .round))
+            }
         }
     }
 
-    private static let flags: [String: [Flag]] = {
-        guard let atlas = UIImage(named: "FlagGround")?.cgImage,
-              let data = NSDataAsset(name: "FlagPositions")?.data,
+    private static let flags = load("").merging(load(ClubTheme.parPrefix)) { classic, _ in classic }
+
+    private static func load(_ prefix: String) -> [String: [Flag]] {
+        guard let atlas = UIImage(named: prefix + "FlagGround")?.cgImage,
+              let data = NSDataAsset(name: prefix + "FlagPositions")?.data,
               let entries = try? JSONDecoder().decode(Atlas.self, from: data) else { return [:] }
         return entries.posters.mapValues { placements in
             placements.compactMap { Flag($0, atlas: atlas, outlines: entries.outlines) }
         }
-    }()
+    }
 
     static func draw(_ name: String, in context: GraphicsContext, time: Double?) {
         if name == "LinksPoster" {
