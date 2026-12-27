@@ -853,7 +853,12 @@ void GolfScoringActivity::loop() {
 void GolfScoringActivity::handleScoringTouch(const int x, const int y, const bool held) {
   const auto layout = scoringLayout();
   const GolfRound& round = session.getRound();
-  if (!held && golfui::contains(layout.hole, x, y)) {
+  const auto holeAction = golfui::scoringHoleAction(layout.hole, x, y, held);
+  if (holeAction == golfui::HoleBandAction::Scorecard) {
+    if (flushDirty()) openGolfLiveCard(*this, renderer, mappedInput);
+    return;
+  }
+  if (holeAction == golfui::HoleBandAction::RoundMenu) {
     openRoundMenu();
     return;
   }
@@ -947,9 +952,9 @@ void GolfScoringActivity::drawHoleBand(const golfui::ScoringLayout& layout) cons
   const int numberX = rect.x + rect.width / 4;
   golfDrawLargeNumber(renderer, numberX, golfui::scoringHoleDigitTop(rect, digitHeight), digitHeight, hole + 1);
   if (mappedInput.hasTouch()) {
-    const int dotsX = numberX + digitHeight * 2 / 3 + 8;
-    const int dotsY = golfui::scoringHoleDigitTop(rect, digitHeight) + digitHeight / 2;
-    for (int dot = 0; dot < 3; ++dot) renderer.fillRect(dotsX + dot * 8, dotsY - 2, 4, 4);
+    const auto target = golfui::scoringCardTarget(rect);
+    const auto& icon = icon_table_32;
+    blitIcon(renderer, icon, target.x + (target.width - icon.w) / 2, target.y + (target.height - icon.h) / 2, true);
   }
   char text[32];
   const int right = rect.x + rect.width - padding;
@@ -1140,7 +1145,7 @@ void GolfScoringActivity::drawTotals(const golfui::ScoringLayout& layout) const 
   const freeink::ui::Rect rect = layout.totals;
   const uint8_t hole = round.currentHole;
   const GolfScoringHoleDisplay display = golfScoringHoleDisplay(round, score, hole);
-  const char* labels[] = {tr(STR_GOLF_THRU), tr(STR_GOLF_HOLE), tr(STR_GOLF_TOTAL)};
+  const char* labels[] = {tr(STR_GOLF_THRU), tr(STR_GOLF_HOLE), tr(STR_GOLF_STROKE)};
   char values[3][8];
   snprintf(values[0], sizeof(values[0]), "%u", static_cast<unsigned>(golfThru(round, score)));
   if (round.par[hole] != 0) {

@@ -10,6 +10,7 @@
 #include <atomic>
 #include <cstdio>
 
+#include "GolfCardActivity.h"
 #include "GolfCourseMapActivity.h"
 #include "GolfCoursePickerActivity.h"
 #include "GolfHistoryRoundMenuActivity.h"
@@ -192,6 +193,16 @@ bool completeGolfEdit(ActivityManager& manager, GfxRenderer& renderer, MappedInp
   editReturnPlayer = GolfRound::NO_PLAYER;
   clearGolfRoundDirty();
   manager.replaceActivity(std::move(history));
+  return true;
+}
+
+bool openGolfLiveCard(Activity& parent, GfxRenderer& renderer, MappedInputManager& mappedInput) {
+  auto card = makeUniqueNoThrow<GolfCardActivity>(renderer, mappedInput);
+  if (!card) {
+    LOG_ERR("GOLF", "OOM: card activity");
+    return false;
+  }
+  parent.startActivityForResult(std::move(card), nullptr);
   return true;
 }
 

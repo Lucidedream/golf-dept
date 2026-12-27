@@ -51,9 +51,11 @@ main { display:grid; grid-template-columns:minmax(330px, 380px) minmax(0,1fr); g
 .battery { width:5.6cqw; height:3cqw; border:1px solid; padding:1px; position:relative }
 .battery::before { content:""; display:block; width:82%; height:100%; background:currentColor }
 .battery::after { content:""; position:absolute; left:100%; top:25%; height:50%; border-right:2px solid }
-.hole-band { position:relative; justify-content:flex-end; height:19.7cqw; border-bottom:1px solid; padding:0 3.75cqw; text-align:right; font-size:4cqw; line-height:1.5; font-weight:400 }
+.hole-band { position:relative; height:19.7cqw; border-bottom:1px solid }
+.hole-band [data-view=menu] { width:100%; height:100%; justify-content:flex-end; padding:0 3.75cqw; text-align:right; font-size:4cqw; line-height:1.5; font-weight:400 }
 .hole-band .digits { position:absolute; left:25%; transform:translateX(-50%); bottom:2.5cqw; height:10cqw }
-.hole-band .dots { position:absolute; left:33%; bottom:5cqw; letter-spacing:.5cqw; font-size:3.6cqw }
+.hole-band [data-view=card] { position:absolute; inset:0; margin:auto; width:calc(100cqw * 52 / 480); aspect-ratio:1 }
+.hole-band .icon { width:calc(100cqw * 32 / 480); height:auto }
 .field { flex:1; display:grid; grid-template-columns:repeat(3,1fr); position:relative; border-bottom:1px solid; min-height:0 }
 .field.inverted { flex:1.42 }
 .field:has(.fw) { grid-template-columns:2fr 2fr 1fr 1fr }
@@ -330,6 +332,7 @@ const paths = {
   phone:'M7 2h10q2 0 2 2v16q0 2-2 2H7q-2 0-2-2V4q0-2 2-2m4 17h2',
   reset:'M3 11a9 9 0 1 1 2 7M3 4v7h7',
   card:'M2 4h20v16H2zM2 9h20M2 14h20M9 9v11m6-11v11',
+  table:'M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2ZM3 9h18M3 15h18M12 3v18',
   left:'M15 5l-7 7 7 7', right:'M9 5l7 7-7 7', menu:'M3 5h18M3 12h18M3 19h18',
   flag:'M6 22V2l14 5-14 5M3 22h6',
   games:'M4 7h16l-2 12H6L4 7Zm8 0V2l6 2-6 2M7 12h10M12 12v7',
@@ -453,10 +456,11 @@ function nineTabs() {
     `<div class="segments">${['Front 9','Back 9'].map((label,i)=>
       `<button data-nine="${i}" aria-pressed="${nine===i}">${label}</button>`).join('')}</div>`;
 }
+let cardBack='menu';
 function deviceCard() {
   const holes=range(9,nine*9);
   const labels = items => items.map(v=>`<b>${v}</b>`).join('');
-  return `<div class="bar spread"><button data-view="menu">${icon('left')}Menu</button>
+  return `<div class="bar spread"><button data-view="${cardBack}">${icon('left')}${cardBack==='hole'?'Back':'Menu'}</button>
       <span>${archived?'History · Scorecard':'Scorecard'}</span></div>
     ${nineTabs()}
     <div class="device-card" style="--players:${players}">
@@ -594,10 +598,13 @@ function holePage() {
       ${players>1?`<button data-player="${(player+1)%players}" aria-label="Switch player">${name}${icon('right')}</button>`:name}
       <span class="course">Sanyang Golf Club</span><span>10:24</span>82%<i class="battery"></i>
     </div>
-    <button class="hole-band" data-view="menu" aria-label="Hole ${hole+1}, open round menu">
-      <span class="field-label">HOLE</span>${digits(hole+1)}<b class="dots">▪▪▪</b>
-      <span><b>PAR ${par[hole]}</b><br>${yards[hole]} YD<br>SI ${si[hole]}</span>
-    </button>
+    <div class="hole-band">
+      <button data-view="menu" aria-label="Hole ${hole+1}, open round menu">
+        <span class="field-label">HOLE</span>${digits(hole+1)}
+        <span><b>PAR ${par[hole]}</b><br>${yards[hole]} YD<br>SI ${si[hole]}</span>
+      </button>
+      <button data-view="card" data-back="hole" aria-label="Open scorecard">${icon('table')}</button>
+    </div>
     ${fields.map(([field,label])=>{
       const selected=focused===field;
       const zone=(delta,action,content='')=>`<button data-step="${field}:${delta}"
@@ -608,7 +615,7 @@ function holePage() {
         ${field==='outside' && par[hole]>=4 ? `<button class="fw" data-fw aria-label="Fairway hit">FW<i>${['','✓','×'][shot.fw||0]}</i></button>`:''}
       </div>`;
     }).join('')}
-    ${totalBand([['Thru',t.thru],['Hole',relative(gross(display)-par[hole])],['Total',t.total]])}
+    ${totalBand([['Thru',t.thru],['Hole',relative(gross(display)-par[hole])],['STROKE',t.total]])}
     ${strip()}`;
 }
 function holeReview() {
@@ -713,9 +720,11 @@ document.addEventListener('click',event=>{
   } else if (data.mode) {
     mode=data.mode;
     if (mode!=='phone') archived=mode==='history';
+    cardBack='menu';
     view=mode==='history'?'card':'hole';
     nine=Math.floor(hole/9);
   } else if (data.view) {
+    if(data.view==='card') cardBack=data.back||'menu';
     if(data.view==='games') gamesBack=view;
     view=data.view;
     nine=Math.floor(hole/9);
@@ -779,7 +788,7 @@ document.addEventListener('keydown',event=>{
   if (event.target.matches('select,input') || event.altKey || event.metaKey || event.ctrlKey) return;
   if (event.key==='ArrowLeft' || event.key==='ArrowRight') page(event.key==='ArrowLeft'?-1:1);
   if (event.key==='Escape') {
-    view=view==='games'?gamesBack:view==='card'||view==='recap'?'menu':'hole';
+    view=view==='games'?gamesBack:view==='card'?cardBack:view==='recap'?'menu':'hole';
     render();
   }
 });

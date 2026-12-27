@@ -934,6 +934,57 @@ TEST(GolfScoringTouch, HorizontalSwipeUsesOnlyStartingRowAcrossFullScreenWidth) 
   }
 }
 
+TEST(GolfScoringTouch, CenteredScorecardIconLeavesRoomForTwoDigitsAndFullHoleDetails) {
+  for (const auto screen : {fui::Rect{0, 0, 480, 800}, fui::Rect{0, 0, 800, 480}}) {
+    for (bool penalty : {false, true}) {
+      const auto band = golfui::makeScoringLayout(golfui::inset(screen, BEZEL), 15, 1, penalty, FONT_MINIMUM).hole;
+      const auto target = golfui::scoringCardTarget(band);
+      EXPECT_TRUE(inside(band, target));
+      EXPECT_EQ(target.x + target.width / 2, band.x + band.width / 2);
+      EXPECT_EQ(target.y + target.height / 2, band.y + band.height / 2);
+      constexpr int iconSize = 32;
+      EXPECT_GE(target.width, iconSize + 2 * 8);
+      EXPECT_LE(target.width, 56);
+      EXPECT_EQ(target.height, target.width);
+      const int height = golfui::scoringHoleDigitHeight(band.height, FONT_MINIMUM);
+      const int twoDigits = 2 * (height * 11 / 20) + height / 10;
+      const int numberRight = band.x + band.width / 4 + (twoDigits + 1) / 2;
+      EXPECT_GE(target.x - numberRight, 12);
+      // Allow for "999 YD | SI 18" in the compact band, or stacked PAR, YD and SI.
+      const int detailsWidth = band.height < 3 * FONT_MINIMUM + 4 ? 132 : 76;
+      EXPECT_GE(band.right() - 18 - detailsWidth - target.right(), 12);
+    }
+  }
+}
+
+TEST(GolfScoringTouch, OnlyTapsInsideTheIconTargetOpenTheCardAndTheRestOfTheBandOpensTheMenu) {
+  using Action = golfui::HoleBandAction;
+  for (const auto screen : {fui::Rect{0, 0, 480, 800}, fui::Rect{0, 0, 800, 480}}) {
+    const auto layout = golfui::makeScoringLayout(golfui::inset(screen, BEZEL), 15, 1, true, FONT_MINIMUM);
+    const auto band = layout.hole;
+    const auto target = golfui::scoringCardTarget(band);
+    const int x = band.x + band.width / 2;
+    const int y = band.y + band.height / 2;
+    const auto tap = [band](int x, int y) { return golfui::scoringHoleAction(band, x, y, false); };
+    EXPECT_EQ(tap(x, y), Action::Scorecard);
+    EXPECT_EQ(tap(target.x, target.y), Action::Scorecard);
+    EXPECT_EQ(tap(target.right() - 1, target.bottom() - 1), Action::Scorecard);
+    EXPECT_EQ(tap(target.x - 1, y), Action::RoundMenu);
+    EXPECT_EQ(tap(target.right(), y), Action::RoundMenu);
+    EXPECT_EQ(tap(x, target.y - 1), Action::RoundMenu);
+    EXPECT_EQ(tap(x, target.bottom()), Action::RoundMenu);
+    EXPECT_EQ(tap(x - 40, y), Action::RoundMenu);
+    EXPECT_EQ(tap(x + 40, y), Action::RoundMenu);
+    EXPECT_EQ(tap(band.x, y), Action::RoundMenu);
+    EXPECT_EQ(tap(band.right() - 1, y), Action::RoundMenu);
+    EXPECT_EQ(tap(x, band.y - 1), Action::None);
+    EXPECT_EQ(tap(x, band.bottom()), Action::None);
+    EXPECT_EQ(golfui::scoringHoleAction(band, x, y, true), Action::None);
+    EXPECT_EQ(golfui::scoringHoleAction(band, band.x, y, true), Action::None);
+    EXPECT_EQ(golfui::scoringSwipeTarget(layout, y), golfui::ScoringSwipe::Hole);
+  }
+}
+
 TEST(GolfScoringTouch, HeaderHoleStripAndMenuTargetsStaySeparateInBothOrientations) {
   for (const auto screen : {fui::Rect{0, 0, 480, 800}, fui::Rect{0, 0, 800, 480}}) {
     const auto safe = golfui::inset(screen, BEZEL);

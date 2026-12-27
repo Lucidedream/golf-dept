@@ -67,6 +67,7 @@ bool completeGolfEdit(ActivityManager& manager, GfxRenderer& renderer, MappedInp
 
 bool openGolfHome(ActivityManager& manager, GfxRenderer& renderer, MappedInputManager& mappedInput);
 bool openGolfSetup(ActivityManager& manager, GfxRenderer& renderer, MappedInputManager& mappedInput);
+bool openGolfLiveCard(Activity& parent, GfxRenderer& renderer, MappedInputManager& mappedInput);
 bool openGolfCourseMap(Activity& parent, GfxRenderer& renderer, MappedInputManager& mappedInput);
 bool openGolfScoring(ActivityManager& manager, GfxRenderer& renderer, MappedInputManager& mappedInput);
 bool resumeGolfRound(ActivityManager& manager, GfxRenderer& renderer, MappedInputManager& mappedInput);

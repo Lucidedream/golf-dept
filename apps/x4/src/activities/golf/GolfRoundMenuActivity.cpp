@@ -8,7 +8,6 @@
 
 #include <cstdio>
 
-#include "GolfCardActivity.h"
 #include "GolfGamesActivity.h"
 #include "GolfNavigation.h"
 #include "GolfReviewFormat.h"
@@ -92,15 +91,9 @@ bool GolfRoundMenuActivity::handleCustomInput() {
 void GolfRoundMenuActivity::activateIndex(const int index) {
   app.clearTapFlash();
   switch (golfmenu::actionAt(index, editing, mappedInput.hasTouch())) {
-    case golfmenu::VIEW_CARD: {
-      auto card = makeUniqueNoThrow<GolfCardActivity>(renderer, mappedInput);
-      if (!card) {
-        LOG_ERR("GOLF", "OOM: card activity");
-        return;
-      }
-      startActivityForResult(std::move(card), nullptr);
+    case golfmenu::VIEW_CARD:
+      openGolfLiveCard(*this, renderer, mappedInput);
       return;
-    }
     case golfmenu::HOLE_MAP:
       openGolfCourseMap(*this, renderer, mappedInput);
       return;

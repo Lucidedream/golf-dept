@@ -340,6 +340,19 @@ constexpr int scoringHoleDigitTop(const fui::Rect rect, const int digitHeight) {
   return rect.y + rect.height - digitHeight - SCORING_HOLE_DIGIT_RULE_GAP;
 }
 
+constexpr fui::Rect scoringCardTarget(const fui::Rect band) {
+  const int16_t side = clampValue(minValue(band.width, band.height), 0, 52);
+  return {static_cast<int16_t>(band.x + (band.width - side) / 2),
+          static_cast<int16_t>(band.y + (band.height - side) / 2), side, side};
+}
+
+enum class HoleBandAction : uint8_t { None, RoundMenu, Scorecard };
+
+constexpr HoleBandAction scoringHoleAction(const fui::Rect band, const int x, const int y, const bool held) {
+  if (held || !contains(band, x, y)) return HoleBandAction::None;
+  return contains(scoringCardTarget(band), x, y) ? HoleBandAction::Scorecard : HoleBandAction::RoundMenu;
+}
+
 constexpr fui::Rect fairwayChipRect(const fui::Rect row) {
   const int rightThird = row.width - static_cast<int32_t>(row.width) * 2 / 3;
   const int width = maxValue(56, minValue(row.height, rightThird / 2));
