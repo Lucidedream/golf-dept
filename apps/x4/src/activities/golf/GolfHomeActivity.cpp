@@ -43,30 +43,6 @@ void drawQuoteLines(fui::DrawTarget& target, const fui::Rect rect, const char* t
                   [&](const char* line, const fui::Rect bounds) { target.text(bounds, line, lineStyle); });
 }
 
-#if FREEINK_DEVICE_X4PRO
-void formatTiming(const golfseason::Edition& edition, char* output, const size_t capacity) {
-  static constexpr StrId MONTHS[] = {StrId::STR_GOLF_APR, StrId::STR_GOLF_MAY, StrId::STR_GOLF_JUN, StrId::STR_GOLF_JUL,
-                                     StrId::STR_GOLF_AUG};
-  if (edition.month < 4 || edition.month > 8) {
-    output[0] = '\0';
-    return;
-  }
-  char status[40];
-  if (edition.round() == 4) {
-    snprintf(status, sizeof(status), "%s", tr(STR_GOLF_MAJOR_FINAL));
-  } else if (edition.round()) {
-    snprintf(status, sizeof(status), tr(STR_GOLF_MAJOR_ROUND_FORMAT), static_cast<unsigned>(edition.round()));
-  } else if (edition.daysToStart == 1) {
-    snprintf(status, sizeof(status), "%s", tr(STR_GOLF_MAJOR_TOMORROW));
-  } else {
-    snprintf(status, sizeof(status), tr(STR_GOLF_MAJOR_DAYS_FORMAT), static_cast<unsigned>(edition.daysToStart));
-  }
-  snprintf(output, capacity, tr(STR_GOLF_MAJOR_DATES_FORMAT), I18N.get(MONTHS[edition.month - 4]),
-           static_cast<unsigned>(edition.openingDay), edition.openingDay + 3u, static_cast<unsigned>(edition.year),
-           status);
-}
-#endif
-
 }  // namespace
 
 void GolfHomeActivity::onEnter() {
@@ -360,7 +336,14 @@ void GolfHomeActivity::drawSeason(UiScreen& screen, const fui::Rect band, const 
   if (layout.print) target.bitmap(layout.illustration, layout.print, fui::BitmapMode::Center);
   if (layout.title.empty()) return;
   char line[96];
-  formatTiming(edition, line, sizeof(line));
+  golfart::formatTiming(edition, line, sizeof(line));
+  target.fill(layout.title, fui::Paint::solid(fui::Color::Black));
+  title.color = fui::Color::White;
+  if (!layout.print) {
+    const auto side = layout.title.height;
+    target.bitmap({static_cast<int16_t>(layout.title.x + 6), layout.title.y, side, side},
+                  golfart::majorEmblem(edition.major), fui::BitmapMode::Contain, fui::Paint::solid(fui::Color::White));
+  }
   target.text(layout.title, I18N.get(golfseason::THEME_LABELS[golfseason::choice(edition.major)]), title);
   timing.bold = edition.round() == 4;
   target.text(layout.timing, line, timing);

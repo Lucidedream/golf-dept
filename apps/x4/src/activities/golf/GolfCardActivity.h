@@ -5,6 +5,7 @@
 #include "components/UiAppHost.h"
 #include "golf/GolfRound.h"
 #if FREEINK_DEVICE_X4PRO
+#include "GolfMajorPrint.h"
 #include "GolfStamp.h"
 #endif
 
@@ -33,6 +34,9 @@ class GolfCardActivity final : public Activity, protected UiAppHost {
   GolfRound round{};
 #if FREEINK_DEVICE_X4PRO
   golfart::Imprint imprint{};
+  golfart::HomeSeason season{};
+  uint8_t yardageSlot = GolfRound::NO_PLAYER;
+  void drawLiveSummary(UiScreen& screen, freeink::ui::Rect summary) const;
 #endif
   freeink::ui::TabItem segmentTabs[2]{};
   freeink::ui::TabBarProps tabProps{};

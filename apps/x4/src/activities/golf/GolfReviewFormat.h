@@ -9,6 +9,22 @@
 
 inline constexpr size_t GOLF_PLAYER_LABEL_CAPACITY = GolfPlayer::NAME_CAPACITY + 4;
 
+struct GolfScoringFigures {
+  char thru[4]{};
+  char hole[8]{};
+  char stroke[8]{};
+};
+
+GolfScoringFigures golfScoringFigures(const GolfRound& round);
+
+struct GolfLiveFigures {
+  char gross[8]{};
+  char thru[8]{};
+  char toPar[8]{};
+};
+
+GolfLiveFigures golfLiveFigures(const GolfRound& round, const GolfPlayer& player);
+
 // Display label for a tee name (CONTRACTS-V2 §32.4): the built-in course's "Blue" and
 // "White" keep their translated UI strings, an empty string is the "did not play"
 // sentinel, and every other (free-form / SD-course) tee name prints verbatim.

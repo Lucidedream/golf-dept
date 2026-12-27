@@ -4,6 +4,7 @@
 
 #include "GolfClubhouseLayout.h"
 #include "GolfListNav.h"
+#include "GolfMajorLayout.h"
 #include "GolfMajorPrint.h"
 #include "GolfPlayerSetupPolicy.h"
 #include "GolfUiLayout.h"
@@ -79,6 +80,156 @@ TEST(GolfHomePrint, TournamentCaptionAdaptsWithoutOverlappingTheArtwork) {
     EXPECT_FALSE(overlaps(layout.illustration, layout.title));
     EXPECT_FALSE(overlaps(layout.title, layout.timing));
     EXPECT_LE(layout.timing.bottom(), band.bottom() - 10);
+  }
+}
+
+TEST(GolfHomePrint, LiveEditionsRetainNativeSceneAndDistinctReadableEmblems) {
+  using golfseason::Major;
+  constexpr fui::Rect band{12, 56, 424, 228};
+  std::array<std::array<bool, 36 * 36>, 4> masks{};
+  for (uint8_t i = 0; i < masks.size(); ++i) {
+    const auto major = static_cast<Major>(i);
+    const auto scene = golfart::homeScene({major}, band);
+    const auto week = golfart::homeScene({major, 2027, 4, 8, 1}, band);
+    ASSERT_TRUE(scene);
+    EXPECT_NE(scene.data, week.data);
+    EXPECT_EQ(scene.width, 400);
+    EXPECT_GE(band.height - scene.height - 4, 29 + 24);
+    EXPECT_EQ(scene.data + scene.height * scene.width / 8, golfart::PRINTS[i] + sizeof(golfart::PRINTS[i]));
+    const auto emblem = golfart::majorEmblem(major);
+    int ink = 0;
+    fui::forEachBitmapPixel({0, 0, 36, 36}, emblem, fui::BitmapMode::Contain, [&](int x, int y) {
+      masks[i][y * 36 + x] = true;
+      ++ink;
+    });
+    EXPECT_GT(ink, 200);
+    EXPECT_LT(ink, 1000);
+    for (int j = 0; j < i; ++j) EXPECT_NE(masks[i], masks[j]);
+  }
+  EXPECT_FALSE(golfart::majorEmblem(Major::Count));
+  EXPECT_FALSE(golfart::homeScene({Major::Open}, {0, 0, 320, 120}));
+}
+
+TEST(GolfHomePrint, SharedEmblemsMatchThePublishedDashboardCrestsInBothSeasons) {
+  constexpr int side = golfart::CREST_HEIGHT;
+  constexpr fui::Rect crop{0, 0, side, side};
+  const auto pixels = [&](fui::BitmapRef bitmap) {
+    std::array<bool, side * side> mask{};
+    fui::forEachBitmapPixel(crop, bitmap, fui::BitmapMode::Center, [&](int x, int y) { mask[y * side + x] = true; });
+    return mask;
+  };
+  for (uint8_t i = 0; i < std::size(golfart::PRINTS); ++i) {
+    const auto emblem = golfart::majorEmblem(static_cast<golfseason::Major>(i));
+    for (bool week : {false, true}) {
+      const auto dashboard = golfart::forBand(i, crop, 0, week);
+      EXPECT_EQ(pixels(emblem), pixels(dashboard));
+    }
+  }
+}
+
+TEST(GolfScoringTouch, MajorHoleDataFlanksTheIconWithoutTakingItsMenuTargets) {
+  for (const auto screen : {fui::Rect{0, 0, 480, 800}, fui::Rect{0, 0, 800, 480}}) {
+    for (bool penalty : {false, true}) {
+      const auto band = golfui::makeScoringLayout(golfui::inset(screen, BEZEL), 15, 1, penalty, FONT_MINIMUM).hole;
+      const auto card = golfui::scoringCardTarget(band);
+      const auto cells = golfui::majorHoleBand(band);
+      EXPECT_GE(cells.emblem.width, 36);
+      EXPECT_GE(cells.hole.width, 56);
+      EXPECT_LE(cells.emblem.right(), cells.hole.x);
+      EXPECT_LE(cells.hole.right(), card.x);
+      const int16_t width = band.height < 3 * FONT_MINIMUM + 4 ? 132 : 76;
+      const fui::Rect details{static_cast<int16_t>(band.right() - 18 - width), band.y, width, band.height};
+      EXPECT_GE(details.x - card.right(), 12);
+      for (const auto cell : {cells.emblem, cells.hole, details}) {
+        EXPECT_TRUE(inside(band, cell));
+        EXPECT_EQ(golfui::scoringHoleAction(band, cell.x + cell.width / 2, cell.y + cell.height / 2, false),
+                  golfui::HoleBandAction::RoundMenu);
+      }
+    }
+  }
+}
+
+TEST(GolfMajorCard, CurrentHoleReversesAgainstBothHeadersAndSubtotalsRemainDistinct) {
+  using golfseason::Major;
+  for (const bool portrait : {false, true}) {
+    EXPECT_EQ(golfui::majorCardCell(Major::UsOpen, portrait, 0, 6, 2, 6, 12).inverse, portrait);
+    EXPECT_EQ(golfui::majorCardCell(Major::UsOpen, portrait, 0, 5, 2, 6, 12).inverse, !portrait);
+    EXPECT_TRUE(golfui::majorCardCell(Major::UsOpen, portrait, 2, 5, 2, 6, 12).parRule);
+    EXPECT_FALSE(golfui::majorCardCell(Major::UsOpen, portrait, 2, 5, -1, 6, 12).parRule);
+    EXPECT_TRUE(golfui::majorCardCell(Major::Open, portrait, 3, 10, 2, 6, 12).inverse);
+    EXPECT_FALSE(golfui::majorCardCell(Major::Pga, portrait, 3, 10, 2, 6, 12).inverse);
+    EXPECT_FALSE(golfui::majorCardCell(Major::Masters, portrait, 3, 6, 2, 6, 12).inverse);
+  }
+}
+
+TEST(GolfMajorCard, SuppressesSummaryBeforeSqueezingCompactMultiplayerRows) {
+  for (const auto table : {fui::Rect{8, 120, 464, 638}, fui::Rect{8, 120, 784, 340}}) {
+    for (int players = 1; players <= 4; ++players) {
+      const int rows = table.height > table.width ? 12 : 3 + players;
+      const auto summary = golfui::cardSummary(table, rows, players, 24);
+      if (players == 4 && rows == 7) {
+        EXPECT_TRUE(summary.empty());
+        continue;
+      }
+      ASSERT_FALSE(summary.empty());
+      EXPECT_TRUE(inside(table, summary));
+      EXPECT_GE(summary.y - 8 - table.y, rows * 34);
+      EXPECT_GE(summary.height, (players + 1) * 24);
+    }
+  }
+}
+
+TEST(GolfMajorCard, PortraitHeadingsFitWithTheUsOpenParRuleAndFourPlayers) {
+  for (const int16_t width : {424, 448, 464}) {
+    const fui::Rect row{12, 120, width, 42};
+    const auto column = [&](int index) { return golfui::portraitCardColumn(row, index, true, 4, true, true); };
+    EXPECT_GE(column(0).width - 2, 56);  // Bold HOLE.
+    EXPECT_GE(column(1).width - 2, 60);  // Five digits or YD P4.
+    EXPECT_GE(column(2).width - 4, 42);  // Bold PAR beside the three-pixel rule.
+    for (int i = 3; i < 7; ++i) {
+      EXPECT_GE(column(i).width, 60);
+      EXPECT_EQ(column(i).x, column(i - 1).right());
+    }
+    EXPECT_EQ(column(6).right(), row.right());
+  }
+}
+
+TEST(GolfMajorCard, OnlyLivePgaUsesTheActiveTeeWhenPlayersDoNotShareYardage) {
+  using golfseason::Major;
+  GolfRound round{};
+  round.holeCount = 18;
+  round.currentPlayer = 3;
+  golfSetTee(round.players[0], "Blue");
+  golfSetTee(round.players[3], "White");
+  for (int i = 0; i < round.holeCount; ++i) {
+    round.players[0].yards[i] = 410;
+    round.players[3].yards[i] = 365;
+  }
+  const auto slot = golfui::personalYardageSlot(round, Major::Pga, false, false);
+  ASSERT_EQ(slot, 3);
+  EXPECT_EQ(round.players[slot].yards[13], 365);
+  EXPECT_EQ(golfui::personalYardageSlot(round, Major::Pga, true, false), GolfRound::NO_PLAYER);
+  EXPECT_EQ(golfui::personalYardageSlot(round, Major::Pga, false, true), GolfRound::NO_PLAYER);
+  EXPECT_EQ(golfui::personalYardageSlot(round, Major::Open, false, false), GolfRound::NO_PLAYER);
+  round.players[3].yards[17] = 0;
+  EXPECT_EQ(golfui::personalYardageSlot(round, Major::Pga, false, false), GolfRound::NO_PLAYER);
+}
+
+TEST(GolfScoringTouch, MajorCounterDigitsClearLowerRuleEvenWithCompactPenaltyBands) {
+  for (const auto screen : {fui::Rect{0, 0, 480, 800}, fui::Rect{0, 0, 800, 480}}) {
+    for (const bool penalty : {false, true}) {
+      for (int focused = 0; focused < 3; ++focused) {
+        const auto layout = golfui::makeScoringLayout(golfui::inset(screen, BEZEL), 15, focused, penalty, FONT_MINIMUM);
+        for (int i = 0; i < 3; ++i) {
+          const auto row = layout.counters[i];
+          const auto digits = golfui::majorCounterDigits(row, i == focused);
+          EXPECT_TRUE(inside(row, digits));
+          EXPECT_GE(digits.y - row.y, 24);
+          EXPECT_GE(row.bottom() - digits.bottom(), 6);
+          EXPECT_GE(digits.height, 28);
+        }
+      }
+    }
   }
 }
 

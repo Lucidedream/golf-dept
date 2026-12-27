@@ -25,6 +25,9 @@
 #include "golf/GolfRoundStore.h"
 #include "golf/GolfScoringDisplay.h"
 #include "golf/GolfStats.h"
+#if FREEINK_DEVICE_X4PRO
+#include "GolfMajorLayout.h"
+#endif
 
 namespace {
 
@@ -72,10 +75,25 @@ void blitIcon(const GfxRenderer& renderer, const freeink::Icon& icon, const int 
 constexpr unsigned long PICKER_LONGPRESS_MS = 500;
 constexpr unsigned long MAP_LONGPRESS_MS = 500;
 
+#if FREEINK_DEVICE_X4PRO
+void drawFigure(const GfxRenderer& renderer, const freeink::ui::Rect cell, const char* label, const char* value,
+                const bool ink) {
+  const int labelHeight = renderer.getLineHeight(UI_10_FONT_ID);
+  const int valueHeight = renderer.getLineHeight(UI_12_FONT_ID);
+  const int top = cell.y + (cell.height - labelHeight - valueHeight) / 2;
+  const auto centered = [&](const int font, const int y, const char* text) {
+    const int width = renderer.getTextWidth(font, text, EpdFontFamily::BOLD);
+    renderer.drawText(font, cell.x + (cell.width - width) / 2, y, text, ink, EpdFontFamily::BOLD);
+  };
+  centered(UI_10_FONT_ID, top, label);
+  centered(UI_12_FONT_ID, top + labelHeight, value);
+}
+#else
 void formatToPar(const int16_t value, char* output, const size_t size) {
   golfFormatReviewToPar(value, tr(STR_GOLF_EVEN), tr(STR_GOLF_TO_PAR_POSITIVE_FORMAT),
                         tr(STR_GOLF_TO_PAR_NEGATIVE_FORMAT), output, size);
 }
+#endif
 
 void ellipsize(const GfxRenderer& renderer, char* text, const size_t size, const int maxWidth) {
   if (size == 0) return;
@@ -133,6 +151,9 @@ void ellipsize(const GfxRenderer& renderer, char* text, const size_t size, const
 void GolfScoringActivity::onEnter() {
   Activity::onEnter();
   resetUi();
+#if FREEINK_DEVICE_X4PRO
+  season.begin(false);
+#endif
   finishPromptShown = false;
   archiveFailed = false;
   if (session.isArchived()) {
@@ -758,6 +779,9 @@ void GolfScoringActivity::drawFairwayPrompt(const freeink::ui::Rect safe) const 
 }
 
 void GolfScoringActivity::loop() {
+#if FREEINK_DEVICE_X4PRO
+  if (season.refreshDate()) requestUpdate();
+#endif
   if (session.isArchived()) {
     LOG_ERR("GOLF", "Leaving committed archive scoring surface");
     openGolfHome(activityManager, renderer, mappedInput);
@@ -947,26 +971,41 @@ void GolfScoringActivity::drawHoleBand(const golfui::ScoringLayout& layout) cons
   const freeink::ui::Rect rect = layout.hole;
   const int padding = golfui::minValue(18, static_cast<int16_t>(rect.width / 8));
   const int lineHeight = renderer.getLineHeight(UI_10_FONT_ID);
+#if FREEINK_DEVICE_X4PRO
+  const auto major = season.edition.major;
+  const auto cells = golfui::majorHoleBand(rect);
+  const bool pga = major == golfseason::Major::Pga;
+  const bool us = major == golfseason::Major::UsOpen;
+  if (pga) renderer.fillRect(rect.x, rect.y, rect.width, rect.height - 1, true);
+  freeink::ui::forEachBitmapPixel(cells.emblem, golfart::majorEmblem(major), freeink::ui::BitmapMode::Contain,
+                                  [&](int x, int y) { renderer.drawPixel(x, y, !pga); });
+  char number[4];
+  snprintf(number, sizeof(number), "%u", hole + 1u);
+  if (us) renderer.fillRect(cells.hole.x, cells.hole.y + 1, cells.hole.width, cells.hole.height - 3, true);
+  drawFigure(renderer, cells.hole, tr(STR_GOLF_HOLE), number, !pga && !us);
+  const bool ink = !pga;
+  const auto parMeasureStyle = EpdFontFamily::BOLD;
+  const bool hasSi = round.hasSi && round.si[hole] != 0;
+#else
   renderer.drawText(UI_10_FONT_ID, rect.x + padding, rect.y + 4, tr(STR_GOLF_HOLE), true, EpdFontFamily::BOLD);
   const int digitHeight = golfui::scoringHoleDigitHeight(rect.height, lineHeight);
   const int numberX = rect.x + rect.width / 4;
   golfDrawLargeNumber(renderer, numberX, golfui::scoringHoleDigitTop(rect, digitHeight), digitHeight, hole + 1);
-  if (mappedInput.hasTouch()) {
-    const auto target = golfui::scoringCardTarget(rect);
-    const auto& icon = icon_table_32;
-    blitIcon(renderer, icon, target.x + (target.width - icon.w) / 2, target.y + (target.height - icon.h) / 2, true);
-  }
+  const bool ink = true;
+  const auto parMeasureStyle = EpdFontFamily::REGULAR;
+  const bool hasSi = round.hasSi;
+#endif
   char text[32];
   const int right = rect.x + rect.width - padding;
   if (rect.height < lineHeight * 3 + 4) {
     if (round.par[hole] != 0) {
       snprintf(text, sizeof(text), tr(STR_GOLF_LABEL_VALUE_FORMAT), tr(STR_GOLF_PAR),
                static_cast<unsigned>(round.par[hole]));
-      renderer.drawText(UI_10_FONT_ID, right - renderer.getTextWidth(UI_10_FONT_ID, text), rect.y + 3, text, true,
-                        EpdFontFamily::BOLD);
+      renderer.drawText(UI_10_FONT_ID, right - renderer.getTextWidth(UI_10_FONT_ID, text, parMeasureStyle), rect.y + 3,
+                        text, ink, EpdFontFamily::BOLD);
     }
-    if (player.yards[hole] != 0 || round.hasSi) {
-      if (player.yards[hole] != 0 && round.hasSi) {
+    if (player.yards[hole] != 0 || hasSi) {
+      if (player.yards[hole] != 0 && hasSi) {
         snprintf(text, sizeof(text), tr(STR_GOLF_DISTANCE_STROKE_INDEX_FORMAT),
                  static_cast<unsigned>(player.yards[hole]), tr(STR_GOLF_YARDS_UNIT), tr(STR_GOLF_STROKE_INDEX),
                  static_cast<unsigned>(round.si[hole]));
@@ -978,7 +1017,7 @@ void GolfScoringActivity::drawHoleBand(const golfui::ScoringLayout& layout) cons
                  static_cast<unsigned>(round.si[hole]));
       }
       renderer.drawText(UI_10_FONT_ID, right - renderer.getTextWidth(UI_10_FONT_ID, text),
-                        rect.y + rect.height - lineHeight - 3, text);
+                        rect.y + rect.height - lineHeight - 3, text, ink);
     }
   } else {
     int y = rect.y + 4;
@@ -986,23 +1025,28 @@ void GolfScoringActivity::drawHoleBand(const golfui::ScoringLayout& layout) cons
     if (round.par[hole] != 0) {
       snprintf(text, sizeof(text), tr(STR_GOLF_LABEL_VALUE_FORMAT), tr(STR_GOLF_PAR),
                static_cast<unsigned>(round.par[hole]));
-      renderer.drawText(UI_12_FONT_ID, right - renderer.getTextWidth(UI_12_FONT_ID, text), y, text, true,
-                        EpdFontFamily::BOLD);
+      renderer.drawText(UI_12_FONT_ID, right - renderer.getTextWidth(UI_12_FONT_ID, text, parMeasureStyle), y, text,
+                        ink, EpdFontFamily::BOLD);
       y += lineStep;
     }
     if (player.yards[hole] != 0) {
       snprintf(text, sizeof(text), tr(STR_GOLF_DISTANCE_FORMAT), static_cast<unsigned>(player.yards[hole]),
                tr(STR_GOLF_YARDS_UNIT));
-      renderer.drawText(UI_10_FONT_ID, right - renderer.getTextWidth(UI_10_FONT_ID, text), y, text);
+      renderer.drawText(UI_10_FONT_ID, right - renderer.getTextWidth(UI_10_FONT_ID, text), y, text, ink);
       y += lineStep;
     }
-    if (round.hasSi && y + lineHeight <= rect.y + rect.height) {
+    if (hasSi && y + lineHeight <= rect.y + rect.height) {
       snprintf(text, sizeof(text), tr(STR_GOLF_LABEL_VALUE_FORMAT), tr(STR_GOLF_STROKE_INDEX),
                static_cast<unsigned>(round.si[hole]));
-      renderer.drawText(UI_10_FONT_ID, right - renderer.getTextWidth(UI_10_FONT_ID, text), y, text);
+      renderer.drawText(UI_10_FONT_ID, right - renderer.getTextWidth(UI_10_FONT_ID, text), y, text, ink);
     }
   }
-  renderer.drawLine(rect.x, rect.y + rect.height - 1, rect.x + rect.width - 1, rect.y + rect.height - 1);
+  if (mappedInput.hasTouch()) {
+    const auto target = golfui::scoringCardTarget(rect);
+    const auto& icon = icon_table_32;
+    blitIcon(renderer, icon, target.x + (target.width - icon.w) / 2, target.y + (target.height - icon.h) / 2, ink);
+  }
+  renderer.drawLine(rect.x, rect.bottom() - 1, rect.right() - 1, rect.bottom() - 1, ink);
 }
 
 int GolfScoringActivity::formatHoleMarkers(const GolfPlayerScore& score, const uint8_t hole, const int fieldFilter,
@@ -1059,9 +1103,16 @@ void GolfScoringActivity::drawCounters(const golfui::ScoringLayout& layout) cons
                         rect.x + rect.width - padding - renderer.getTextWidth(UI_10_FONT_ID, carryNotice), rect.y + 4,
                         carryNotice, !inverse, EpdFontFamily::BOLD);
     }
+#if FREEINK_DEVICE_X4PRO
+    const auto digits = golfui::majorCounterDigits(rect, focused);
+    const int digitHeight = digits.height;
+    const int digitTop = digits.y;
+#else
     const int digitHeight = golfui::scoringDigitHeight(rect.height, focused);
-    golfDrawLargeNumber(renderer, rect.x + rect.width / 2, rect.y + (rect.height - digitHeight) / 2 + 12, digitHeight,
-                        display.counters[index], !inverse, display.seeded);
+    const int digitTop = rect.y + (rect.height - digitHeight) / 2 + 12;
+#endif
+    golfDrawLargeNumber(renderer, rect.x + rect.width / 2, digitTop, digitHeight, display.counters[index], !inverse,
+                        display.seeded);
 
     const bool hasFairwayChip = index == static_cast<uint8_t>(GolfField::Out100) && golfFairwayChipVisible(round, hole);
     const auto chip = golfui::fairwayChipRect(rect);
@@ -1140,12 +1191,17 @@ void GolfScoringActivity::drawPenaltyBand(const golfui::ScoringLayout& layout) c
 }
 
 void GolfScoringActivity::drawTotals(const golfui::ScoringLayout& layout) const {
+  const freeink::ui::Rect rect = layout.totals;
+  const char* labels[] = {tr(STR_GOLF_THRU), tr(STR_GOLF_HOLE), tr(STR_GOLF_STROKE)};
+#if FREEINK_DEVICE_X4PRO
+  const auto figures = golfScoringFigures(session.getRound());
+  const char* values[] = {figures.thru, figures.hole, figures.stroke};
+  renderer.drawLine(rect.x, rect.y, rect.right() - 1, rect.y);
+#else
   const GolfRound& round = session.getRound();
   const GolfPlayerScore& score = round.players[round.currentPlayer].score;
-  const freeink::ui::Rect rect = layout.totals;
   const uint8_t hole = round.currentHole;
   const GolfScoringHoleDisplay display = golfScoringHoleDisplay(round, score, hole);
-  const char* labels[] = {tr(STR_GOLF_THRU), tr(STR_GOLF_HOLE), tr(STR_GOLF_STROKE)};
   char values[3][8];
   snprintf(values[0], sizeof(values[0]), "%u", static_cast<unsigned>(golfThru(round, score)));
   if (round.par[hole] != 0) {
@@ -1154,6 +1210,7 @@ void GolfScoringActivity::drawTotals(const golfui::ScoringLayout& layout) const 
     snprintf(values[1], sizeof(values[1]), "%u", static_cast<unsigned>(display.score));
   }
   snprintf(values[2], sizeof(values[2]), "%u", static_cast<unsigned>(golfScore(round, score)));
+#endif
   const int labelHeight = renderer.getLineHeight(UI_10_FONT_ID);
   const int valueHeight = renderer.getLineHeight(UI_12_FONT_ID);
   const int textTop = rect.y + (rect.height - labelHeight - valueHeight) / 2;

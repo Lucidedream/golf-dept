@@ -16,6 +16,7 @@
 #include "golf/GolfRoundStore.h"
 #include "golf/GolfStats.h"
 #if FREEINK_DEVICE_X4PRO
+#include "GolfMajorLayout.h"
 #include "golf/GolfMajors.h"
 #endif
 
@@ -30,6 +31,12 @@ void GolfCardActivity::setImprint(const char* filename, const uint8_t slot) {
 void GolfCardActivity::onEnter() {
   Activity::onEnter();
   if (!archived) round = GOLF_ROUND_STORE.getRound();
+#if FREEINK_DEVICE_X4PRO
+  if (!archived) {
+    season.begin(false);
+    activeTab = round.currentHole / 9;
+  }
+#endif
   collectPlayers();
   resetUi();
   app.on(ACTION_TAB, &GolfCardActivity::tabTrampoline, this);
@@ -46,7 +53,7 @@ void GolfCardActivity::collectPlayers() {
     playerSlots[playerCount] = slot;
     golfFormatPlayerLabel(slot, round.players[slot].name, tr(STR_GOLF_PLAYER_LABEL_FORMAT), playerLabels[playerCount],
                           sizeof(playerLabels[playerCount]));
-    // One distance column is only meaningful when all players share it.
+    // Only unqualified yardage must be shared by all players.
     for (uint8_t h = 0; h < round.holeCount; ++h) {
       const auto yards = round.players[slot].yards[h];
       if (!yards || yards != round.players[playerSlots[0]].yards[h]) hasYards = false;
@@ -54,6 +61,10 @@ void GolfCardActivity::collectPlayers() {
     ++playerCount;
   }
   if (!playerCount) hasYards = false;
+#if FREEINK_DEVICE_X4PRO
+  yardageSlot = golfui::personalYardageSlot(round, season.edition.major, archived, hasYards);
+  if (yardageSlot != GolfRound::NO_PLAYER) hasYards = true;
+#endif
 }
 
 void GolfCardActivity::screenTrampoline(UiScreen& screen, void* user) {
@@ -180,7 +191,38 @@ void GolfCardActivity::drawScoreCell(fui::Rect cell, const uint8_t slot, const u
   golfui::drawHoleScore(renderer, cell, round, score, hole, !current, golfui::ScoreView::Compact);
 }
 
-void GolfCardActivity::buildCard(UiScreen& screen, const fui::Rect table, const bool portrait) {
+#if FREEINK_DEVICE_X4PRO
+void GolfCardActivity::drawLiveSummary(UiScreen& screen, const fui::Rect summary) const {
+  const auto black = fui::Paint::solid(fui::Color::Black);
+  auto& target = screen.target();
+  const bool masters = season.edition.major == golfseason::Major::Masters;
+  const bool open = season.edition.major == golfseason::Major::Open;
+  const uint8_t columns = masters ? 4 : 3;
+  auto style = screen.theme().smallText;
+  style.maxLines = 1;
+  for (uint8_t i = 0; i <= playerCount; ++i) {
+    const auto row = golfui::evenRow(summary, playerCount + 1, i);
+    GolfLiveFigures figures;
+    if (i) figures = golfLiveFigures(round, round.players[playerSlots[i - 1]]);
+    const char* values[] = {i ? playerLabels[i - 1] : tr(STR_GOLF_PLAYERS), i ? figures.gross : tr(STR_GOLF_GROSS),
+                            i ? figures.thru : tr(STR_GOLF_THRU), i ? figures.toPar : tr(STR_GOLF_TO_PAR)};
+    for (uint8_t col = 0; col < columns; ++col) {
+      const auto cell = golfui::tileCell(row, columns, col);
+      const bool inverse = open && col == 1;
+      if (inverse) target.fill(cell, black);
+      style.color = inverse ? fui::Color::White : fui::Color::Black;
+      style.bold = !i || col == 1 || playerSlots[i - 1] == round.currentPlayer;
+      style.align = col ? fui::TextAlign::Center : fui::TextAlign::Left;
+      target.text(golfui::inset(cell, {0, 2, 0, 2}), values[col == columns - 1 ? 3 : col], style);
+    }
+    if (!i || masters) target.line({row.x, row.y}, {static_cast<int16_t>(row.right() - 1), row.y}, 1, black);
+  }
+  const auto bottom = static_cast<int16_t>(summary.bottom() - 1);
+  target.line({summary.x, bottom}, {static_cast<int16_t>(summary.right() - 1), bottom}, 1, black);
+}
+#endif
+
+void GolfCardActivity::buildCard(UiScreen& screen, fui::Rect table, const bool portrait) {
   const bool hasPar = golfHasPar(round);
   const uint8_t firstPlayer = 1 + hasYards + hasPar;
   const uint8_t fields = firstPlayer + playerCount;
@@ -188,9 +230,24 @@ void GolfCardActivity::buildCard(UiScreen& screen, const fui::Rect table, const 
   const uint8_t first = activeTab * 9;
   const auto black = fui::Paint::solid(fui::Color::Black);
   const auto white = fui::Paint::solid(fui::Color::White);
+#if FREEINK_DEVICE_X4PRO
+  const int currentEntry = static_cast<int>(round.currentHole) - first + 1;
+  const bool livePro = !archived;
+  if (!archived) {
+    const auto summary = golfui::cardSummary(table, portrait ? entries : fields, playerCount,
+                                             screen.target().lineHeight(screen.theme().smallText.font));
+    if (!summary.empty()) {
+      table.height = summary.y - table.y - 8;
+      drawLiveSummary(screen, summary);
+    }
+  }
+#else
+  constexpr bool livePro = false;
+#endif
   const auto cellAt = [&](const uint8_t field, const uint8_t entry) {
     if (portrait) {
-      return golfui::portraitCardColumn(golfui::evenRow(table, entries, entry), field, hasPar, playerCount, hasYards);
+      return golfui::portraitCardColumn(golfui::evenRow(table, entries, entry), field, hasPar, playerCount, hasYards,
+                                        livePro);
     }
     // The landscape label takes two units; each hole and total takes one.
     auto row = golfui::evenRow(table, fields, field);
@@ -202,13 +259,24 @@ void GolfCardActivity::buildCard(UiScreen& screen, const fui::Rect table, const 
   for (uint8_t field = 0; field < fields; ++field) {
     const bool isPlayer = field >= firstPlayer;
     const bool isYards = hasYards && field == 1;
-    const uint8_t slot = isPlayer ? playerSlots[field - firstPlayer] : playerSlots[0];
-    const auto& player = round.players[slot];
+    uint8_t slot = isPlayer ? playerSlots[field - firstPlayer] : playerSlots[0];
     const char* label = field == 0 ? tr(STR_GOLF_HOLE) : isYards ? tr(STR_GOLF_YARDS_UNIT) : tr(STR_GOLF_PAR);
+#if FREEINK_DEVICE_X4PRO
+    char teeLabel[16];
+    if (isYards && yardageSlot != GolfRound::NO_PLAYER) {
+      slot = yardageSlot;
+      snprintf(teeLabel, sizeof(teeLabel), tr(STR_GOLF_PLAYER_YARDS_FORMAT), slot + 1u);
+      label = teeLabel;
+    }
+#endif
+    const auto& player = round.players[slot];
     if (isPlayer) label = portrait ? player.name : playerLabels[field - firstPlayer];
     unsigned subtotal = 0;
     unsigned total = 0;
     for (uint8_t h = 0; field && h < round.holeCount; ++h) {
+#if FREEINK_DEVICE_X4PRO
+      if (!archived && isPlayer && !golfHoleEntered(player.score, h)) continue;
+#endif
       const unsigned value = isPlayer  ? golfHoleScore(round, player.score, h)
                              : isYards ? player.yards[h]
                                        : round.par[h];
@@ -218,11 +286,19 @@ void GolfCardActivity::buildCard(UiScreen& screen, const fui::Rect table, const 
     for (uint8_t entry = 0; entry < entries; ++entry) {
       const bool sum = entry > 9;
       const bool last = entry == entries - 1;
-      const bool inverted = last || (!portrait && !field);
+      bool inverted = last || (!portrait && !field);
+#if FREEINK_DEVICE_X4PRO
+      const auto look = golfui::majorCardCell(season.edition.major, portrait, field, entry, hasPar ? 1 + hasYards : -1,
+                                              currentEntry >= 1 && currentEntry <= 9 ? currentEntry : -1, entries);
+      if (!archived) inverted = look.inverse;
+#endif
       const auto cell = cellAt(field, entry);
       if (inverted) screen.target().fill(cell, black);
       screen.target().stroke(cell, inverted ? white : black, 1);
-      const auto inner = golfui::inset(cell, {1, 1, 1, 1});
+      auto inner = golfui::inset(cell, {1, 1, 1, 1});
+#if FREEINK_DEVICE_X4PRO
+      if (livePro && look.parRule && portrait) inner.width -= 2;
+#endif
       const uint8_t hole = entry ? first + entry - 1 : first;
       if (entry && !sum && isPlayer) {
         drawScoreCell(inner, slot, hole);
@@ -257,6 +333,14 @@ void GolfCardActivity::buildCard(UiScreen& screen, const fui::Rect table, const 
         text = playerLabels[field - firstPlayer];
       }
       screen.target().text(inner, text, style);
+#if FREEINK_DEVICE_X4PRO
+      if (!archived && look.parRule) {
+        const auto rule = inverted ? white : black;
+        const auto x = static_cast<int16_t>(portrait ? cell.right() - 3 : cell.x);
+        const auto y = static_cast<int16_t>(portrait ? cell.y : cell.bottom() - 3);
+        screen.target().fill({x, y, portrait ? int16_t{3} : cell.width, portrait ? cell.height : int16_t{3}}, rule);
+      }
+#endif
     }
   }
 }
@@ -272,7 +356,16 @@ void GolfCardActivity::render(RenderLock&&) {
   renderer.clearScreen();
   const auto& metrics = UITheme::getInstance().getMetrics();
   const auto layout = golfui::chromeLayout(renderer, mappedInput, metrics.topPadding);
-  golfui::drawHeader(renderer, layout.header, tr(STR_GOLF_APP_TITLE), round.courseName);
+  auto header = layout.header;
+#if FREEINK_DEVICE_X4PRO
+  if (!archived) {
+    const fui::Rect seal{header.x, static_cast<int16_t>(header.y + (header.height - 36) / 2), 36, 36};
+    fui::forEachBitmapPixel(seal, golfart::majorEmblem(season.edition.major), fui::BitmapMode::Contain,
+                            [&](int x, int y) { renderer.drawPixel(x, y, true); });
+    header = golfui::inset(header, {0, 0, 0, 40});
+  }
+#endif
+  golfui::drawHeader(renderer, header, tr(STR_GOLF_APP_TITLE), round.courseName);
   renderUi();
   drawFooter();
   renderer.displayBuffer(firstPaint ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH);

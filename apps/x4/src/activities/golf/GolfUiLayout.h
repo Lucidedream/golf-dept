@@ -585,15 +585,16 @@ constexpr int recapRowHeight(const fui::Rect column, const int rows) {
 
 // Hole, shared yardage if available, optional par, then one column per player.
 constexpr fui::Rect portraitCardColumn(const fui::Rect row, const uint8_t col, const bool hasPar,
-                                       const uint8_t playerCount, const bool hasYards) {
+                                       const uint8_t playerCount, const bool hasYards, const bool livePro = false) {
   const uint8_t players = playerCount == 0 ? 1 : (playerCount > 4 ? 4 : playerCount);
   const uint8_t firstPlayer = 1 + hasYards + hasPar;
   const uint8_t totalCols = firstPlayer + players;
   if (col >= totalCols || row.width <= 0 || row.height <= 0) return {};
-  const int holeW = clampValue(row.width / 8, 42, 60);
-  const int parW = hasPar ? clampValue(row.width / 9, 36, 52) : 0;
+  // Allow for bold HOLE, five-digit tee totals and the U.S. Open par rule.
+  const int holeW = livePro ? 62 : clampValue(row.width / 8, 42, 60);
+  const int parW = hasPar ? clampValue(row.width / 9, livePro ? 50 : 36, 52) : 0;
   if (col == 0) return {row.x, row.y, static_cast<int16_t>(holeW), row.height};
-  const int yardsW = hasYards ? clampValue(row.width / 7, 50, 72) : 0;
+  const int yardsW = hasYards ? clampValue(row.width / 7, livePro ? 66 : 50, 72) : 0;
   if (hasYards && col == 1) {
     return {static_cast<int16_t>(row.x + holeW), row.y, static_cast<int16_t>(yardsW), row.height};
   }

@@ -2,6 +2,7 @@
 
 #include <FreeInkUICore.h>
 
+#include <array>
 #include <iterator>
 
 #include "golf/GolfSeason.h"
@@ -12,6 +13,28 @@ namespace golfart {
 static_assert(std::size(PRINTS) == static_cast<unsigned>(golfseason::Major::Count));
 static_assert(std::size(WEEK_PRINTS) == std::size(PRINTS));
 
+// Crop the native seals once, without the rules, laurels or halftone scene.
+inline constexpr auto EMBLEMS = [] {
+  constexpr int stride = WIDTH / 8;
+  constexpr int bytes = CREST_HEIGHT / 8;
+  static_assert(CREST_HEIGHT % 8 == 0 && (WIDTH - CREST_HEIGHT) % 16 == 0);
+  std::array<std::array<uint8_t, bytes * CREST_HEIGHT>, std::size(PRINTS)> icons{};
+  for (size_t i = 0; i < icons.size(); ++i) {
+    for (int y = 0; y < CREST_HEIGHT; ++y) {
+      for (int x = 0; x < bytes; ++x) {
+        icons[i][y * bytes + x] = PRINTS[i][y * stride + (stride - bytes) / 2 + x];
+      }
+    }
+  }
+  return icons;
+}();
+
+constexpr freeink::ui::BitmapRef majorEmblem(const golfseason::Major major) {
+  const auto index = static_cast<uint8_t>(major);
+  if (index >= EMBLEMS.size()) return {};
+  return {EMBLEMS[index].data(), CREST_HEIGHT, CREST_HEIGHT, freeink::ui::BitmapFormat::Mask1};
+}
+
 struct HomeSeason {
   golfseason::Edition edition{};
   uint16_t localDay = 0;
@@ -20,6 +43,17 @@ struct HomeSeason {
   void begin(bool readerHome);
   bool refreshDate();
 };
+
+void formatTiming(const golfseason::Edition& edition, char* output, size_t capacity);
+
+// The native artwork starts with a 48 px seal and a 14 px gap above the halftone.
+constexpr freeink::ui::BitmapRef homeScene(const golfseason::Edition& edition, const freeink::ui::Rect band) {
+  constexpr int top = CREST_HEIGHT + 14;
+  const auto index = static_cast<uint8_t>(edition.major);
+  if (index >= std::size(PRINTS) || band.width < WIDTH || band.height < HEIGHT) return {};
+  const auto* print = edition.tournamentWeek() ? WEEK_PRINTS[index] : PRINTS[index];
+  return {print + top * WIDTH / 8, WIDTH, HEIGHT - top, freeink::ui::BitmapFormat::Mask1};
+}
 
 // The crest occupies the first rows of each print. Keep the halftone at native resolution.
 constexpr freeink::ui::BitmapRef forBand(const uint8_t index, const freeink::ui::Rect band, const int spacing,

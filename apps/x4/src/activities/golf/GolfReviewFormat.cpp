@@ -9,6 +9,49 @@
 
 #include "golf/GolfStats.h"
 
+GolfScoringFigures golfScoringFigures(const GolfRound& round) {
+  GolfScoringFigures result;
+  if (round.currentPlayer >= GolfRound::MAX_PLAYERS) return result;
+  const auto& score = round.players[round.currentPlayer].score;
+  snprintf(result.thru, sizeof(result.thru), "%u", static_cast<unsigned>(golfThru(round, score)));
+  const auto hole = round.currentHole;
+  // The par preview is only for the counters, not a score on the card.
+  if (hole >= round.holeCount || !golfHoleEntered(score, hole)) {
+    snprintf(result.hole, sizeof(result.hole), "%s", tr(STR_GOLF_EM_DASH));
+    snprintf(result.stroke, sizeof(result.stroke), "%s", tr(STR_GOLF_EM_DASH));
+    return result;
+  }
+  const auto strokes = golfHoleScore(round, score, hole);
+  snprintf(result.stroke, sizeof(result.stroke), "%u", static_cast<unsigned>(strokes));
+  const auto par = round.par[hole];
+  if (par >= 3 && par <= 6) {
+    golfFormatReviewToPar(static_cast<int16_t>(strokes - par), tr(STR_GOLF_EVEN), tr(STR_GOLF_TO_PAR_POSITIVE_FORMAT),
+                          tr(STR_GOLF_TO_PAR_NEGATIVE_FORMAT), result.hole, sizeof(result.hole));
+  } else {
+    snprintf(result.hole, sizeof(result.hole), "%s", tr(STR_GOLF_EM_DASH));
+  }
+  return result;
+}
+
+GolfLiveFigures golfLiveFigures(const GolfRound& round, const GolfPlayer& player) {
+  GolfLiveFigures result;
+  const auto& score = player.score;
+  const auto thru = golfThru(round, score);
+  if (thru)
+    snprintf(result.gross, sizeof(result.gross), "%u", static_cast<unsigned>(golfScore(round, score)));
+  else
+    snprintf(result.gross, sizeof(result.gross), "%s", tr(STR_GOLF_EM_DASH));
+  snprintf(result.thru, sizeof(result.thru), tr(STR_GOLF_THRU_FORMAT), static_cast<unsigned>(thru),
+           static_cast<unsigned>(round.holeCount));
+  if (thru && golfHasPar(round)) {
+    golfFormatReviewToPar(golfToPar(round, score), tr(STR_GOLF_EVEN), tr(STR_GOLF_TO_PAR_POSITIVE_FORMAT),
+                          tr(STR_GOLF_TO_PAR_NEGATIVE_FORMAT), result.toPar, sizeof(result.toPar));
+  } else {
+    snprintf(result.toPar, sizeof(result.toPar), "%s", tr(STR_GOLF_EM_DASH));
+  }
+  return result;
+}
+
 const char* golfTeeDisplayLabel(const char* tee) {
   if (tee == nullptr || tee[0] == '\0') return tr(STR_GOLF_NOT_PLAY);
   if (strcmp(tee, "Blue") == 0) return tr(STR_GOLF_BLUE);

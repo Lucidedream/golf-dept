@@ -11,11 +11,13 @@
 #include "GolfClubhouseLayout.h"
 #include "GolfNavigation.h"
 #include "GolfReviewFormat.h"
+#include "GolfStrings.h"
 #include "components/UITheme.h"
 #include "components/icons/golfTileIcons.h"
 #include "components/icons/listIcons.h"
 #include "components/icons/scorecard.h"
 #include "golf/GolfRoundStore.h"
+#include "golf/GolfStats.h"
 
 namespace fui = freeink::ui;
 
@@ -30,10 +32,53 @@ void describeLiveRound(char* output, const size_t size) {
   if (!preview) return;
   const auto& round = *preview;
   char status[24];
-  golfFormatRoundStatus(round, round.players[round.currentPlayer].score, tr(STR_GOLF_EVEN),
-                        tr(STR_GOLF_TO_PAR_POSITIVE_FORMAT), tr(STR_GOLF_TO_PAR_NEGATIVE_FORMAT),
-                        tr(STR_GOLF_ROUND_STATUS_FORMAT), status, sizeof(status));
+  const auto& score = round.players[round.currentPlayer].score;
+  if (golfThru(round, score)) {
+    golfFormatRoundStatus(round, score, tr(STR_GOLF_EVEN), tr(STR_GOLF_TO_PAR_POSITIVE_FORMAT),
+                          tr(STR_GOLF_TO_PAR_NEGATIVE_FORMAT), tr(STR_GOLF_ROUND_STATUS_FORMAT), status,
+                          sizeof(status));
+  } else {
+    snprintf(status, sizeof(status), "%s", tr(STR_GOLF_EM_DASH));
+  }
   snprintf(output, size, tr(STR_GOLF_MENU_CONTEXT_FORMAT), round.currentHole + 1u, status);
+}
+
+void drawEdition(UiAppHost::UiScreen& screen, const fui::Rect band, const golfseason::Edition& edition) {
+  auto& target = screen.target();
+  const auto scene = golfart::homeScene(edition, band);
+  auto header = band;
+  if (scene) {
+    header.height -= scene.height + 4;
+    target.bitmap({band.x, static_cast<int16_t>(header.bottom() + 2), band.width, static_cast<int16_t>(scene.height)},
+                  scene, fui::BitmapMode::Center);
+  }
+  target.fill(header, WHITE);
+  const auto side = static_cast<int16_t>(golfui::minValue(header.height - 8, golfart::CREST_HEIGHT));
+  target.bitmap(
+      {static_cast<int16_t>(header.x + 10), static_cast<int16_t>(header.y + (header.height - side) / 2), side, side},
+      golfart::majorEmblem(edition.major), fui::BitmapMode::Contain, BLACK);
+  auto text = golfui::inset(header, {0, 6, 0, static_cast<int16_t>(side + 22)});
+  auto style = screen.theme().bodyText;
+  style.color = fui::Color::Black;
+  style.bold = true;
+  style.align = fui::TextAlign::Left;
+  style.maxLines = 1;
+  const auto line = target.lineHeight(style.font);
+  const auto small = target.lineHeight(screen.theme().smallText.font);
+  const bool dated = edition.year && text.height >= line + small;
+  if (dated) {
+    text.y += (text.height - line - small) / 2;
+    text.height = line;
+  }
+  target.text(text, I18N.get(golfseason::THEME_LABELS[golfseason::choice(edition.major)]), style);
+  if (!dated) return;
+  char timing[96];
+  golfart::formatTiming(edition, timing, sizeof(timing));
+  text.y += line;
+  text.height = small;
+  style.font = screen.theme().smallText.font;
+  style.bold = edition.round() == 4;
+  target.text(text, timing, style);
 }
 
 void drawTool(UiAppHost::UiScreen& screen, const fui::Rect cell, const int index, const bool selected,
@@ -88,10 +133,8 @@ void GolfClubhouse::draw(UiScreen& screen) {
       screen.frame().safeRect(), UITheme::getInstance().getMetrics().homeTopPadding, resumeDetail[0] != '\0');
   auto& target = screen.target();
   screen.frame().hit(layout.hero, SELECT, 0, fui::InputTouch);
+  drawEdition(screen, layout.print, season.edition);
   target.stroke(layout.hero, BLACK, 2);
-  const auto& edition = season.edition;
-  const auto print = golfart::forBand(static_cast<uint8_t>(edition.major), layout.print, 2, edition.tournamentWeek());
-  if (print) target.bitmap(layout.print, print, fui::BitmapMode::Center);
 
   const auto bar = layout.action;
   if (selected == 0)

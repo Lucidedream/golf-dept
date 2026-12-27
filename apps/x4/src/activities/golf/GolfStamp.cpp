@@ -4,7 +4,6 @@
 
 #include <I18n.h>
 
-#include <array>
 #include <cstdio>
 
 #include "GolfMajorPrint.h"
@@ -14,22 +13,6 @@
 
 namespace golfart {
 namespace fui = freeink::ui;
-
-// Extract the centered emblems at compile time so small seals can scale without the horizontal rules.
-static constexpr auto EMBLEMS = [] {
-  constexpr int stride = WIDTH / 8;
-  constexpr int bytes = CREST_HEIGHT / 8;
-  static_assert(CREST_HEIGHT % 8 == 0 && (WIDTH - CREST_HEIGHT) % 16 == 0);
-  std::array<std::array<uint8_t, bytes * CREST_HEIGHT>, std::size(PRINTS)> icons{};
-  for (size_t i = 0; i < icons.size(); ++i) {
-    for (int y = 0; y < CREST_HEIGHT; ++y) {
-      for (int x = 0; x < bytes; ++x) {
-        icons[i][y * bytes + x] = PRINTS[i][y * stride + (stride - bytes) / 2 + x];
-      }
-    }
-  }
-  return icons;
-}();
 
 Imprint makeImprint(const char* filename, const uint16_t date, const uint8_t slot, const bool complete) {
   Imprint imprint{golfArchiveNumber(filename), date, slot};
@@ -45,8 +28,8 @@ Imprint makeImprint(const char* filename, const uint16_t date, const uint8_t slo
 }
 
 void drawSeal(fui::DrawTarget& target, const fui::Rect box, const golfseason::Major major, const bool earned) {
-  const auto index = static_cast<uint8_t>(major);
-  if (index >= EMBLEMS.size() || box.empty()) return;
+  const auto emblem = majorEmblem(major);
+  if (!emblem || box.empty()) return;
   const auto black = fui::Paint::solid(fui::Color::Black);
   const auto white = fui::Paint::solid(fui::Color::White);
   const auto radius = static_cast<uint8_t>(box.width / 2);
@@ -56,7 +39,6 @@ void drawSeal(fui::DrawTarget& target, const fui::Rect box, const golfseason::Ma
     target.stroke(box, black, 1, radius);
   }
   const auto pad = static_cast<int16_t>(box.width / 6);
-  const fui::BitmapRef emblem{EMBLEMS[index].data(), CREST_HEIGHT, CREST_HEIGHT, fui::BitmapFormat::Mask1};
   target.bitmap(golfui::inset(box, {pad, pad, pad, pad}), emblem, fui::BitmapMode::Contain, earned ? white : black);
 }
 

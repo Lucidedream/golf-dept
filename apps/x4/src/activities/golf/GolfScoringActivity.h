@@ -8,6 +8,9 @@
 #include "golf/GolfPenalty.h"
 #include "golf/GolfRoundStore.h"
 #include "golf/GolfRules.h"
+#if FREEINK_DEVICE_X4PRO
+#include "GolfMajorPrint.h"
+#endif
 
 class GolfScoringActivity final : public Activity, protected UiAppHost {
  public:
@@ -22,6 +25,9 @@ class GolfScoringActivity final : public Activity, protected UiAppHost {
 
  private:
   GolfRoundStore& session;
+#if FREEINK_DEVICE_X4PRO
+  golfart::HomeSeason season{};
+#endif
   GolfField focusedField = GolfField::Putts;
   const char* carryNotice = nullptr;
   bool saveFailed = false;
