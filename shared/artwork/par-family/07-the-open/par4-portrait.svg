@@ -1,68 +1,35 @@
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="141 -27 785 785" width="1024" height="1024">
-  <title>Par 4 / The Open</title>
-  <defs>
-    <path id="script" fill="#fffaf4" stroke="none" fill-rule="evenodd" d="       M20 69 Q28 46 40 21 C31 22 30 17 38 13 Q65 -2 70 12 C77 30 54 43 41 47 Q37 48 31 66 Q29 70 20 69Z       M43 37 Q49 20 49 19 Q42 17 51 15 Q67 11 59 24 Q53 33 43 37Z       M65 58 C54 46 68 26 80 24 Q88 22 97 26 C96 30 84 50 91 48 L105 24 Q121 30 124 39 Q112 61 121 54 Q125 48 129 54 C134 61 115 73 107 67 Q100 62 113 42 Q111 32 105 45 Q87 69 77 58 Q71 62 65 58Z       M70 48 Q69 40 79 34 Q86 29 81 41 Q71 55 70 48Z" />
-    <path id="four" fill-rule="evenodd" d="M458 149 C493 103 663 95 687 167       C713 239 673 334 685 401 C690 430 700 455 715 476       C738 489 784 447 801 469 C822 491 840 561 828 593       C818 622 774 627 744 634 C718 639 739 691 748 737       C760 798 721 805 660 816 C600 826 532 824 516 798       C501 774 527 672 497 666 C423 659 317 693 244 671       C213 661 186 605 184 555 C181 508 236 493 285 423       C338 349 388 245 458 149 Z       M453 334 C419 382 372 449 321 505 C303 527 320 543 348 541       Q415 537 453 526 C489 519 483 473 481 430 C476 396 494 321 474 320       Q462 318 453 334 Z" />
-    <g id="saddle-shoe" stroke-width="13">
-      <path d="M-10 113 Q89 104 127 121 L292 125 Q304 144 286 161         C260 182 203 183 161 169 Q105 148 82 153 L78 172 H-9 Q-20 156 -10 113Z" fill="#062e47" />
-      <path d="M-8 104 L291 121 Q302 141 280 150 C241 171 190 161 149 149         Q107 134 77 141 H-10Z" stroke-width="11" />
-      <path d="M-9 117 Q-15 78 -1 20 Q3 -5 22 1 Q73 31 103 4 Q144 -24 167 1         C192 43 207 46 248 53 Q297 61 297 107 Q297 142 219 139         Q185 139 135 125 Q76 113 -9 117Z" />
-      <path d="M85 16 Q110 -3 138 -12 Q158 -18 173 6 Q184 25 210 43         C169 45 158 87 173 131 C127 119 101 116 74 115 Q104 64 85 16Z" fill="#00608a" stroke-width="8" />
-      <path d="M112 27 Q126 17 154 9 M116 47 Q139 33 166 29 M116 68 Q135 54 160 51" fill="none" stroke="#fffaf4" stroke-width="10" />
-      <path d="M73 35 Q87 72 64 100 M211 58 Q174 68 190 120" stroke-dasharray="3 9" fill="none" stroke-width="5" />
-      <path d="M4 64 Q28 70 26 113 H-6Z" fill="#00608a" stroke-width="7" />
-      <path d="M239 73 Q273 73 277 97" fill="none" stroke-width="6" />
-      <path d="M8 149 H66" stroke="#ffe022" fill="none" stroke-width="7" />
-    </g>
-    <g id="sock">
-      <path d="M-53 -8 Q-31 10 34 2 Q63 -8 65 17 L52 33 Q62 55 46 72 Q40 92 44 112 L-45 118 Q-52 91 -45 73 Q-61 55 -54 39 Q-79 19 -53 -8Z" />
-      <path d="M-47 37 Q-13 47 44 33" fill="none" stroke="#ffe022" stroke-width="14" />
-      <path d="M-45 72 Q-7 82 41 70" fill="none" stroke-width="10" />
-    </g>
-    <clipPath id="body-cut">
-      <path d="M458 149 C493 103 663 95 687 167       C713 239 673 334 685 401 C690 430 700 455 715 476       C738 489 784 447 801 469 C822 491 840 561 828 593       C818 622 774 627 744 634 C718 639 739 691 748 737       C760 798 721 805 660 816 C600 826 532 824 516 798       C501 774 527 672 497 666 C423 659 317 693 244 671       C213 661 186 605 184 555 C181 508 236 493 285 423       C338 349 388 245 458 149 Z       M453 334 C419 382 372 449 321 505 C303 527 320 543 348 541       Q415 537 453 526 C489 519 483 473 481 430 C476 396 494 321 474 320       Q462 318 453 334 Z" clip-rule="evenodd" fill-rule="evenodd" />
-    </clipPath>
-    <clipPath id="neckline">
-      <path d="M159 479L304 508L434 520L477 436Q583 490 700 435L866 410V858H132Z" clip-rule="evenodd" fill-rule="evenodd" />
-    </clipPath>
-  </defs>
-  <g fill="#fffaf4" stroke="#062e47" stroke-linejoin="round" stroke-linecap="round" stroke-width="16">
-    <g id="numeral" transform="translate(530 251) scale(.94 .90) translate(-530 -251)">
-      <path fill="#062e47" fill-rule="evenodd" d="M194 601 C214 664 247 751 358 750         Q446 747 521 730 C503 799 529 888 617 890         C721 894 818 856 804 787 L783 703 Q917 675 872 571 L813 480 L755 458         Q737 437 731 309 Q731 184 662 148 L495 164 L247 501 Z         M480 360 Q439 430 361 525 Q344 550 378 548 L509 535 V371Z" />
-      <use xlink:href="#four" />
-      <g id="tailoring" clip-path="url(#body-cut)">
-        <g id="cut-cloth" clip-path="url(#neckline)">
-          <path d="M145 409H872V860H145Z" fill="#164e69" stroke="none" stroke-width="0" />
-          <path d="M170 478L456 420L592 489L710 420L872 428V530L649 591L511 561L293 607L161 553Z" fill="#ffe022" stroke="#062e47" stroke-width="13" />
-          <path d="M454 405L586 473L707 397L740 480L646 554L587 486L509 560L442 504Z" fill="#ffe022" stroke="#062e47" stroke-width="12" />
-          <path d="M587 489L603 848" fill="none" stroke="#062e47" stroke-width="23" />
-          <circle cx="550" cy="616" r="13" fill="#ffe022" stroke="#062e47" stroke-width="5" />
-          <circle cx="660" cy="616" r="13" fill="#ffe022" stroke="#062e47" stroke-width="5" />
-          <circle cx="550" cy="697" r="13" fill="#ffe022" stroke="#062e47" stroke-width="5" />
-          <circle cx="660" cy="697" r="13" fill="#ffe022" stroke="#062e47" stroke-width="5" />
-          <circle cx="550" cy="763" r="13" fill="#ffe022" stroke="#062e47" stroke-width="5" />
-          <circle cx="660" cy="763" r="13" fill="#ffe022" stroke="#062e47" stroke-width="5" />
-          <path d="M264 637L405 608 M731 594L828 565" fill="none" stroke="#ffe022" stroke-width="14" />
-        </g>
-        <path d="M159 479L304 508L434 520L477 436Q583 490 700 435L866 410" fill="none" stroke="#062e47" stroke-width="12" />
-      </g>
-      <path d="M458 149 C493 103 663 95 687 167       C713 239 673 334 685 401 C690 430 700 455 715 476       C738 489 784 447 801 469 C822 491 840 561 828 593       C818 622 774 627 744 634 C718 639 739 691 748 737       C760 798 721 805 660 816 C600 826 532 824 516 798       C501 774 527 672 497 666 C423 659 317 693 244 671       C213 661 186 605 184 555 C181 508 236 493 285 423       C338 349 388 245 458 149 Z       M453 334 C419 382 372 449 321 505 C303 527 320 543 348 541       Q415 537 453 526 C489 519 483 473 481 430 C476 396 494 321 474 320       Q462 318 453 334 Z" fill="none" stroke="#062e47" stroke-width="16" />
-    </g>
-    <g id="seasonal-hat" stroke-width="16" transform="translate(550 130) scale(1.03) translate(-550 -129)">
-      <path d="M344 147Q367 22 550 31Q713 27 746 187Z" fill="#ffe022" stroke="#062e47" stroke-width="16" />
-      <path d="M364 117Q529 76 727 144" fill="none" stroke="#00608a" stroke-width="23" />
-      <path d="M347 131Q568 88 745 163L826 280Q740 270 673 212Q471 151 222 209Z" fill="#ffe022" stroke="#062e47" stroke-width="15" />
-      <path d="M275 185Q516 111 725 195L786 252" fill="none" stroke="#00608a" stroke-width="9" />
-      <path d="M543 44Q637 47 651 111" fill="none" stroke="#062e47" stroke-width="8" />
-    </g>
-    <g id="glasses" stroke-width="16" transform="translate(529 227) scale(1.10) translate(-529 -222)">
-      <path fill="none" d="M502 225 Q545 209 580 231 M648 241 Q677 244 697 259" />
-      <path d="M402 211 C416 131 529 128 510 244 C491 356 382 329 402 211Z" />
-      <path d="M555 230 C570 140 682 154 668 262 C651 372 535 351 555 230Z" />
-      <path fill="#062e47" stroke="none" d="M416 217 C449 187 474 255 448 291 C419 330 386 254 416 217Z            M570 234 C605 204 631 281 596 312 C565 339 541 265 570 234Z" />
-      <path d="M600 383 Q619 406 639 442 M622 373 Q640 387 655 408 M588 422 Q613 396 644 374 M610 436 L649 402" fill="none" stroke-width="7" transform="translate(139 104) scale(.79 .69)" />
-      <path d="M536 343 C510 357 485 338 498 316 Q509 299 529 311" stroke-width="12" />
-      <path d="M509 388 Q544 409 580 367 C575 405 525 427 509 388Z" fill="#062e47" stroke-width="5" transform="translate(0 -15)" />
-    </g>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="84 -30 900 900" width="1024" height="1024"><title>Par 4 portrait / The Open</title>
+<rect x="0" y="-100" width="1200" height="1200" fill="#69cbd1"/>
+<defs><path id="num" fill-rule="evenodd" d="M496 168 Q610 150 712 156 C742 158 755 172 753 198 Q738 340 748 494 Q782 484 812 486 C836 487 847 500 847 522 Q850 580 838 632 C834 650 822 656 804 656 L746 662 Q742 740 754 812 C756 836 744 846 720 849 Q640 862 562 852 C540 850 530 838 532 816 Q540 740 532 672 Q380 690 236 684 C208 682 194 668 193 646 Q188 604 194 566 C197 546 204 534 214 519 Q340 366 448 196 C462 176 474 170 496 168Z M538 354 Q474 440 401 510 C391 524 395 534 409 534 Q474 537 532 527 C543 525 548 518 547 507 Q546 430 556 359 C557 342 549 340 538 354Z"/></defs><g fill="#fef9f5" stroke="#032d46" stroke-linejoin="round" stroke-linecap="round" stroke-width="17">
+<g id="depth" fill="#032d46">
+<use xlink:href="#num" x="4" y="7"/>
+<use xlink:href="#num" x="9" y="14"/>
+<use xlink:href="#num" x="14" y="22"/>
+<use xlink:href="#num" x="18" y="29"/>
+<use xlink:href="#num" x="23" y="36"/>
+<use xlink:href="#num" x="28" y="44"/>
+<use xlink:href="#num" x="32" y="51"/>
+<use xlink:href="#num" x="37" y="58"/>
+<use xlink:href="#num" x="42" y="66"/>
+<use xlink:href="#num" x="46" y="73"/>
+<use xlink:href="#num" x="51" y="80"/>
+<use xlink:href="#num" x="56" y="88"/>
+</g>
+<path d="M540 354 L401 533 L545 526 L554 345Z" fill="#032d46"/><use xlink:href="#num"/>
+<clipPath id="cloth"><path d="M430 698 C474 750 540 776 632 772 C740 766 830 700 852 604 C894 640 916 700 912 768 C908 866 850 950 640 958 C500 958 442 900 428 820 C420 770 416 726 430 698Z"/></clipPath><g id="outfit"><path d="M430 698 C474 750 540 776 632 772 C740 766 830 700 852 604 C894 640 916 700 912 768 C908 866 850 950 640 958 C500 958 442 900 428 820 C420 770 416 726 430 698Z" fill="#00638a"/><g clip-path="url(#cloth)"><path d="M300 560 H1000 V980 H300Z" fill="#ffdd22" stroke="none"/>
+<path d="M396 580 L430 698 C474 750 540 776 632 772 C740 766 830 700 852 604 L884 500" transform="translate(0 104)" fill="none" stroke="#032d46" stroke-width="12" stroke-linecap="butt"/>
+<g transform="translate(640 772)" stroke-width="12"><path d="M-150 -80 L-128 8 L-62 60 L2 6 L-10 -40Z" fill="#00638a"/><path d="M170 -110 L150 -2 L70 58 L2 6 L10 -40Z" fill="#00638a"/></g>
+<path d="M676 850 Q684 910 678 970" fill="none" stroke-width="9"/>
+<path d="M622 868 H664" stroke-width="13"/><circle cx="616" cy="868" r="9" fill="#00638a" stroke-width="7"/>
+<path d="M622 916 H664" stroke-width="13"/><circle cx="616" cy="916" r="9" fill="#00638a" stroke-width="7"/>
+<path d="M766 900 L842 866" stroke-width="13"/></g><path d="M430 698 C474 750 540 776 632 772 C740 766 830 700 852 604 C894 640 916 700 912 768 C908 866 850 950 640 958 C500 958 442 900 428 820 C420 770 416 726 430 698Z" fill="none"/><path d="M430 698 C474 750 540 776 632 772 C740 766 830 700 852 604" fill="none"/></g>
+<path id="stitches" transform="translate(672 418)" d="M-33 4 Q-6 -16 26 -40 M-14 24 Q8 2 33 -13 M-7 -36 Q12 -12 33 6 M-31 -14 Q2 10 20 39" fill="none" stroke-width="8"/>
+<g id="hat" transform="translate(606 212) rotate(0) scale(1 1)" stroke-width="16">
+<path d="M-128 -10 C-136 -90 -90 -146 4 -150 C98 -150 146 -96 150 10Z" fill="#ffdd22"/><path d="M4 -150 C-24 -110 -34 -70 -34 -30 M4 -150 C52 -116 66 -70 68 -26" fill="none" stroke-width="9"/>
+<path d="M-134 -46 C-50 -70 70 -66 154 -36 C196 -10 226 40 244 88 C240 104 226 104 212 96 C130 30 -20 0 -140 22 C-180 30 -214 44 -232 44 C-246 34 -240 20 -226 8 C-196 -16 -166 -34 -134 -46Z" fill="#00638a"/><path d="M-196 14 C-70 -26 100 -14 196 58" fill="none" stroke="#032d46" stroke-width="9"/>
+</g>
+<g id="eyes" transform="translate(566 264)"><path d="M-20 -8 Q0 -16 20 -6" fill="none" stroke-width="13"/>
+<ellipse cx="-47" cy="0" rx="35" ry="49" transform="rotate(4 -47 0)"/><ellipse cx="48" cy="9" rx="35" ry="49" transform="rotate(4 48 9)"/>
+<path d="M-39 -26 C-9 -28 -11 40 -38 40 C-65 36 -63 -22 -39 -26Z M56 -17 C86 -19 84 49 57 49 C30 45 32 -13 56 -17Z" fill="#032d46" stroke="none"/></g>
+</g>
 </svg>
