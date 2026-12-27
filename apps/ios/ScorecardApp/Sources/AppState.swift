@@ -10,6 +10,12 @@ import UIKit
 @MainActor
 final class AppState {
     let store: GolfLocalStore
+    let voice = ParVoice()
+    var chats: ParChatHistory
+    private let parStore: ParRoundStore
+    private(set) var par: ParRound?
+    private(set) var briefing: String?
+    private var pendingBriefing = false
 
     var activeRound: GolfRound?
     var promptedFairways: Set<Int> = []
@@ -22,28 +28,48 @@ final class AppState {
 
     var isEditingArchivedRound: Bool { editingFilename != nil }
 
-    init(store: GolfLocalStore = .defaultDocumentsStore()) {
+    init(store: GolfLocalStore = .defaultDocumentsStore(), support: URL = .applicationSupportDirectory) {
         self.store = store
+        chats = ParChatHistory(directory: support)
+        parStore = ParRoundStore(directory: support, active: store.activeRoundURL)
         reloadAll()
     }
 
     func reloadAll() {
-        if activeRound == nil { activeRound = store.loadActiveRound() }
+        if activeRound == nil, let saved = store.loadActiveRound() {
+            activeRound = saved
+            par = parStore.load(for: saved)
+        }
         archivedRounds = store.listArchivedRounds()
         courses = store.listCourses()
         recentCourses = store.recentCourses(limit: 5, archived: archivedRounds, courses: courses)
         playerGroups = store.playerHistoryGroups(archived: archivedRounds)
     }
 
-    func startNewRound(_ round: GolfRound) {
+    func startNewRound(_ round: GolfRound, caddie: ParOptions? = nil) {
         promptedFairways.removeAll()
         editingFilename = nil
+        resetPar(clear: true)
         activeRound = round
+        par = caddie.flatMap { ParRound(round, options: $0) }
+        if par?.options.briefings == true { prepareBriefing(round) }
         flushActiveRound()
+    }
+
+    func bringPar(_ options: ParOptions) {
+        guard !isEditingArchivedRound, par == nil, let round = activeRound,
+              let session = ParRound(round, options: options) else { return }
+        par = session
+        parStore.save(session)
+        if options.briefings, round.currentHole == session.furthestHole,
+           !round.players[options.slot].score.isEntered(hole: round.currentHole) {
+            prepareBriefing(round)
+        }
     }
 
     func beginEditingArchivedRound(_ entry: ArchivedRoundEntry) {
         promptedFairways.removeAll()
+        resetPar(clear: false)
         editingFilename = entry.filename
         var copy = entry.round
         copy.currentHole = 0
@@ -53,17 +79,75 @@ final class AppState {
 
     func updateActiveRound(_ mutate: (inout GolfRound) -> Void) {
         guard var round = activeRound else { return }
+        let player = round.currentPlayer
         mutate(&round)
+        if let par, player != round.currentPlayer || round.players[par.options.slot].score.isEntered(hole: round.currentHole) {
+            clearBriefing()
+        }
         activeRound = round
         if !isEditingArchivedRound {
             flushActiveRound()
         }
     }
 
+    /// Commit the fairway answer and cursor together, before deriving the recap.
+    func moveHole(to target: Int, fairway: GolfFairwayState? = nil) -> Int? {
+        guard var round = activeRound, (0..<round.holeCount).contains(target), target != round.currentHole else { return nil }
+        let previous = round.currentHole
+        if let fairway {
+            promptedFairways.insert(previous)
+            round.players[round.currentPlayer].score.fairways[previous] = fairway
+        }
+        clearBriefing()
+        round.currentHole = target
+        activeRound = round
+        let transition = par?.moved(from: previous, to: round)
+        if transition?.brief == true { prepareBriefing(round) }
+        flushActiveRound()
+        return transition?.recap
+    }
+
+    func setParSpeech(_ enabled: Bool) {
+        if !enabled { voice.stopSpeaking() }
+        par?.options.speak = enabled
+        if par != nil { parStore.save(par) }
+    }
+
+    func speakBriefing() {
+        guard pendingBriefing, let briefing, let par, let round = activeRound else { return }
+        pendingBriefing = false
+        guard par.options.speak else { return }
+        let hole = round.currentHole
+        let player = round.players[par.options.slot]
+        let yards = player.yards[hole]
+        let distance = yards > 0 ? "\(yards) yards from the \(player.tee) tees. " : ""
+        voice.speak("Hole \(round.courseHoleNumber(for: hole)). \(distance)\(briefing)")
+    }
+
+    private func prepareBriefing(_ round: GolfRound) {
+        guard let par else { return }
+        briefing = ParAdvice.briefing(round, slot: par.options.slot)
+        pendingBriefing = true
+    }
+
+    private func clearBriefing() {
+        pendingBriefing = false
+        briefing = nil
+        voice.stopSpeaking()
+    }
+
+    private func resetPar(clear: Bool) {
+        clearBriefing()
+        voice.stop()
+        par = nil
+        if clear { parStore.save(nil) }
+    }
+
     func flushActiveRound() {
         guard !isEditingArchivedRound, let round = activeRound else { return }
         do {
             try store.saveActiveRound(round)
+            if par != nil { parStore.save(par) }
         } catch {
             lastError = error.localizedDescription
         }
@@ -77,6 +161,7 @@ final class AppState {
             if !isEditingArchivedRound {
                 store.clearActiveRound()
             }
+            resetPar(clear: !isEditingArchivedRound)
             activeRound = nil
             editingFilename = nil
             reloadAll()
@@ -91,6 +176,7 @@ final class AppState {
         if !isEditingArchivedRound {
             store.clearActiveRound()
         }
+        resetPar(clear: !isEditingArchivedRound)
         activeRound = nil
         editingFilename = nil
         reloadAll()
@@ -115,11 +201,10 @@ final class AppState {
     }
 
     @discardableResult
-    func importFromQR(_ linkOrFragment: String, theme: ClubTheme) throws -> ArchivedRoundEntry {
-        let round = try GolfQrCodec.decode(linkOrFragment: linkOrFragment)
-        let entry = try store.archiveRound(round, themeID: theme.rawValue)
+    func importFromQR(_ linkOrFragment: String, theme: ClubTheme) throws -> QrSyncResult {
+        let result = try store.syncFromQR(linkOrFragment, themeID: theme.rawValue)
         reloadAll()
-        return entry
+        return result
     }
 
     func importJsonFile(from url: URL, theme: ClubTheme) throws -> String {

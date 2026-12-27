@@ -513,22 +513,30 @@ struct QrScannerView: View {
     @Environment(\.clubPalette) private var palette
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
-    let onImported: (ArchivedRoundEntry) -> Void
+    let onImported: (QrSyncResult) -> Void
 
     @State private var manualLink = ""
     @State private var errorMessage: String?
+    @State private var didSync = false
+    @State private var cameraReady = false
+    @State private var cameraError: String?
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 16) {
+            ScrollView {
                 #if os(iOS) && !targetEnvironment(simulator)
                 ZStack {
-                    CameraQrPreview { code in
-                        importScanned(code)
+                    if let cameraError {
+                        ContentUnavailableView("Camera unavailable", systemImage: "camera",
+                                               description: Text(cameraError))
+                    } else if cameraReady {
+                        CameraQrPreview(clearRejection: errorMessage == nil, onCode: importScanned) {
+                            cameraError = "Unable to start the camera. Paste a report link below."
+                        }
+                        QrViewfinderOverlay()
+                    } else {
+                        ProgressView()
                     }
-
-                    // Clean viewfinder frame overlay
-                    QrViewfinderOverlay()
                 }
                 .frame(height: 310)
                 .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
@@ -537,6 +545,18 @@ struct QrScannerView: View {
                         .strokeBorder(palette.brass, lineWidth: 1)
                 )
                 .padding(.horizontal)
+                .task {
+                    var status = AVCaptureDevice.authorizationStatus(for: .video)
+                    if status == .notDetermined {
+                        _ = await AVCaptureDevice.requestAccess(for: .video)
+                        status = AVCaptureDevice.authorizationStatus(for: .video)
+                    }
+                    if status == .authorized {
+                        cameraReady = true
+                    } else {
+                        cameraError = "Allow camera access in Settings or paste a report link below."
+                    }
+                }
                 #else
                 ContentUnavailableView(
                     "Camera Preview on Device",
@@ -546,8 +566,17 @@ struct QrScannerView: View {
                 .frame(height: 210)
                 #endif
 
+                if let errorMessage {
+                    VStack(spacing: 6) {
+                        Text(errorMessage).font(.footnote).foregroundStyle(palette.claret)
+                        Button("Try Again") { self.errorMessage = nil }
+                    }
+                    .padding(.horizontal)
+                    .padding(.top)
+                }
+
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Or paste an X4 Pro QR report link")
+                    Text("Or paste an X4 Pro report link to sync")
                         .font(.club(.headline))
                         .foregroundStyle(palette.ink)
 
@@ -556,26 +585,20 @@ struct QrScannerView: View {
                             .textFieldStyle(.roundedBorder)
                             .autocorrectionDisabled()
                             .textInputAutocapitalization(.never)
+                            .onSubmit { importScanned(manualLink) }
 
-                        #if canImport(UIKit)
-                        Button {
-                            if let pasted = UIPasteboard.general.string {
-                                manualLink = pasted.trimmingCharacters(in: .whitespacesAndNewlines)
-                                errorMessage = nil
-                                appState.hapticLight()
-                            }
-                        } label: {
-                            Label("Paste", systemImage: "doc.on.clipboard")
-                                .font(.subheadline.weight(.semibold))
+                        PasteButton(payloadType: String.self) { strings in
+                            guard let text = strings.first else { return }
+                            manualLink = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                            importScanned(manualLink)
                         }
                         .buttonStyle(.bordered)
-                        #endif
                     }
 
                     Button {
                         importScanned(manualLink)
                     } label: {
-                        Text("Import Round")
+                        Text("Sync Round")
                             .font(.headline)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 6)
@@ -585,20 +608,11 @@ struct QrScannerView: View {
                     .tint(palette.fairway)
                     .disabled(manualLink.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
-                .padding(.horizontal)
-
-                if let errorMessage {
-                    Text(errorMessage)
-                        .font(.footnote)
-                        .foregroundStyle(palette.claret)
-                        .padding(.horizontal)
-                }
-
-                Spacer()
+                .padding()
             }
             .padding(.top)
             .clubPage(palette)
-            .navigationTitle("Scan X4 Pro QR")
+            .navigationTitle("Sync from X4 Pro")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -608,14 +622,19 @@ struct QrScannerView: View {
         }
     }
 
-    private func importScanned(_ code: String) {
+    @discardableResult
+    private func importScanned(_ code: String) -> Bool {
+        guard !didSync else { return true }
         do {
-            let entry = try appState.importFromQR(code, theme: palette.theme)
+            let result = try appState.importFromQR(code, theme: palette.theme)
+            didSync = true
             appState.hapticSuccess()
-            onImported(entry)
+            onImported(result)
             dismiss()
+            return true
         } catch {
             errorMessage = error.localizedDescription
+            return false
         }
     }
 }
@@ -629,7 +648,7 @@ private struct QrViewfinderOverlay: View {
                 .frame(width: 196, height: 196)
                 .shadow(color: .black.opacity(0.45), radius: 4)
             Spacer()
-            Text("Align X4 Pro QR code inside frame")
+            Text("Scan to sync automatically")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.white)
                 .padding(.horizontal, 12)
@@ -666,22 +685,29 @@ private struct ViewfinderCorners: Shape {
 
 #if os(iOS) && !targetEnvironment(simulator)
 private struct CameraQrPreview: UIViewControllerRepresentable {
-    let onCode: (String) -> Void
+    let clearRejection: Bool
+    let onCode: (String) -> Bool
+    let onUnavailable: () -> Void
 
     func makeUIViewController(context: Context) -> QrScannerViewController {
-        let vc = QrScannerViewController()
-        vc.onCode = onCode
-        return vc
+        QrScannerViewController()
     }
 
-    func updateUIViewController(_ uiViewController: QrScannerViewController, context: Context) {}
+    func updateUIViewController(_ controller: QrScannerViewController, context: Context) {
+        controller.onCode = onCode
+        controller.onUnavailable = onUnavailable
+        if clearRejection { controller.rejectedCode = nil }
+    }
 }
 
 private final class QrScannerViewController: UIViewController, AVCaptureMetadataOutputObjectsDelegate {
-    var onCode: ((String) -> Void)?
+    var onCode: ((String) -> Bool)?
+    var onUnavailable: (() -> Void)?
+    var rejectedCode: String?
     private let session = AVCaptureSession()
+    private let sessionQueue = DispatchQueue(label: "clubhouse.qr.capture", qos: .userInitiated)
     private var previewLayer: AVCaptureVideoPreviewLayer?
-    private var didDeliver = false
+    private var scanning = false
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -694,6 +720,7 @@ private final class QrScannerViewController: UIViewController, AVCaptureMetadata
         let output = AVCaptureMetadataOutput()
         guard session.canAddOutput(output) else { return }
         session.addOutput(output)
+        guard output.availableMetadataObjectTypes.contains(.qr) else { return }
         output.setMetadataObjectsDelegate(self, queue: .main)
         output.metadataObjectTypes = [.qr]
 
@@ -702,9 +729,17 @@ private final class QrScannerViewController: UIViewController, AVCaptureMetadata
         layer.frame = view.bounds
         view.layer.addSublayer(layer)
         previewLayer = layer
+    }
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        guard previewLayer != nil else {
+            onUnavailable?()
+            return
+        }
+        scanning = true
         nonisolated(unsafe) let captureSession = session
-        DispatchQueue.global(qos: .userInitiated).async {
+        sessionQueue.async {
             captureSession.startRunning()
         }
     }
@@ -716,11 +751,10 @@ private final class QrScannerViewController: UIViewController, AVCaptureMetadata
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
-        if session.isRunning {
-            nonisolated(unsafe) let captureSession = session
-            DispatchQueue.global(qos: .userInitiated).async {
-                captureSession.stopRunning()
-            }
+        scanning = false
+        nonisolated(unsafe) let captureSession = session
+        sessionQueue.async {
+            captureSession.stopRunning()
         }
     }
 
@@ -732,13 +766,12 @@ private final class QrScannerViewController: UIViewController, AVCaptureMetadata
         let text = (metadataObjects.first as? AVMetadataMachineReadableCodeObject)?.stringValue
         guard let text else { return }
         MainActor.assumeIsolated {
-            guard !didDeliver else { return }
-            didDeliver = true
-            nonisolated(unsafe) let captureSession = session
-            DispatchQueue.global(qos: .userInitiated).async {
-                captureSession.stopRunning()
+            guard scanning, text != rejectedCode, let onCode else { return }
+            if onCode(text) {
+                scanning = false
+            } else {
+                rejectedCode = text
             }
-            onCode?(text)
         }
     }
 }

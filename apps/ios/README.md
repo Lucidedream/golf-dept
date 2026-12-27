@@ -6,20 +6,70 @@ Native SwiftUI companion & backup app for the X4 Pro Golf Scorecard firmware. Sh
 
 - `apps/ios/ScorecardCore/` — Swift 6 package with scoring, stats, storage, imports and exports.
 - `apps/ios/ScorecardApp/` — Native SwiftUI iOS 17+ Xcode project (`ScorecardApp.xcodeproj`).
-- `shared/artwork/Golf.xcassets` — Home photos, posters, emblems and print textures. The app retains its own icon and color sets.
+- `shared/artwork/Golf.xcassets` — Home photos, major posters, emblems and print textures. The app catalog holds seasonal posters, Par’s outfits, icons and colors.
 
-## Home photographs
+## Home artwork
 
-Home draws from 28 bundled photographs and four original travel posters on launch
-and when the app returns from the background. Each major shuffles a poster and
-three photos independently: Augusta National (Masters), Whistling Straits
-(PGA Championship), Pebble Beach (U.S. Open), and the Old Course at St Andrews (The Open).
-From seven days before the opening round through Sunday, each major has a separate
-shuffle including a fourth, exclusive photo. The posters depict the 2027 hosts.
-Home labels archive photos when the pictured course differs from the displayed host.
+All twelve Almanac themes show only illustrated posters on Home, including
+tournament week. The Masters, PGA Championship and U.S. Open alternate
+between their original print and a clubhouse scene. The Open keeps its
+St Andrews print. The eight seasonal themes each shuffle four scenes,
+starting with the original poster and showing every scene before repeating.
+They avoid back-to-back repeats between cycles. Only Warm Heritage and
+Monochrome show photographs. Shuffles advance on launch and on return from
+the background, whether the theme is selected automatically or manually.
+
+On Home and in **Clubhouse → Travel Posters**, visible illustrations have
+moving flags and small details such as reflections, lit windows and curling
+steam. All twelve Almanac themes also have distinct, subtle Home backgrounds;
+Warm Heritage and Monochrome stay still. Turn off **Settings → Home Effects**
+to pause the background without stopping the posters. **Seasonal Effects**
+is the master switch for both. Reduce Motion, Low Power Mode and an inactive
+app also pause motion.
+
+The original major posters depict the 2027 hosts. **Clubhouse → Champions & Courses**
+keeps four archive photographs for each major: Augusta National (Masters),
+Whistling Straits (PGA Championship), Pebble Beach (U.S. Open), and the Old
+Course at St Andrews (The Open).
 The crops and color grades retain the individual Creative Commons licenses listed alongside
 the photographers and original image links in [HomePhotoDeck](ScorecardApp/Sources/Views/HomeView.swift)
 and **Settings → Major Photo Credits**.
+
+Every month has a named clubhouse on Home and in Travel Posters. Captions
+identify the building in the illustration, not the tournament’s current host.
+The prints follow their theme when a championship moves to another month.
+
+| Theme | Scene | Clubhouse and architectural reference | Location |
+| --- | --- | --- | --- |
+| Fresh Start | 3 | [Baltusrol Golf Club](https://npgallery.nps.gov/AssetDetail/NRIS/05000374) | Springfield, New Jersey |
+| Love of the Game | 3 | [The Riviera Country Club](https://www.therivieracountryclub.com/our-club) | Pacific Palisades, California |
+| Lucky Links | 2 | [Royal County Down Golf Club](https://apps.communities-ni.gov.uk/Buildings/buildview.aspx?id=4995) | Newcastle, Northern Ireland |
+| The Masters | 2 | [Augusta National Golf Club](https://www.masters.com/en_US/news/articles/2017-04-07/inside_the_iconic_clubhouse.html?external=true) | Augusta, Georgia |
+| PGA Championship | 2 | [Whistling Straits](https://kohlerarchives.com/places/the-story-of-straits/) | Haven, Wisconsin |
+| U.S. Open | 2 | [Oakmont Country Club](https://npgallery.nps.gov/GetAsset?assetID=81c4f364-c4e7-4210-ba2c-70b77704d8b8) | Oakmont, Pennsylvania |
+| The Open | 1 | [The Royal and Ancient Golf Club of St Andrews](https://scotlandsarchitecture.org/heritage/royal-and-ancient-golf-clubhouse/) | St Andrews, Scotland |
+| Endless Summer | 3 | [Dubai Creek Golf & Yacht Club](https://www.dubaigolf.com/dcgyc/about/) | Dubai, United Arab Emirates |
+| The Club Championship | 1 | [Shinnecock Hills Golf Club](https://www.shinnecockhillsgolfclub.org/) | Southampton, New York |
+| Spooky Links | 3 | [Medinah Country Club](https://www.medinahcc.org/About.aspx) | Medinah, Illinois |
+| Thanksgiving | 3 | [Merion Golf Club (East)](https://www.kloverinc.com/project-gallery/merion-golf-club-historic-clubhouse-renovation) | Ardmore, Pennsylvania |
+| Christmas | 1 | [Winged Foot Golf Club](https://wfgc.org/club-history) | Mamaroneck, New York |
+
+The R&A drawing uses the west elevation in the credited
+[Swilcan Bridge photograph](https://commons.wikimedia.org/wiki/File:R%26A_Clubhouse,_Old_Course,_Swilcan_Burn_bridge.jpg)
+and [Historic Environment Scotland listing](https://portal.historicenvironment.scot/apex/f?p=1505:300:::::VIEWTYPE,VIEWREF:designation,LB40820).
+
+Run `uv run --no-project --with pillow python tools/golf_almanac_posters.py`
+to rebuild the 32 seasonal and three new major prints. `--numbered-only`
+updates only the numbered seasonal prints. After changing a poster or its flag geometry, run
+`uv run --no-project --with pillow python tools/golf_almanac_posters.py --flags-only`
+from the repository root on macOS with Georgia Bold and `rsvg-convert`.
+This refreshes `FlagGround.imageset`, `FlagPositions.dataset` and the small
+`LinksClubhouse.imageset` overlay. The iOS renderer uses the same reduced Major
+flags and original R&A drawing with motion on or off. `tools/golf_poster_flags.py`
+and `tools/golf_links_clubhouse.py` leave the shared X4 JPEGs untouched. Scene details
+in `PosterDetails.swift` use the same 1440 × 612 coordinates. `make test-ios`
+checks each month's clubhouse coverage and the 39-print flag inventory,
+including the July/August switch in 2028.
 
 Warm Heritage and Monochrome share the 12 vintage photographs below. New photos join
 the front of an existing shuffle. Each photo appears once per cycle.
@@ -66,33 +116,45 @@ Scorecard in place and retains the existing rounds. The Xcode scheme remains `Sc
 
 For a separate **Clubhouse Preview** install, run `xcodebuild` from `apps/ios/ScorecardApp`
 with `-xcconfig Preview.xcconfig`. This selects the gold beta icon, preview name and
-separate bundle ID together. Normal builds keep the green icon and original data.
+separate bundle ID together. Normal builds use Par and keep the original data.
 
 ## Navigation
 
-Home, History, Clubhouse, Courses and Settings each have their own tab and
-navigation history. Scan QR stays on Home. On iOS 26 and later the system
+Home, Clubhouse and Settings each have their own tab and navigation history.
+Open **Clubhouse → History** for past rounds or **Clubhouse → Courses** to
+browse courses and import JSON. Scan QR stays on Home. On iOS 26 and later the system
 minimizes the tab bar when scrolling down and expands it when scrolling up.
 During a round, tap the down chevron to browse without finishing. Tap the
 live score above the tabs to resume from any section. On iOS 26.1 and later
 the score moves inline when the bar minimizes. Earlier versions keep it
 above the tabs.
 
-**Settings → Automatic** (default) follows the nearest men's major
-year-round. It compares local calendar days to the Thursday–Sunday rounds,
-including the gap from The Open to next year's Masters. Ties favor the upcoming
-major. The schedule is offline: `GolfMajor.swift` uses the usual tournament
-weeks with exceptions such as [The Open in August 2028](https://www.theopen.com/latest/dates-announced-the-open-2028).
+**Settings → Automatic** (default) follows the local Gregorian month. Settings
+shows the current choice and this year's Clubhouse Almanac. Choose any of the
+twelve themes, **Warm Heritage** or **Monochrome** to keep a fixed theme.
+Existing manual selections stay in effect until you choose Automatic.
 
-Choose **Warm Heritage**, **Monochrome**, or one of **The Majors** (The Masters,
-PGA Championship, U.S. Open, and The Open) to keep a fixed theme. Existing
-manual selections stay in effect until you choose Automatic.
-The emblems are original illustrations, not official logos: a red pin flag
-above the dogleg and creek at Augusta National's 13th hole (Azalea),
+| Month | Usual theme | Month | Usual theme |
+| --- | --- | --- | --- |
+| January | Fresh Start | July | The Open |
+| February | Love of the Game | August | Endless Summer |
+| March | Lucky Links | September | The Club Championship |
+| April | The Masters | October | Spooky Links |
+| May | PGA Championship | November | Thanksgiving |
+| June | U.S. Open | December | Christmas |
+
+Championships follow the month of their scheduled final in `GolfMajor.swift`.
+A moved event swaps with its displaced seasonal theme: in 2028 July is Endless
+Summer and [The Open is in August](https://www.theopen.com/latest/dates-announced-the-open-2028).
+Seasonal Home headers show today's date and a greeting. Only the four majors
+have tournament countdowns, round flags and results.
+The in-app emblems are original illustrations, not official logos:
+the [Masters Tournament Trophy](https://www.masters.com/news/articles/2016-04-10/a_blueprint_for_sterling_achievement)
+with Augusta National’s clubhouse on a tiered silver base,
 the Wanamaker Trophy, the U.S. Open trophy with winged Victory, and the Claret Jug.
 Home shows the selected
 major's dates and counts down to its opening Thursday. The course and location
-follow that edition, not the photo. Augusta National hosts the Masters every
+follow that edition, not the poster. Augusta National hosts the Masters every
 year. Other hosts come from the published [PGA Championship](https://www.pgachampionship.com/future-venues),
 [U.S. Open](https://www.usopen.com/future-site-locations.html), and
 [Open](https://www.theopen.com/venues) schedules. The venue line is omitted
@@ -108,7 +170,7 @@ next edition's regular countdown. The calendar and scoring work offline.
 
 Warm Heritage and Monochrome keep today's date. Each installation remembers
 its selection and follows iOS light and dark mode. Switching themes keeps the
-current round and restores each album's photo when you switch back.
+current round and restores each album's image when you switch back.
 
 The four majors pair a full-width Home header with a matching scoring
 navigation bar. Home cards use subtle print textures; scoring counters stay
@@ -125,16 +187,104 @@ round has valid pars.
 - **The Open** posts gross strokes and OUT/IN subtotals in navy on yellow.
   “Champion Golfer of the Year” appears on Home only for a confirmed Open winner.
 
-**Settings → Match App Icon to Theme** follows the current major, including
-Automatic, when the app is active. iOS announces each change. Turn it off or
-select Warm Heritage or Monochrome to restore the original app icon.
-After editing the shared SVGs, regenerate the alternate icons from the repo
-root with `python3 tools/golf_major_icons.py` (requires Pillow and `rsvg-convert`).
+Home assigns four months each to Par 3, Par 4 and Par 5 every local Gregorian
+year. **Settings → Clubhouse Almanac** shows each month’s assignment. Picking
+a monthly theme immediately shows that month’s Par on Home, including during
+a minimized round. This follows the year's schedule: in 2028, Endless Summer
+uses July’s Par and The Open uses August’s. Automatic, Warm Heritage and
+Monochrome use the current month’s Par. The installation seed keeps the
+lineup stable across theme changes, relaunches and calendar revisits.
+
+**Settings → Match App Icon to Theme** dresses Par 3 for the effective theme,
+whether selected manually or automatically. Warm Heritage, Monochrome and
+matching off use the default icon. iOS announces icon changes. The monthly
+character on Home is independent of the Home Screen icon.
+
+Run `python3 tools/golf_major_icons.py` from the repository root (requires
+Pillow and `rsvg-convert`) to rebuild the five opaque icons, portraits and
+four uniforms from `ParFigure.imageset/ParFigure.png` in the iOS asset
+catalog. The generator leaves the source figure and Preview icon untouched.
+
+## Par, the digital caddie
+
+The Par 4 and Par 5 figures and portraits use the approved artwork from
+`art/par-family-wardrobe` at `585d972`. On the course, the hole’s par picks
+the character, not the hole number or the player’s score. The recap shows
+the character for the hole just finished. Chat replies keep their original
+hole’s par on this device. Off-course chat and unknown or unsupported holes
+use the original Par 3. Playing a hole never changes Home’s monthly Par or
+the Home Screen icon.
+
+Outside a round, tap **Ask Par** on Home. Select a golfer to review their
+last five complete rounds or ask about practice. In **Round Setup**, enable
+**Bring Par** for this round, choose the golfer, and turn tee briefings and
+hole feedback on or off separately. Text only is the default. **Mute**
+stops playback immediately; you can still type or dictate a question.
+
+Already playing? Use **Round Menu → Bring Par** or minimize the round and
+tap **Ask Par** above **Resume Round** on Home. Confirm the golfer and
+options to start at the current hole, even in a round saved before Par
+was added. Once enabled, both entries open **Ask Par** directly. Par is
+unavailable while editing an archived round.
+
+Par uses the chosen player’s score and tee, even if you switch the scoring
+cursor. Forward progress is tracked separately in private Application Support,
+not in X4 files or QR payloads. The recap follows a confirmed move off a
+scored hole. Dismiss it to continue or go back to edit. Revisiting holes and
+editing an archive do not replay advice. Finish a scored last hole to see
+feedback on the summary.
+
+Tee length is **not** live distance. For example, ask “148 yards to the
+flag. My 7-iron carries 150 and my 6 carries 163. Which club?” Par has no
+GPS, weather feed or course hazard map. The microphone asks for permission
+only on first use. Dictation requires on-device English recognition; stop
+to edit the transcript before sending, or cancel to discard it.
+
+**Ask Par** opens with your latest chats and a ready-to-type composer. Choose
+**New Chat** to start fresh. The first sent question creates the chat. Open
+**Chat History** at the top left to search titles, course names and messages.
+Tap a chat to continue, or use its menu to rename, pin, unpin or delete it.
+Pinned chats lead in History; recent chats follow the latest activity.
+Use the options menu for spoken replies, mute and Par Settings.
+
+Chats are private to this installation. Sent text, replies and their display
+context are stored in protected Application Support, excluded from backup,
+not in Documents, round exports or QR links. Audio and unsent drafts are
+not saved. A live round shows only that golfer’s chats from this round, even
+after relaunch. When the hole changes, earlier messages are still readable
+but don’t supply the new hole’s advice. Off the course, choose a golfer to
+revisit their chats, including those labeled as past rounds.
+
+**Ask Par → Options → Par Settings → Online chat** is optional. Enter a full HTTPS
+`/v1/caddie` URL and a revocable access token for the service, not a model
+provider key. The setting and token are stored in Keychain. Save with
+online chat off to remove them. Only explicit questions Par cannot answer
+locally use the service. It and its model can receive the sent text,
+up to three successful online exchanges from the same conversation and
+endpoint, and a limited numeric golf summary. Local-only exchanges, audio,
+player records and full scorecards are not included. Deleting a chat
+removes the local copy; the online service may have its own retention policy.
+
+Online replies appear as Par receives them. Tap Stop to cancel, or scroll up
+to read without following each update. The down arrow returns to the latest
+message. Only a completed answer is saved, spoken or used in follow-ups.
+Stopping, leaving chat or going into the background discards the unfinished
+answer but keeps the sent question. Older services that return a single JSON
+reply still work without a second request. Offline answers remain immediate.
 
 ## Clubhouse
 
-**Clubhouse → Travel Posters** displays all four illustrated
-posters without advancing the Home shuffle. Vintage Photographs has the
+**Clubhouse → Par’s Wardrobe** shows every outfit, even before its stamp is
+earned. Select a golfer and the current year or a year with earned stamps.
+Preview Par 3, Par 4 or Par 5 without changing your stamps or live caddie.
+Complete 9 or 18 holes in each month of one calendar year to earn a
+**Clubhouse Year Grand Slam**. The stored round date, not the selected theme
+or import date, determines the month. Existing and imported scores count.
+Multiple rounds in one month earn one stamp; partial, undated and future
+scores do not count. Progress updates when history changes.
+
+**Clubhouse → Travel Posters** displays all 39 illustrations without advancing
+the Home shuffle. Use the list menu to jump to a theme. Vintage Photographs has the
 original 12 images. Choose a major under Champions & Courses for its emblem,
 photographs, host courses and results. The offline collection covers 2021–26
 and also shows later results cached by Home. Historical references:
@@ -162,5 +312,7 @@ Edits retain the edition. Older, unnumbered rounds use the current theme.
 
 ## Syncing with your X4 Pro
 
-- **X4 Pro → iPhone**: Tap **Scan X4 Pro QR** on the Home screen and scan the X4 Pro's export QR code (or import any `/golf/rounds/round-*.json` or `/golf/courses/*.json` via the iOS Files picker).
+- **X4 Pro → iPhone**: On Home, tap **Scan QR to Sync** and point the camera at the X4 Pro's export QR, or copy the report link and tap **Paste**. Both formats (1 and 2) save immediately, offline, without disturbing a live round or an edit. After **Synced**, tap **View Card** or find the round in History. If a scan fails, point at a different code or tap **Try Again**.
+- **Rescanning**: **Already synced** opens the original card with its number, theme and local edits intact. X4 reports have no unique round ID: identical scorecards are indistinguishable, but changed scores or other round details save as a separate card even at the same course on the same day. Delete the card to sync it afresh. Keep `golf/card-editions.json` with your backup: it also records scan fingerprints and nine names that v6 files omit.
+- **Files**: Importing `/golf/rounds/round-*.json` or `/golf/courses/*.json` via the iOS Files picker remains separate from QR sync.
 - **iPhone → X4 Pro**: Open any round → **Share / Export** → **Export X4 Pro JSON (v6)** (or copy files directly from the iPhone's **Files → On My iPhone → Clubhouse → golf/** folder onto your X4 Pro SD card).

@@ -5,10 +5,11 @@ struct ScoringView: View {
     @Environment(\.clubPalette) private var palette
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(AppState.self) private var appState
+    @ScaledMetric(relativeTo: .body) private var holeWidth: CGFloat = 46
     let onExitToHome: () -> Void
 
     private enum Panel: Identifiable, Hashable {
-        case statistics, holes, share, mark(GolfField), fairway(Int)
+        case statistics, holes, share, mark(GolfField), fairway(Int), chat, recap(Int)
 
         var id: Self { self }
     }
@@ -19,6 +20,10 @@ struct ScoringView: View {
     @State private var confirmFinish = false
     @State private var confirmAbandon = false
     @State private var finishedEntry: ArchivedRoundEntry?
+    @State private var finalNote: String?
+    @State private var speakingFinal = false
+    @State private var pendingRecap: Int?
+    @State private var editHole: Int?
 
     var body: some View {
         ZStack {
@@ -34,32 +39,44 @@ struct ScoringView: View {
                             ScorecardTableView(round: round) { cardJump = $0 }
                         }
                     }
-                    .sheet(item: $panel) { selection in
+                    .sheet(item: $panel, onDismiss: panelDismissed) { selection in
                         panelContent(selection, round: round)
                     }
             }
         }
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear { appState.speakBriefing() }
+        .onDisappear { appState.voice.stop() }
         .confirmationDialog(appState.isEditingArchivedRound ? "Save edits to this round?" : "Archive this round?",
                             isPresented: $confirmFinish, titleVisibility: .visible) {
             Button(appState.isEditingArchivedRound ? "Save Changes" : "Finish Round") {
                 let editing = appState.isEditingArchivedRound
+                let par = appState.par
                 guard let entry = appState.finishActiveRound(theme: palette.theme) else { return }
+                finalNote = par?.finalFeedback(entry.round)
+                if let finalNote, par?.options.speak == true {
+                    speakingFinal = true
+                    appState.voice.speak(finalNote)
+                }
                 appState.hapticSuccess()
                 if editing { onExitToHome() } else { finishedEntry = entry }
             }
         }
-        .confirmationDialog(appState.isEditingArchivedRound ? "Discard these edits?" : "Delete this round and its scores?",
-                            isPresented: $confirmAbandon, titleVisibility: .visible) {
-            Button(appState.isEditingArchivedRound ? "Discard Changes" : "Abandon Round", role: .destructive) {
-                appState.abandonActiveRound()
-                onExitToHome()
+        .sheet(isPresented: $confirmAbandon) {
+            if let round = appState.activeRound {
+                AbandonRoundSheet(round: round, editing: appState.isEditingArchivedRound) {
+                    guard confirmAbandon else { return }
+                    confirmAbandon = false
+                    appState.abandonActiveRound()
+                    onExitToHome()
+                }
+                .environment(\.clubPalette, palette)
             }
         }
         .sheet(item: $finishedEntry, onDismiss: onExitToHome) { entry in
             let colors = entry.cardPalette(fallback: palette)
             NavigationStack {
-                RoundSummaryView(entry: entry) { finishedEntry = nil }
+                RoundSummaryView(entry: entry, parMessage: finalNote, speaking: $speakingFinal) { finishedEntry = nil }
             }
             .environment(\.clubPalette, colors)
             .tint(colors.accent)
@@ -68,6 +85,12 @@ struct ScoringView: View {
 
     private var roundMenu: some View {
         Menu {
+            if !appState.isEditingArchivedRound {
+                Button(appState.par == nil ? "Bring Par" : "Ask Par", systemImage: "bubble.left.and.bubble.right") {
+                    appState.voice.stopSpeaking()
+                    panel = .chat
+                }
+            }
             Button("View Card", systemImage: "tablecells") { showCard = true }
             Button("Statistics", systemImage: "chart.bar.fill") { panel = .statistics }
             Button("Hole by Hole", systemImage: "list.number") { panel = .holes }
@@ -104,6 +127,12 @@ struct ScoringView: View {
                     HoleReviewView(round: round, playerSlot: round.currentPlayer)
                 case .share:
                     ShareRoundSheet(round: round)
+                case .chat:
+                    ParChatView()
+                case .recap(let hole):
+                    if let par = appState.par {
+                        ParRecap(round: round, slot: par.options.slot, hole: hole) { editHole = hole }
+                    }
                 default:
                     EmptyView()
                 }
@@ -112,11 +141,16 @@ struct ScoringView: View {
     }
 
     private func scoringContent(_ round: GolfRound) -> some View {
-        ViewThatFits(in: .vertical) {
-            holePage(round)
-            ScrollView { holePage(round) }
+        VStack(spacing: 0) {
+            ViewThatFits(in: .vertical) {
+                holePage(round)
+                ScrollView { holePage(round) }
+            }
+            holeStrip(round, score: round.players[round.currentPlayer].score)
+                .padding(.horizontal, 12)
+                .padding(.bottom, 8)
         }
-        .clubPage(palette, championshipBar: palette.theme.isMajor)
+        .clubPage(palette, championshipBar: palette.theme.isAlmanac)
     }
 
     private func holePage(_ round: GolfRound) -> some View {
@@ -130,23 +164,34 @@ struct ScoringView: View {
             if round.enabledPlayerSlots.count > 1 {
                 playerSwitcher(round).fixedSize(horizontal: false, vertical: true)
             }
+            holeHeader(round, player: player)
+                .simultaneousGesture(holeSwipe(round))
+            if let par = appState.par {
+                ParPanel(player: round.players[par.options.slot], holePar: round.currentPar) {
+                    appState.voice.stopSpeaking()
+                    panel = .chat
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
             VStack(spacing: 8) {
-                holeHeader(round, player: player)
                 counter(.putts, in: round)
                 counter(.in100, in: round)
                 counter(.out100, in: round)
                 totals(round, score: score).fixedSize(horizontal: false, vertical: true)
-                nineStrip(round, score: score)
             }
             .contentShape(Rectangle())
-            .simultaneousGesture(DragGesture(minimumDistance: 44).onEnded { drag in
-                let delta = drag.translation
-                guard drag.startLocation.x > 12, abs(delta.width) > 1.5 * abs(delta.height) else { return }
-                go(to: round.currentHole + (delta.width < 0 ? 1 : -1))
-            })
+            .simultaneousGesture(holeSwipe(round))
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
+    }
+
+    private func holeSwipe(_ round: GolfRound) -> some Gesture {
+        DragGesture(minimumDistance: 44).onEnded { drag in
+            let delta = drag.translation
+            guard drag.startLocation.x > 12, abs(delta.width) > 1.5 * abs(delta.height) else { return }
+            go(to: round.currentHole + (delta.width < 0 ? 1 : -1))
+        }
     }
 
     private func playerSwitcher(_ round: GolfRound) -> some View {
@@ -183,7 +228,7 @@ struct ScoringView: View {
         let hole = round.currentHole
         let fw = player.score.fairways[hole]
         let guide = palette.theme == .pgaChampionship
-        let stack = palette.theme.isMajor && typeSize > .xLarge
+        let stack = palette.theme.isAlmanac && typeSize > .xLarge
         let layout = stack ? AnyLayout(VStackLayout(spacing: 6)) : AnyLayout(HStackLayout(spacing: 4))
         return HStack(spacing: 4) {
             arrow("Previous hole", icon: "chevron.left", target: hole - 1)
@@ -235,13 +280,13 @@ struct ScoringView: View {
                 if par > 0 {
                     Text("Par \(par)").font(.subheadline.bold())
                         .padding(.horizontal, 8).padding(.vertical, 3)
-                        .foregroundStyle(palette.theme.isMajor ? palette.currentHoleInk : palette.ink)
-                        .background(palette.theme.isMajor ? palette.currentHoleFill : palette.accent.opacity(0.10),
+                        .foregroundStyle(palette.theme.isAlmanac ? palette.currentHoleInk : palette.ink)
+                        .background(palette.theme.isAlmanac ? palette.currentHoleFill : palette.accent.opacity(0.10),
                                     in: RoundedRectangle(cornerRadius: 3))
                 }
             }
             ViewThatFits(in: .horizontal) {
-                if palette.theme.isMajor {
+                if palette.theme.isAlmanac {
                     HStack(spacing: 6) {
                         palette.emblem(size: 18)
                         title
@@ -379,7 +424,7 @@ struct ScoringView: View {
         } else {
             let hole = round.currentHole
             let delta = GolfStats.toPar(round, score)
-            let stack = palette.theme.isMajor && typeSize.isAccessibilitySize
+            let stack = palette.theme.isAlmanac && typeSize.isAccessibilitySize
             let layout = stack ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 0))
             layout {
                 GolfMetric("Hole", score.isEntered(hole: hole) ? "\(GolfStats.holeScore(round, score, hole: hole))" : "—")
@@ -402,43 +447,51 @@ struct ScoringView: View {
         }
     }
 
-    private func nineStrip(_ round: GolfRound, score: GolfPlayerScore) -> some View {
-        let page = round.currentHole / 9
-        return VStack(spacing: 6) {
-            if round.holeCount > 9 {
-                Picker("Nine", selection: Binding(get: { page }, set: { go(to: $0 * 9) })) {
-                    Text("Front 9").tag(0)
-                    Text("Back 9").tag(1)
-                }
-                .pickerStyle(.segmented)
-            }
-            HStack(spacing: 3) {
-                ForEach((page * 9)..<(page * 9 + 9), id: \.self) { h in
-                    let selected = h == round.currentHole
-                    let entered = score.isEntered(hole: h)
-                    let number = round.courseHoleNumber(for: h)
-                    let gross = GolfStats.holeScore(round, score, hole: h)
-                    let diff = GolfStats.scoreVsPar(round, score, hole: h)
-                    let scoreInk = entered && round.par[h] > 0 ? palette.scoreInk(diff) : palette.ink
-                    Button { go(to: h) } label: {
-                        VStack(spacing: 3) {
-                            Text("\(number)").font(.caption.bold())
-                            Text(entered ? "\(gross)" : "·")
-                                .font(.body.bold()).lineLimit(1).minimumScaleFactor(0.7)
-                                .foregroundStyle(selected ? palette.currentHoleInk : scoreInk)
-                        }
-                        .monospacedDigit()
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                        .foregroundStyle(selected ? palette.currentHoleInk : palette.ink)
-                        .background(selected ? palette.currentHoleFill : palette.stock, in: RoundedRectangle(cornerRadius: 4))
+    private func holeStrip(_ round: GolfRound, score: GolfPlayerScore) -> some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 4) {
+                    ForEach(0..<round.holeCount, id: \.self) { hole in
+                        holeButton(hole, round: round, score: score).id(hole)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Hole \(number)")
-                    .accessibilityValue(entered ? GolfScoreMark.spokenScore(gross: gross, par: round.par[h]) : "Not entered")
-                    .accessibilityAddTraits(selected ? .isSelected : [])
                 }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .onChange(of: round.currentHole, initial: true) {
+                proxy.scrollTo(round.currentHole, anchor: .center)
+            }
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { _ in
+                proxy.scrollTo(round.currentHole, anchor: .center)
             }
         }
+    }
+
+    private func holeButton(_ hole: Int, round: GolfRound, score: GolfPlayerScore) -> some View {
+        let selected = hole == round.currentHole
+        let entered = score.isEntered(hole: hole)
+        let number = round.courseHoleNumber(for: hole)
+        let gross = GolfStats.holeScore(round, score, hole: hole)
+        let diff = GolfStats.scoreVsPar(round, score, hole: hole)
+        let scoreInk = entered && round.par[hole] > 0 ? palette.scoreInk(diff) : palette.ink
+        return Button { go(to: hole) } label: {
+            VStack(spacing: 3) {
+                Text("\(number)").font(.caption.bold())
+                Text(entered ? "\(gross)" : "·")
+                    .font(.body.bold())
+                    .foregroundStyle(selected ? palette.currentHoleInk : scoreInk)
+            }
+            .monospacedDigit()
+            .lineLimit(1)
+            .padding(.vertical, 5)
+            .frame(width: max(GolfSpace.target, holeWidth))
+            .frame(minHeight: 48)
+            .foregroundStyle(selected ? palette.currentHoleInk : palette.ink)
+            .background(selected ? palette.currentHoleFill : palette.stock, in: RoundedRectangle(cornerRadius: 4))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Hole \(number)")
+        .accessibilityValue(entered ? GolfScoreMark.spokenScore(gross: gross, par: round.par[hole]) : "Not entered")
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func adjust(_ field: GolfField, hole: Int, increase: Bool) {
@@ -471,10 +524,29 @@ struct ScoringView: View {
         guard panel == nil, let round = appState.activeRound else { return }
         switch GolfRules.holeMove(in: round, to: target, prompted: appState.promptedFairways) {
         case .stay: return
-        case .askFairway: panel = .fairway(target)
+        case .askFairway:
+            appState.voice.stopSpeaking()
+            panel = .fairway(target)
         case .move:
-            appState.updateActiveRound { $0.currentHole = target }
+            pendingRecap = appState.moveHole(to: target)
             appState.hapticLight()
+            panelDismissed()
+        }
+    }
+
+    private func panelDismissed() {
+        if let editHole {
+            self.editHole = nil
+            go(to: editHole)
+        } else if let hole = pendingRecap, let par = appState.par, let round = appState.activeRound {
+            pendingRecap = nil
+            panel = .recap(hole)
+            if par.options.speak {
+                appState.voice.speak(ParAdvice.feedback(round, slot: par.options.slot, hole: hole))
+            }
+        } else {
+            appState.voice.stopSpeaking()
+            appState.speakBriefing()
         }
     }
 
@@ -485,11 +557,7 @@ struct ScoringView: View {
             HStack {
                 ForEach([GolfFairwayState.hit, .missed, .none], id: \.rawValue) { answer in
                     Button {
-                        appState.promptedFairways.insert(hole)
-                        appState.updateActiveRound { r in
-                            r.players[round.currentPlayer].score.fairways[hole] = answer
-                            r.currentHole = target
-                        }
+                        pendingRecap = appState.moveHole(to: target, fairway: answer)
                         panel = nil
                         appState.hapticLight()
                     } label: {
@@ -508,6 +576,92 @@ struct ScoringView: View {
         .presentationBackground(palette.paper)
         .presentationDetents([.height(190), .medium])
         .interactiveDismissDisabled()
+    }
+}
+
+private struct AbandonRoundSheet: View {
+    @Environment(\.clubPalette) private var palette
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var contentHeight: CGFloat = 400
+    let round: GolfRound
+    let editing: Bool
+    let confirm: () -> Void
+
+    var body: some View {
+        ScrollView {
+            content
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .presentationBackground(palette.paper)
+        .presentationDragIndicator(.visible)
+        .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.height(contentHeight), .large])
+    }
+
+    private var content: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            let header = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                : AnyLayout(HStackLayout(spacing: 14))
+            header {
+                ParPortrait(size: 54, par: round.currentPar)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(editing ? "Archived Round" : "Live Round")
+                        .clubLabel().foregroundStyle(palette.graphite)
+                    Text(editing ? "Discard changes?" : "Abandon round?")
+                        .font(palette.displayFont(.title))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                }
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                Text(round.courseName)
+                    .font(palette.displayFont(.title3))
+                    .fixedSize(horizontal: false, vertical: true)
+                ForEach(round.enabledPlayerSlots, id: \.self) { slot in
+                    let player = round.players[slot]
+                    let scored = GolfStats.thru(round, player.score)
+                    let layout = typeSize.isAccessibilitySize
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+                        : AnyLayout(HStackLayout(spacing: 8))
+                    layout {
+                        Text(player.name).fontWeight(.medium)
+                        if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
+                        Text("\(scored) of \(round.holeCount) holes scored")
+                            .monospacedDigit().foregroundStyle(palette.graphite)
+                    }
+                    .font(.subheadline)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
+            .golfSurface(palette, textured: true)
+            Text(editing
+                 ? "Your edits will be lost. The original saved round will stay in History."
+                 : "All golfers’ scores for this round will be permanently deleted. This can’t be undone.")
+                .font(.subheadline).foregroundStyle(palette.graphite)
+            VStack(spacing: 6) {
+                Button { dismiss() } label: {
+                    Text(editing ? "Keep Editing" : "Keep Playing")
+                        .frame(maxWidth: .infinity, minHeight: 50)
+                        .foregroundStyle(palette.linen)
+                        .background(palette.fairway, in: RoundedRectangle(cornerRadius: 8))
+                }
+                .buttonStyle(.plain)
+                Button(role: .destructive, action: confirm) {
+                    Text(editing ? "Discard Changes" : "Abandon Round")
+                        .foregroundStyle(.red)
+                        .frame(maxWidth: .infinity, minHeight: GolfSpace.target)
+                }
+            }
+            .font(.headline)
+        }
+        .foregroundStyle(palette.ink)
+        .padding(.horizontal, 22)
+        .padding(.top, 30)
+        .padding(.bottom, 12)
     }
 }
 

@@ -1,0 +1,104 @@
+import Foundation
+import XCTest
+@testable import ScorecardCore
+
+final class AlmanacTests: XCTestCase {
+    func testAutomaticChangesAtLocalGregorianMonthAndYearBoundaries() throws {
+        let iso = ISO8601DateFormatter()
+        let east = try XCTUnwrap(TimeZone(secondsFromGMT: 8 * 3600))
+        let west = try XCTUnwrap(TimeZone(secondsFromGMT: -8 * 3600))
+        let april = try XCTUnwrap(iso.date(from: "2027-03-31T16:00:00Z"))
+        XCTAssertEqual(ClubAlmanac(on: april.addingTimeInterval(-1), timeZone: east).current, .clover)
+        XCTAssertEqual(ClubAlmanac(on: april, timeZone: east).current, .augusta)
+        XCTAssertEqual(ClubAlmanac(on: april, timeZone: west).current, .clover)
+        let newYear = try XCTUnwrap(iso.date(from: "2026-12-31T16:00:00Z"))
+        XCTAssertEqual(ClubAlmanac(on: newYear, timeZone: west).current, .christmas)
+        let january = ClubAlmanac(on: newYear, timeZone: east)
+        XCTAssertEqual(january.year, 2027)
+        XCTAssertEqual(january.current, .frost)
+    }
+
+    func testMovedFinalSwapsTheMonthButNotTheTournamentWeek() throws {
+        let usual = ClubAlmanac.themes(in: 2027)
+        XCTAssertEqual(usual, [.frost, .heart, .clover, .augusta, .pgaChampionship, .usOpen,
+                               .theOpen, .summer, .club, .spooky, .harvest, .christmas])
+        let moved = ClubAlmanac.themes(in: 2028)
+        XCTAssertEqual(moved[6], .summer)
+        XCTAssertEqual(moved[7], .theOpen)
+        XCTAssertEqual(GolfMajor.week(containing: try XCTUnwrap(GolfDateCodec.parse("2028-07-31"))), .theOpen)
+        XCTAssertEqual(ClubAlmanac.themes(in: 2020)[10], .augusta)
+        for year in [2016, 2018, 2020, 2028, 2029] {
+            XCTAssertEqual(Set(ClubAlmanac.themes(in: year)), Set(usual))
+        }
+    }
+
+    func testEveryAlmanacMonthHasAnIllustratedClubhouseAndMatchingFlagData() throws {
+        struct Atlas: Decodable {
+            struct Flag: Decodable { let width: Double }
+            let posters: [String: [Flag]]
+        }
+
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../../../../").standardizedFileURL
+        let app = root.appendingPathComponent("apps/ios/ScorecardApp/Resources/Assets.xcassets")
+        let shared = root.appendingPathComponent("shared/artwork/Golf.xcassets")
+        let data = try Data(contentsOf: app.appendingPathComponent("FlagPositions.dataset/FlagPositions.json"))
+        let atlas = try JSONDecoder().decode(Atlas.self, from: data)
+        let inventory = ClubTheme.allCases.flatMap(\.posters)
+        XCTAssertEqual(inventory.count, 39)
+        XCTAssertEqual(Set(inventory).count, inventory.count)
+        XCTAssertEqual(Set(inventory), Set(atlas.posters.keys))
+        for name in inventory {
+            let path = "\(name).imageset/\(name).jpg"
+            XCTAssertTrue([app, shared].contains { FileManager.default.fileExists(atPath: $0.appendingPathComponent(path).path) }, name)
+            XCTAssertTrue(atlas.posters[name]?.contains { $0.width > 0 } == true, name)
+        }
+        XCTAssertTrue(ClubTheme.warmHeritage.posters.isEmpty && ClubTheme.monochrome.posters.isEmpty)
+        for year in [2018, 2020, 2027, 2028] {
+            let themes = ClubAlmanac.themes(in: year)
+            XCTAssertEqual(themes.count, 12)
+            for theme in themes {
+                let clubs = theme.posters.compactMap { ClubAlmanac.clubhouse(in: $0) }
+                XCTAssertFalse(clubs.isEmpty, "\(year) \(theme)")
+                XCTAssertTrue(clubs.allSatisfy { !$0.name.isEmpty && !$0.location.isEmpty })
+            }
+        }
+    }
+
+    func testWardrobeDerivesOneStampPerPlayerMonthFromArchivedScores() throws {
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let store = GolfLocalStore(rootURL: tmp)
+        let today = try XCTUnwrap(GolfDateCodec.parse("2028-08-01"))
+        func archive(_ year: Int, _ month: Int, _ day: Int = 1, theme: String? = nil) throws {
+            let date = try XCTUnwrap(GolfDateCodec.encode(year: year, month: month, day: day))
+            var round = GolfRules.makeRound(course: GolfBuiltInCourses.all[0], frontNineIndex: 0,
+                                             backNineIndex: month.isMultiple(of: 2) ? 1 : nil,
+                                             playerConfigs: [("A", "Blue"), ("B", "White")], dateYmd: date)
+            for hole in 0..<round.holeCount {
+                GolfRules.seedHoleAtPar(&round.players[0].score, hole: hole, par: round.par[hole])
+                if month == 7 || hole != 4 {
+                    GolfRules.seedHoleAtPar(&round.players[1].score, hole: hole, par: round.par[hole])
+                }
+            }
+            try store.archiveRound(round, themeID: theme)
+        }
+        for month in 1...12 { try archive(2027, month) }
+        try archive(2028, 7, 30)
+        try archive(2028, 7, 31, theme: "christmas")
+        try archive(2028, 8, theme: "frost")
+        try archive(2028, 9)
+        try archive(2029, 7)
+        let groups = store.playerHistoryGroups()
+        let a = ParWardrobe(player: groups.first { $0.name == "A" }, through: today)
+        let b = ParWardrobe(player: groups.first { $0.name == "B" }, through: today)
+        XCTAssertEqual(a.years, [2027, 2028])
+        XCTAssertTrue(a.hasGrandSlam(in: 2027))
+        XCTAssertFalse(b.hasGrandSlam(in: 2027))
+        XCTAssertEqual(b.earned(in: 2027), [7])
+        XCTAssertEqual(a.earned(in: 2028), [7, 8])
+        XCTAssertEqual(b.earned(in: 2028), [7])
+        XCTAssertTrue(b.earned(in: 2029).isEmpty)
+        XCTAssertEqual(store.listArchivedRounds().first { $0.round.dateYmd == today }?.edition?.themeID, "frost")
+    }
+}

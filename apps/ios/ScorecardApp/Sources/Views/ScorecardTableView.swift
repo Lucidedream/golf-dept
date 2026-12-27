@@ -123,7 +123,7 @@ struct ScorecardTableView: View {
                 Text(edition.imprint).clubLabel().foregroundStyle(palette.accent)
             }
             ViewThatFits(in: .horizontal) {
-                HStack(alignment: palette.theme.isMajor ? .center : .firstTextBaseline) {
+                HStack(alignment: palette.theme.isAlmanac ? .center : .firstTextBaseline) {
                     palette.emblem(size: 20)
                     Text(round.courseName).font(palette.displayFont(.title2)).foregroundStyle(palette.ink).fixedSize()
                     Spacer()
@@ -354,7 +354,7 @@ struct ScorecardTableView: View {
         }
     }
 
-    private var headingInk: Color { palette.theme.isMajor ? palette.linen : palette.ink }
+    private var headingInk: Color { palette.theme.isAlmanac ? palette.linen : palette.ink }
     private var currentHeadingInk: Color { palette.theme == .usOpen ? palette.fairway : palette.currentHoleInk }
 
     private func parValue(_ value: Int) -> some View {
@@ -366,7 +366,7 @@ struct ScorecardTableView: View {
     private func small(_ text: String, heading: Bool = false) -> some View {
         Text(text)
             .font(.caption2.monospacedDigit())
-            .foregroundStyle(heading && palette.theme.isMajor ? palette.linen : palette.graphite)
+            .foregroundStyle(heading && palette.theme.isAlmanac ? palette.linen : palette.graphite)
             .lineLimit(1)
             .minimumScaleFactor(0.7)
     }
@@ -390,7 +390,7 @@ struct ScorecardTableView: View {
     }
 
     private func band(_ row: Row) -> Color {
-        if case .hole = row, palette.theme.isMajor { return palette.fairway }
+        if case .hole = row, palette.theme.isAlmanac { return palette.fairway }
         if case .par = row, palette.theme == .usOpen { return palette.wash }
         if case .par = row { return palette.accent.opacity(0.09) }
         if case .player = row { return palette.stock }
@@ -443,7 +443,10 @@ struct ScorecardTableView: View {
 
 struct RoundSummaryView: View {
     @Environment(\.clubPalette) private var palette
+    @Environment(AppState.self) private var appState
     let entry: ArchivedRoundEntry
+    let parMessage: String?
+    @Binding var speaking: Bool
     let onDone: () -> Void
     @ScaledMetric(relativeTo: .largeTitle) private var scoreSize: CGFloat = 72
     @State private var showShare = false
@@ -453,13 +456,26 @@ struct RoundSummaryView: View {
         ScrollView {
             VStack(spacing: 20) {
                 VStack(spacing: 2) {
-                    if palette.theme.isMajor {
+                    if palette.theme.isAlmanac {
                         palette.emblem(size: 36).padding(.bottom, 6)
                     }
                     Text(entry.round.courseName).font(palette.displayFont(.title))
                     Text(entry.round.dateString ?? "Undated").clubLabel().foregroundStyle(palette.graphite)
                     if let edition = entry.edition {
                         Text(edition.imprint).font(.caption).foregroundStyle(palette.accent)
+                    }
+                    if let season = palette.theme.season {
+                        Text(season.signoff).font(.subheadline).foregroundStyle(palette.saddle)
+                            .multilineTextAlignment(.center).padding(.top, 4)
+                    }
+                }
+                if let parMessage {
+                    ParFeedback(message: parMessage, holePar: entry.round.holePar(at: entry.round.holeCount - 1))
+                    if speaking {
+                        Button("Stop speaking", systemImage: "speaker.slash") {
+                            appState.voice.stopSpeaking()
+                            speaking = false
+                        }
                     }
                 }
                 ForEach(entry.round.enabledPlayerSlots, id: \.self) { slot in

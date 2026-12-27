@@ -43,22 +43,26 @@ struct HomePhotoDeck {
 
     let suffix: String
     let photos: [String]
+    let posters: [String]
     let credits: [Photo]
 
-    init(theme: ClubTheme, tournamentWeek: Bool = false) {
-        if let album = Self.majors[theme], let artwork = theme.artwork {
-            suffix = ".\(theme.rawValue)" + (tournamentWeek ? ".week" : "")
-            let regular = album.map(\.id).filter { !$0.hasSuffix("Week") }
-            photos = (tournamentWeek ? [artwork + "Week"] : []) + [artwork + "Poster"] + regular
-            credits = album
-        } else {
-            suffix = ""
-            photos = Self.vintage
-            credits = []
-        }
+    private static let posterIDs = Set(ClubTheme.allCases.flatMap(\.posters))
+
+    static func isPoster(_ name: String?) -> Bool {
+        guard let name else { return false }
+        return posterIDs.contains(name)
+    }
+
+    init(theme: ClubTheme) {
+        credits = Self.majors[theme] ?? []
+        posters = theme.posters
+        suffix = posters.isEmpty ? "" : ".\(theme.rawValue)"
+        photos = posters.isEmpty ? Self.vintage : posters
     }
 
     func draw(defaults: UserDefaults = .standard) -> String {
+        // The Open has one print and never needs an old photo queue.
+        if posters.count == 1 { return posters[0] }
         // Keep the current photo first so a cold launch can resume the same shuffle.
         let key = "homePhotoDeck" + suffix
         let saved = defaults.stringArray(forKey: key) ?? []
@@ -66,11 +70,17 @@ struct HomePhotoDeck {
         // Earlier installations saved the remaining queue but not the catalog.
         let catalogKey = "homePhotoCatalog" + suffix
         let previous = defaults.stringArray(forKey: catalogKey) ?? Self.originalPhotos
-        if previous != photos {
-            if !saved.isEmpty {
+        if !saved.isEmpty {
+            if posters.count > 1,
+               previous != photos || !saved.allSatisfy(photos.contains) || Set(saved).count != saved.count {
+                // A pre-series queue may contain vintage photos. Count only the poster currently on display.
+                remaining = posters.filter { $0 != saved.first }.shuffled()
+            } else if previous != photos {
                 let additions = photos.filter { !previous.contains($0) }
                 remaining.insert(contentsOf: additions.shuffled(), at: 0)
             }
+        }
+        if previous != photos {
             defaults.set(photos, forKey: catalogKey)
         }
         if remaining.isEmpty {
@@ -145,15 +155,24 @@ struct MastersBoard: View {
     }
 }
 
+extension EnvironmentValues {
+    @Entry var homePar: ParCharacter = .three
+}
+
 struct HomeView: View {
     @Environment(\.clubPalette) private var palette
+    @Environment(\.homePar) private var homePar
     let photo: String
     let today: Date
     let openScoring: () -> Void
+    let isForegroundTab: Bool
     @Environment(AppState.self) private var appState
     @State private var path: [Route] = []
     @State private var showQrScanner = false
-    @State private var importedNotice: String?
+    @State private var askPar = false
+    @State private var qrResult: QrSyncResult?
+    @State private var showQrResult = false
+    @State private var syncedCard: ArchivedRoundEntry?
     @State private var result: (date: String, champion: MajorFinal.Champion)?
 
     private enum Route: Hashable {
@@ -165,18 +184,25 @@ struct HomeView: View {
         openScoring()
     }
 
+    private var homeVisible: Bool {
+        isForegroundTab && path.isEmpty && !showQrScanner && !showQrResult && !askPar &&
+            syncedCard == nil && appState.lastError == nil
+    }
+
     var body: some View {
         NavigationStack(path: $path) {
             ScrollView {
                 homeContent
             }
             .safeAreaInset(edge: .top, spacing: 0) {
-                if palette.theme.isMajor {
+                if palette.theme.isAlmanac {
                     // The hidden navigation bar leaves the status icons in the system color scheme.
                     palette.paper.frame(height: 1).background(palette.paper, ignoresSafeAreaEdges: .top)
                 }
             }
+            .background { HomeAtmosphere(theme: palette.theme, photo: nil) }
             .background(palette.paper)
+            .modifier(SeasonalEffects(visible: homeVisible))
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: Route.self) { route in
                 switch route {
@@ -187,16 +213,24 @@ struct HomeView: View {
                     RoundSetupView(course: course, onStart: roundStarted)
                 }
             }
-            .sheet(isPresented: $showQrScanner) {
-                QrScannerView { entry in
-                    importedNotice = "Imported \(entry.round.courseName) (\(entry.round.dateString ?? "Undated"))"
-                }
+            .sheet(isPresented: $showQrScanner, onDismiss: { showQrResult = qrResult != nil }) {
+                QrScannerView { qrResult = $0 }
             }
-            .alert("Clubhouse", isPresented: Binding(get: { importedNotice != nil },
-                                                     set: { if !$0 { importedNotice = nil } })) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(importedNotice ?? "")
+            .sheet(isPresented: $askPar) {
+                NavigationStack { ParChatView() }
+            }
+            .alert(qrResult?.alreadySynced == true ? "Already synced" : "Synced",
+                   isPresented: $showQrResult, presenting: qrResult) { result in
+                Button("View Card") { syncedCard = result.entry }
+                Button("Done", role: .cancel) {}
+            } message: { result in
+                Text("\(result.entry.round.courseName) · \(result.entry.round.dateString ?? "Undated")")
+            }
+            .fullScreenCover(item: $syncedCard) { entry in
+                let colors = entry.cardPalette(fallback: palette)
+                NavigationStack { ScorecardTableView(round: entry.round, edition: entry.edition) }
+                    .environment(\.clubPalette, colors)
+                    .tint(colors.accent)
             }
         }
     }
@@ -205,7 +239,31 @@ struct HomeView: View {
         VStack(spacing: 22) {
             calendarHeader
             VStack(alignment: .leading, spacing: 22) {
+                if let round = appState.activeRound, !appState.isEditingArchivedRound {
+                    Button { askPar = true } label: {
+                        HStack(spacing: 12) {
+                            ParPortrait(size: 46, par: homePar.rawValue)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Ask Par").font(palette.displayFont(.title2)).foregroundStyle(palette.accent)
+                                if let par = appState.par {
+                                    Text("Caddie for \(round.players[par.options.slot].name)")
+                                } else {
+                                    Text("Bring Par into this round")
+                                }
+                            }
+                            .font(.subheadline).foregroundStyle(palette.graphite)
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right").foregroundStyle(palette.accent)
+                        }
+                        .padding(12).golfSurface(palette, textured: true)
+                    }
+                    .buttonStyle(.plain)
+                    .multilineTextAlignment(.leading)
+                }
                 hero
+                if appState.activeRound == nil {
+                    AskParButton(character: homePar) { askPar = true }
+                }
                 if appState.activeRound == nil && !appState.recentCourses.isEmpty {
                     recentCourses
                 }
@@ -288,6 +346,24 @@ struct HomeView: View {
                 result = (final.finalDate, winner)
             }
             .id(major)
+        } else if let season = palette.theme.season {
+            HStack(spacing: 16) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(today, format: Date.FormatStyle(calendar: Calendar(identifier: .gregorian))
+                        .weekday(.wide).day().month(.wide).year())
+                        .font(.caption.weight(.semibold)).foregroundStyle(palette.coverAccent)
+                    Text(palette.theme.title).font(palette.displayFont(.title2))
+                    Text(season.greeting).font(.subheadline)
+                }
+                Spacer(minLength: 0)
+                palette.emblem(size: 34, onCover: true)
+            }
+            .foregroundStyle(palette.linen)
+            .padding(.horizontal, 20).padding(.vertical, 16)
+            .frame(maxWidth: 620).frame(maxWidth: .infinity)
+            .background(palette.fairway, ignoresSafeAreaEdges: .horizontal)
+            .overlay(alignment: .bottom) { palette.coverAccent.frame(height: 2) }
+            .accessibilityElement(children: .combine)
         } else {
             Text(today, format: .dateTime.weekday(.wide).day().month(.wide).year())
                 .clubLabel()
@@ -320,17 +396,6 @@ struct HomeView: View {
         .foregroundStyle(palette.headerStatus)
     }
 
-    private var archiveCaption: String? {
-        guard !photo.hasSuffix("Poster") else { return nil }
-        let venue = displayedVenue
-        switch palette.theme {
-        case .pgaChampionship where venue?.course != "Whistling Straits": return "Whistling Straits"
-        case .usOpen where venue?.course != "Pebble Beach Golf Links": return "Pebble Beach"
-        case .theOpen where venue?.location != "St Andrews, Scotland": return "St Andrews"
-        default: return nil
-        }
-    }
-
     private var hero: some View {
         let frameInset: CGFloat = 10
         return Button {
@@ -345,18 +410,19 @@ struct HomeView: View {
                     .resizable().scaledToFit()
                     .grayscale(palette.isMonochrome ? 1 : 0)
                     .contrast(palette.isMonochrome ? 1.08 : 1)
+                    .overlay { HomeAtmosphere(theme: palette.theme, photo: photo) }
                     // The poster already has a fine printed border just inside the artwork.
-                    .padding(photo.hasSuffix("Poster") ? frameInset - 2 : 0)
+                    .padding(HomePhotoDeck.isPoster(photo) ? frameInset - 2 : 0)
                     .accessibilityHidden(true)
-                    .overlay(alignment: .bottomLeading) {
-                        if let archiveCaption {
-                            Text("From the archive · \(archiveCaption)")
-                                .font(.caption2.weight(.medium))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 8).padding(.vertical, 4)
-                                .background(palette.fairway.opacity(0.9))
-                        }
-                    }
+                if let club = ClubAlmanac.clubhouse(in: photo) {
+                    Text("Pictured: \(club.name) · \(club.location)")
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(palette.linen)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, frameInset)
+                        .padding(.bottom, 3)
+                }
                 VStack(alignment: .leading, spacing: 12) {
                     if let round = appState.activeRound {
                         let player = round.players[round.currentPlayer]
@@ -418,7 +484,7 @@ struct HomeView: View {
 
     private var recentCourses: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Recent Courses").clubLabel().foregroundStyle(palette.graphite)
+            Text("Recent Courses").clubLabel().foregroundStyle(palette.graphite).background(palette.paper)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {
                     ForEach(appState.recentCourses) { course in
@@ -466,16 +532,20 @@ struct HomeView: View {
     }
 
     private var scanButton: some View {
-        Button { showQrScanner = true } label: {
+        Button {
+            qrResult = nil
+            showQrScanner = true
+        } label: {
             HStack(spacing: 14) {
                 Image(systemName: "qrcode.viewfinder").font(.title3).foregroundStyle(palette.accent)
-                Text("Scan QR").font(.club(.title3)).foregroundStyle(palette.ink)
+                Text("Scan QR to Sync").font(.club(.title3)).foregroundStyle(palette.ink)
                 Spacer(minLength: 4)
                 Text("X4 Pro").font(.subheadline).foregroundStyle(palette.graphite)
                 Image(systemName: "arrow.up.right").font(.footnote).foregroundStyle(palette.accent)
             }
             .padding(.horizontal, 4)
             .frame(minHeight: 60)
+            .background(palette.paper)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -485,7 +555,7 @@ struct HomeView: View {
         let round = entry.round
         let player = round.players[slot]
         return VStack(alignment: .leading, spacing: 8) {
-            Text("Last Round").clubLabel().foregroundStyle(palette.graphite)
+            Text("Last Round").clubLabel().foregroundStyle(palette.graphite).background(palette.paper)
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(round.courseName).font(.club(.headline))
@@ -539,37 +609,51 @@ private extension MajorFinal {
 struct SettingsView: View {
     @Environment(\.clubPalette) private var palette
     @AppStorage("seasonalIcons") private var seasonalIcons = true
+    @AppStorage("seasonalEffects") private var seasonalEffects = true
+    @AppStorage("homeEffects") private var homeEffects = true
     @Binding var theme: ClubTheme?
-    let automaticTheme: ClubTheme
+    let almanac: ClubAlmanac
+    let rotation: MonthlyPar
 
     var body: some View {
         List {
             Section {
                 themeRow(nil)
-                ForEach(ClubTheme.allCases.filter { !$0.isMajor }, id: \.self) { option in
+                ForEach([ClubTheme.warmHeritage, .monochrome], id: \.self) { option in
                     themeRow(option)
                 }
             } header: {
                 Text("Theme").clubLabel().foregroundStyle(palette.graphite)
             }
             Section {
-                ForEach(ClubTheme.allCases.filter(\.isMajor), id: \.self) { option in
-                    themeRow(option)
+                ForEach(almanac.themes.indices, id: \.self) { index in
+                    themeRow(almanac.themes[index], month: ClubAlmanac.monthNames[index])
                 }
             } header: {
-                Text("The Majors").clubLabel().foregroundStyle(palette.graphite)
+                Text("Clubhouse Almanac · \(String(almanac.year))").clubLabel().foregroundStyle(palette.graphite)
+            } footer: {
+                Text("Choose a theme to see that month’s Par, even before earning its stamp. Automatic, Warm Heritage and Monochrome use the current month’s Par.")
+            }
+            Section {
+                Toggle("Seasonal Effects", isOn: $seasonalEffects)
+                    .listRowBackground(palette.stock)
+                Toggle("Home Effects", isOn: $homeEffects)
+                    .disabled(!seasonalEffects)
+                    .listRowBackground(palette.stock)
+            } footer: {
+                Text("Turn off Seasonal Effects to stop all motion. Turn off only Home Effects to keep posters animated with a still Home background. Both pause with Reduce Motion or Low Power Mode.")
             }
             Section {
                 Toggle("Match App Icon to Theme", isOn: $seasonalIcons)
                     .listRowBackground(palette.stock)
             } footer: {
-                Text("iOS announces icon changes. Warm Heritage and Monochrome use the original icon.")
+                Text("The app icon always features Par 3 in your theme’s outfit. Turn this off for the default icon. iOS announces icon changes.")
             }
             Section {
                 NavigationLink("Major Photo Credits") {
                     List {
                         Section {
-                            Text("Home photos are cropped and color graded. Each adaptation retains the license linked below.")
+                            Text("The photographs in Clubhouse → Champions & Courses are cropped and color graded. Each adaptation retains the license linked below.")
                         }
                         ForEach(ClubTheme.allCases.filter(\.isMajor), id: \.self) { option in
                             Section(option.title) {
@@ -592,17 +676,20 @@ struct SettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    private func themeRow(_ option: ClubTheme?) -> some View {
-        Button {
+    private func themeRow(_ option: ClubTheme?, month: String? = nil) -> some View {
+        let character = rotation.character(in: almanac, theme: option)
+        return Button {
             theme = option
         } label: {
             HStack(spacing: 14) {
-                swatch((option ?? automaticTheme).palette)
+                swatch((option ?? almanac.current).palette)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(option?.title ?? "Automatic").font(.club(.headline)).foregroundStyle(palette.ink)
                     if option == nil {
-                        Text("Closest major · \(automaticTheme.title)")
+                        Text("This month · \(almanac.current.title) · Par \(character.rawValue)")
                             .font(.subheadline).foregroundStyle(palette.graphite)
+                    } else if let month {
+                        Text("\(month) · Par \(character.rawValue)").font(.caption).foregroundStyle(palette.graphite)
                     }
                 }
                 Spacer(minLength: 0)
@@ -622,7 +709,7 @@ struct SettingsView: View {
 
     private func swatch(_ colors: ClubPalette) -> some View {
         HStack(spacing: 0) {
-            if colors.theme.isMajor {
+            if colors.theme.isAlmanac {
                 colors.fairway
                     .frame(width: 28)
                     .overlay { colors.emblem(size: 21, onCover: true) }

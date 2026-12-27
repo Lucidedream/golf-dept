@@ -1,8 +1,10 @@
+import ScorecardCore
 import SwiftUI
 import UIKit
 
 @main
 struct ScorecardApp: App {
+    private let rotation = MonthlyPar()
     // An absent override follows the calendar; stored manual themes keep their existing raw values.
     @AppStorage("scorecardTheme") private var theme: ClubTheme?
     @AppStorage("seasonalIcons") private var seasonalIcons = true
@@ -24,6 +26,11 @@ struct ScorecardApp: App {
         return [.font: UIFont(descriptor: serif, size: 0)]
     }
 
+    private var selectedIcon: String? {
+        guard seasonalIcons else { return nil }
+        return (theme ?? ClubAlmanac(on: today).current).appIconName
+    }
+
     @MainActor
     private func syncIcon() async {
         let app = UIApplication.shared
@@ -31,8 +38,7 @@ struct ScorecardApp: App {
         updatingIcon = true
         defer { updatingIcon = false }
         while scenePhase == .active {
-            let effective = theme ?? ClubTheme.closestMajor(on: today)
-            let icon = seasonalIcons ? effective.artwork.map { $0 + "Icon" } : nil
+            let icon = selectedIcon
             guard app.alternateIconName != icon else { return }
             do {
                 try await app.setAlternateIconName(icon)
@@ -46,15 +52,16 @@ struct ScorecardApp: App {
 
     var body: some Scene {
         WindowGroup {
-            let automaticTheme = ClubTheme.closestMajor(on: today)
-            let palette = (theme ?? automaticTheme).palette(on: today)
-            let deck = HomePhotoDeck(theme: palette.theme, tournamentWeek: palette.tournament?.status.isTournamentWeek == true)
+            let almanac = ClubAlmanac(on: today)
+            let palette = (theme ?? almanac.current).palette(on: today)
+            let deck = HomePhotoDeck(theme: palette.theme)
             ClubhouseTabs(photo: homePhotos[deck.suffix] ?? deck.photos[0],
-                          theme: $theme, automaticTheme: automaticTheme, today: today)
+                          theme: $theme, almanac: almanac, rotation: rotation, today: today)
                 .environment(appState)
+                .environment(\.homePar, rotation.character(in: almanac, theme: theme))
                 .environment(\.clubPalette, palette)
                 .tint(palette.accent)
-                .onChange(of: seasonalIcons ? palette.theme.artwork : nil, initial: true) {
+                .onChange(of: selectedIcon, initial: true) {
                     Task { await syncIcon() }
                 }
                 .onChange(of: deck.suffix, initial: true) {
@@ -65,14 +72,20 @@ struct ScorecardApp: App {
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
                     today = .now
                 }
+                .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
+                    today = .now
+                }
                 .onChange(of: scenePhase) { oldPhase, newPhase in
                     if oldPhase == .background {
-                        homePhotos = [deck.suffix: deck.draw()]
+                        today = .now
+                        let refreshed = HomePhotoDeck(theme: theme ?? ClubAlmanac(on: today).current)
+                        homePhotos = [refreshed.suffix: refreshed.draw()]
                     }
                     if newPhase == .active {
                         today = .now
                         Task { await syncIcon() }
                     } else if newPhase == .inactive || newPhase == .background {
+                        if newPhase == .background || !appState.voice.requesting { appState.voice.stop() }
                         appState.flushActiveRound()
                     }
                 }

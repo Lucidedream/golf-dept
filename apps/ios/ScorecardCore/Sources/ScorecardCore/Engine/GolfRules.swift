@@ -282,7 +282,7 @@ public enum GolfRules {
         frontNineIndex: Int,
         backNineIndex: Int?,
         playerConfigs: [(name: String, tee: String)],
-        dateYmd: UInt16 = GolfDateCodec.today()
+        dateYmd: UInt16 = GolfDateCodec.today(calendar: Calendar(identifier: .gregorian))
     ) -> GolfRound {
         let selectedNines = backNineIndex.map { [frontNineIndex, $0] } ?? [frontNineIndex]
         let holeCount = selectedNines.count * GolfLimits.holesPerNine

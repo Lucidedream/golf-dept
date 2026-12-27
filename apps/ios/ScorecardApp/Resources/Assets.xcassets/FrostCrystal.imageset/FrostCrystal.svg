@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
+  <path d="M44 2H52V14L60 7L65 12L52 25V27H44V25L31 12L36 7L44 14Z"/>
+  <path transform="rotate(60 48 48)" d="M44 2H52V14L60 7L65 12L52 25V27H44V25L31 12L36 7L44 14Z"/>
+  <path transform="rotate(120 48 48)" d="M44 2H52V14L60 7L65 12L52 25V27H44V25L31 12L36 7L44 14Z"/>
+  <path transform="rotate(180 48 48)" d="M44 2H52V14L60 7L65 12L52 25V27H44V25L31 12L36 7L44 14Z"/>
+  <path transform="rotate(240 48 48)" d="M44 2H52V14L60 7L65 12L52 25V27H44V25L31 12L36 7L44 14Z"/>
+  <path transform="rotate(300 48 48)" d="M44 2H52V14L60 7L65 12L52 25V27H44V25L31 12L36 7L44 14Z"/>
+  <path fill-rule="evenodd" d="M31 48a17 17 0 1 0 34 0a17 17 0 1 0-34 0Z
+    M35 43a2.7 2.7 0 1 0 5.4 0a2.7 2.7 0 1 0-5.4 0Z
+    M43 40a2.7 2.7 0 1 0 5.4 0a2.7 2.7 0 1 0-5.4 0Z
+    M36 52a2.9 2.9 0 1 0 5.8 0a2.9 2.9 0 1 0-5.8 0Z
+    M44 49a2.9 2.9 0 1 0 5.8 0a2.9 2.9 0 1 0-5.8 0Z
+    M52 46a2.7 2.7 0 1 0 5.4 0a2.7 2.7 0 1 0-5.4 0Z
+    M45 58a2.9 2.9 0 1 0 5.8 0a2.9 2.9 0 1 0-5.8 0Z
+    M53 55a2.7 2.7 0 1 0 5.4 0a2.7 2.7 0 1 0-5.4 0Z"/>
+</svg>
