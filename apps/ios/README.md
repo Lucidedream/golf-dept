@@ -58,7 +58,20 @@ The R&A drawing uses the west elevation in the credited
 [Swilcan Bridge photograph](https://commons.wikimedia.org/wiki/File:R%26A_Clubhouse,_Old_Course,_Swilcan_Burn_bridge.jpg)
 and [Historic Environment Scotland listing](https://portal.historicenvironment.scot/apex/f?p=1505:300:::::VIEWTYPE,VIEWREF:designation,LB40820).
 
-Run `uv run --no-project --with pillow python tools/golf_almanac_posters.py`
+There are two sets of 39 prints with the same scenes and coordinates. The app shows the
+Par family set, named `Par…Poster`: a dark ink line in each month's Par outline color,
+flat colors, rounded lettering, and Par 3, 4 and 5 in place of the golfers. The original
+grained prints keep their names and files. `ClubTheme.posters` chooses the set;
+`classicPosters` lists the originals.
+
+Run `uv run --no-project --with pillow --with fonttools python tools/golf_par_posters.py`
+from the repository root to rebuild the Par family set with `ParFlagGround.imageset` and
+`ParFlagPositions.dataset`. It renders with `rsvg-convert`, or with Chrome or Edge when
+that is missing, and never writes the original set. The lettering is
+[Caprasimo](https://github.com/docrepair-fonts/caprasimo-fonts) under the SIL Open Font
+License, kept in `tools/fonts` and drawn into the images, so the app does not bundle it.
+
+For the original set, run `uv run --no-project --with pillow python tools/golf_almanac_posters.py`
 to rebuild the 32 seasonal and three new major prints. `--numbered-only`
 updates only the numbered seasonal prints. After changing a poster or its flag geometry, run
 `uv run --no-project --with pillow python tools/golf_almanac_posters.py --flags-only`
@@ -68,7 +81,7 @@ This refreshes `FlagGround.imageset`, `FlagPositions.dataset` and the small
 flags and original R&A drawing with motion on or off. `tools/golf_poster_flags.py`
 and `tools/golf_links_clubhouse.py` leave the shared X4 JPEGs untouched. Scene details
 in `PosterDetails.swift` use the same 1440 × 612 coordinates. `make test-ios`
-checks each month's clubhouse coverage and the 39-print flag inventory,
+checks each month's clubhouse coverage and both 39-print flag inventories,
 including the July/August switch in 2028.
 
 Warm Heritage and Monochrome share the 12 vintage photographs below. New photos join

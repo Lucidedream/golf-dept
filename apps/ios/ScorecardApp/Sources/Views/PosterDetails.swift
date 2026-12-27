@@ -1,12 +1,30 @@
+import ScorecardCore
 import SwiftUI
 
 // Positions are in the same 1440 x 612 print space as the flag atlas.
 struct PosterDetails {
     let context: GraphicsContext
     let time: Double
+    private let poster: String
+    private let isPar: Bool
 
-    func draw(_ name: String) {
-        switch name {
+    // Both sets share one layout. These details blend into the art, so they follow the Par family inks.
+    private static let parInks = [
+        0x113E36: 0x073F30, 0x0B433B: 0x073F30, 0x143C31: 0x073F30, 0x602238: 0x5F1731,
+        0x103E48: 0x063F4A, 0x093F4B: 0x063F4A, 0x1A354D: 0x102C4B, 0x251C38: 0x261C34,
+        0x542B21: 0x49261F, 0x38291F: 0x081F3A, 0x0E3442: 0x0B274A, 0x112E40: 0x0B274A,
+        0xC8733D: 0xE27530, 0xF2C370: 0xFFD165
+    ]
+
+    init(_ name: String, context: GraphicsContext, time: Double) {
+        self.context = context
+        self.time = time
+        isPar = name.hasPrefix(ClubTheme.parPrefix)
+        poster = isPar ? String(name.dropFirst(ClubTheme.parPrefix.count)) : name
+    }
+
+    func draw() {
+        switch poster {
         case "MastersPoster":
             water(492, 461, 154, 11, 0xF6EDBD, 4.2)
             water(845, 523, 139, 17, 0xB0DBBA, 5.3)
@@ -87,7 +105,8 @@ struct PosterDetails {
             gleam(556, 497, 9, 7, 5.6)
             panes([(789,219), (840,219), (891,219), (942,219)], 7, 11, 0xFFCB70)
         case "ClubPoster2":
-            gleam(384, 163, 8, 8, 4.5)
+            // The original golfer's club head; Par 4 stands here in the new print.
+            if !isPar { gleam(384, 163, 8, 8, 4.5) }
             glow(386, 196, 62, 46, 0xFFDF89, 7.1)
         case "ClubPoster3":
             gleam(369, 210, 134, 9, 5.8)
@@ -150,8 +169,9 @@ struct PosterDetails {
         0.5 - 0.5 * cos(2 * .pi * cycle(seconds, offset))
     }
 
-    private func ink(_ rgb: Int, _ opacity: Double) -> Color {
-        Color(red: Double(rgb >> 16) / 255, green: Double(rgb >> 8 & 255) / 255,
+    private func ink(_ color: Int, _ opacity: Double) -> Color {
+        let rgb = isPar ? Self.parInks[color] ?? color : color
+        return Color(red: Double(rgb >> 16) / 255, green: Double(rgb >> 8 & 255) / 255,
               blue: Double(rgb & 255) / 255, opacity: opacity)
     }
 
