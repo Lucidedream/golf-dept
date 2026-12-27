@@ -523,7 +523,7 @@ def clover_series():
     p.flag(1106, 366, 106, "#B84023")
     p.path("M0 282C142 246 343 427 514 437L852 612H0Z", "#337049")
     p.path("M0 436Q411 425 771 518L945 612H0Z", "#819D49")
-    p.path("M0 510Q432 450 795 553L1058 612H0Z", p.ink)
+    p.path("M0 510C153 523 190 578 376 576S655 527 795 553L1058 612H0Z", p.ink)
     p.birds(668, 210, p.ink)
     for x in range(17, 1413, 26):
         p.motif(CLOVER, x, p.rng.randint(569,603), p.rng.uniform(.1,.46),
@@ -700,11 +700,12 @@ def club_series():
         p.oak(x, 333, p.rng.randint(75, 136), p.ink, "#345C40")
     p.path("M0 335Q624 288 1440 338V612H0Z", "#7BA456")
     for x, w in [(166, 133), (424, 167), (666, 105)]:
+        rise = min(w*.68, 96)
         p.rect(x-w+18, 247, 2*w-36, 80, "#F1D993")
         p.rect(x-32, 246, 64, 81, "#793832")
-        p.path(f"M{x-w} 256Q{x} 236 {x} {252-w*.68}Q{x} 233 {x+w} 256Z", PAPER)
-        p.rect(x-2, 217-w*.68, 4, 44, p.ink)
-        p.cloth(x, 216-w*.68, round(w*.25), "#A63832", "tent", "M0 0l59 14l-59 7Z", 59)
+        p.path(f"M{x-w} 256Q{x} 236 {x} {252-rise}Q{x} 233 {x+w} 256Z", PAPER)
+        p.rect(x-2, 217-rise, 4, 44, p.ink)
+        p.cloth(x, 216-rise, round(w*.25), "#A63832", "tent", "M0 0l59 14l-59 7Z", 59)
     p.path("M0 363Q810 295 1440 415L1440 589L0 514Z", "#ADC264")
     p.oval(854, 418, 389, 60, "#D2D776")
     p.flag(862, 408, 213, "#872733")

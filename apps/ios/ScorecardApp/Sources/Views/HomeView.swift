@@ -63,13 +63,21 @@ struct HomePhotoDeck {
     func draw(defaults: UserDefaults = .standard) -> String {
         // The Open has one print and never needs an old photo queue.
         if posters.count == 1 { return posters[0] }
+        // A classic print and its Par replacement occupy the same slot in a shuffle.
+        func activeID(_ id: String) -> String {
+            guard !posters.isEmpty, !id.hasPrefix(ClubTheme.parPrefix) else { return id }
+            let replacement = ClubTheme.parPrefix + id
+            return posters.contains(replacement) ? replacement : id
+        }
+
         // Keep the current photo first so a cold launch can resume the same shuffle.
         let key = "homePhotoDeck" + suffix
-        let saved = defaults.stringArray(forKey: key) ?? []
+        let saved = defaults.stringArray(forKey: key)?.map(activeID) ?? []
         var remaining = saved.dropFirst().filter { photos.contains($0) }
         // Earlier installations saved the remaining queue but not the catalog.
         let catalogKey = "homePhotoCatalog" + suffix
-        let previous = defaults.stringArray(forKey: catalogKey) ?? Self.originalPhotos
+        let catalog = defaults.stringArray(forKey: catalogKey)
+        let previous = catalog?.map(activeID) ?? (posters.isEmpty ? Self.originalPhotos : posters)
         if !saved.isEmpty {
             if posters.count > 1,
                previous != photos || !saved.allSatisfy(photos.contains) || Set(saved).count != saved.count {
@@ -80,7 +88,7 @@ struct HomePhotoDeck {
                 remaining.insert(contentsOf: additions.shuffled(), at: 0)
             }
         }
-        if previous != photos {
+        if catalog != photos {
             defaults.set(photos, forKey: catalogKey)
         }
         if remaining.isEmpty {

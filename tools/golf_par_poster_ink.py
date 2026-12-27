@@ -172,10 +172,13 @@ class Print:
         self.add(f'path transform="translate({x} {y}) rotate({angle}) scale({scale})" d="{d}"',
                  color, (w*scale, h*scale), scale=scale)
 
+    def print_color(self, color):
+        return color if color in ("none", self.ink, CREAM) else brighten(color)
+
     def cloth(self, x, y, width, color, style, d, units):
         """A flag. The app animates it, so the ground beneath is rendered separately."""
         line = 4.2 if style == "pin" else 2.6
-        self.flags.append((x, y, width, brighten(color), style, line))
+        self.flags.append((x, y, width, self.print_color(color), style, line))
         self.add(f'path transform="translate({x} {y}) scale({width/units})" d="{d}"',
                  color, stroke=self.ink, width=line*units/width, cloth=True)
 
@@ -242,8 +245,7 @@ class Print:
             x, y, w, h = shape["box"]
             return (f'<image href="data:image/png;base64,{data}" x="{x}" y="{y}" width="{w}" '
                     f'height="{h}" preserveAspectRatio="xMidYMax meet"/>')
-        fill, stroke = (c if c in ("none", self.ink, CREAM) else brighten(c)
-                        for c in (shape["fill"], shape["stroke"]))
+        fill, stroke = self.print_color(shape["fill"]), self.print_color(shape["stroke"])
         width = shape["width"]
         if stroke == "none" and shape["line"]:
             stroke, width = self.ink, shape["line"]/shape["scale"]
