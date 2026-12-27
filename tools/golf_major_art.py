@@ -14,11 +14,11 @@ WIDTH, CREST, GAP, SCENE = 400, 48, 14, 162
 
 # Portrait windows and sky lettering bounds in the original 1440 x 612 artwork.
 PRINTS = [
-    ("Masters", "AzaleaBloom", "The Masters", "Augusta National", "Augusta, Georgia",
+    ("Masters", "AzaleaFlag", "The Masters", "Augusta National", "Augusta, Georgia",
      (159, 40, 984, 590), (426, 73, 754, 123)),
     ("Pga", "ChampionshipCup", "PGA Championship", "Fields Ranch East", "Frisco, Texas",
      (303, 53, 1091, 590), (150, 92, 415, 144)),
-    ("Us", "StarShield", "U.S. Open", "Pebble Beach", "Pebble Beach, California",
+    ("Us", "OpenTrophy", "U.S. Open", "Pebble Beach", "Pebble Beach, California",
      (481, 104, 1255, 590), (325, 53, 856, 101)),
     ("Links", "LinksJug", "The Open", "Old Course", "St Andrews, Scotland",
      (370, 43, 1132, 590), (78, 69, 521, 119)),

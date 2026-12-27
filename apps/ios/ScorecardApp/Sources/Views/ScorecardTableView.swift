@@ -239,7 +239,7 @@ struct ScorecardTableView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .frame(height: minimumHeight(row) * scale)
                     .background(band(row))
-                    .overlay(alignment: .bottom) { hairline }
+                    .overlay(alignment: .bottom) { rowRule(row) }
             }
         }
         .overlay(alignment: .top) { heavyRule.frame(height: 1.5) }
@@ -252,7 +252,12 @@ struct ScorecardTableView: View {
         case .hole: small("HOLE", heading: true)
         case .yards: small("YARDS")
         case .si: small("SI")
-        case .par: small("PAR")
+        case .par:
+            if palette.theme == .usOpen {
+                Text("PAR").font(.caption.bold()).foregroundStyle(palette.accent)
+            } else {
+                small("PAR")
+            }
         case .player(let slot):
             Text(round.players[slot].name)
                 .font(.caption2.weight(.semibold))
@@ -298,8 +303,8 @@ struct ScorecardTableView: View {
                 // The margin keeps outlines in neighbouring holes apart.
                 cell(row, column, markSide: max(0, min(width - 3, height - 4, 48)))
                     .frame(width: width, height: height)
-                    .background(isCurrentHeading(row, column) ? palette.currentHoleFill : band(row))
-                    .overlay(alignment: .bottom) { hairline }
+                    .background(cellFill(row, column))
+                    .overlay(alignment: .bottom) { rowRule(row) }
             }
         }
         .overlay(alignment: .top) { heavyRule.frame(height: 1.5) }
@@ -313,10 +318,10 @@ struct ScorecardTableView: View {
             case .hole:
                 Text("\(round.courseHoleNumber(for: hole))")
                     .font(.footnote.weight(.bold).monospacedDigit())
-                    .foregroundStyle(isCurrentHeading(row, column) ? palette.currentHoleInk : headingInk)
+                    .foregroundStyle(isCurrentHeading(row, column) ? currentHeadingInk : headingInk)
             case .yards: small("\(yards?[hole] ?? 0)")
             case .si: small(round.si[hole] > 0 ? "\(round.si[hole])" : "·")
-            case .par: Text("\(round.par[hole])").font(.footnote.monospacedDigit())
+            case .par: parValue(round.par[hole])
             case .player(let slot):
                 let score = round.players[slot].score
                 if score.isEntered(hole: hole) {
@@ -328,14 +333,21 @@ struct ScorecardTableView: View {
             }
         case .total(let name, let holes):
             switch row {
-            case .hole: small(name, heading: true)
+            case .hole:
+                if palette.theme == .theOpen {
+                    Text(name).font(.caption2.weight(.heavy)).foregroundStyle(palette.fairway)
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                } else {
+                    small(name, heading: true)
+                }
             case .yards: small("\(holes.reduce(0) { $0 + (yards?[$1] ?? 0) })")
             case .si: Color.clear
             case .par:
-                Text("\(holes.reduce(0) { $0 + round.par[$1] })").font(.footnote.monospacedDigit())
+                parValue(holes.reduce(0) { $0 + round.par[$1] })
             case .player(let slot):
                 Text(total(slot, holes: holes))
                     .font(.footnote.weight(.bold).monospacedDigit())
+                    .foregroundStyle(palette.theme == .theOpen ? palette.fairway : palette.ink)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
@@ -343,6 +355,13 @@ struct ScorecardTableView: View {
     }
 
     private var headingInk: Color { palette.theme.isMajor ? palette.linen : palette.ink }
+    private var currentHeadingInk: Color { palette.theme == .usOpen ? palette.fairway : palette.currentHoleInk }
+
+    private func parValue(_ value: Int) -> some View {
+        Text("\(value)").font(.footnote.monospacedDigit())
+            .bold(palette.theme == .usOpen)
+            .foregroundStyle(palette.theme == .usOpen ? palette.accent : palette.ink)
+    }
 
     private func small(_ text: String, heading: Bool = false) -> some View {
         Text(text)
@@ -357,15 +376,31 @@ struct ScorecardTableView: View {
         return hole == round.currentHole
     }
 
+    private func cellFill(_ row: Row, _ column: Column) -> Color {
+        if isCurrentHeading(row, column) {
+            return palette.theme == .usOpen && !palette.finalSunday ? palette.linen : palette.currentHoleFill
+        }
+        if palette.theme == .theOpen, case .total = column {
+            switch row {
+            case .hole, .player: return palette.coverAccent
+            default: break
+            }
+        }
+        return band(row)
+    }
+
     private func band(_ row: Row) -> Color {
         if case .hole = row, palette.theme.isMajor { return palette.fairway }
+        if case .par = row, palette.theme == .usOpen { return palette.wash }
         if case .par = row { return palette.accent.opacity(0.09) }
         if case .player = row { return palette.stock }
         return Color.clear
     }
 
-    private var hairline: some View {
-        Rectangle().fill(palette.rule).frame(height: 1 / displayScale)
+    private func rowRule(_ row: Row) -> some View {
+        let baseline = palette.theme == .usOpen && row == .par
+        return Rectangle().fill(baseline ? palette.accent : palette.rule)
+            .frame(height: baseline ? 1.5 : 1 / displayScale)
     }
 
     private var heavyRule: some View {
@@ -434,7 +469,7 @@ struct RoundSummaryView: View {
                                                         through: GolfDateCodec.today(calendar: Calendar(identifier: .gregorian))) {
                         HStack {
                             MajorStamp(major: major, earned: true, size: 36)
-                            Text("\(ClubTheme.forMajor(major).tournamentName) stamp earned")
+                            Text("\(ClubTheme.forMajor(major).title) stamp earned")
                                 .font(.subheadline.weight(.medium))
                         }
                     }
@@ -482,7 +517,7 @@ struct RoundSummaryView: View {
                 Text("\(GolfStats.score(round, score))")
                     .font(.system(size: scoreSize, weight: .semibold, design: .serif).monospacedDigit())
                     .foregroundStyle(palette.accent)
-                if GolfStats.hasPar(round) {
+                if palette.showsStanding(round, score) {
                     let delta = GolfStats.toPar(round, score)
                     Text(GolfStats.toParWords(delta)).font(.title3)
                         .foregroundStyle(palette.theme.isMajor ? palette.scoreInk(delta) : palette.ink)

@@ -148,8 +148,10 @@ struct RoundStatisticsView: View {
         let player = round.players[playerSlot]
         let s = player.score
         let hasPar = GolfStats.hasPar(round)
+        let showStanding = palette.showsStanding(round, s)
         let gross = GolfStats.score(round, s)
         let toParValue = GolfStats.toPar(round, s)
+        let standingLabel = toParValue == 0 ? "Even" : (toParValue < 0 ? "Under par" : "Over par")
         let thru = GolfStats.thru(round, s)
 
         let toScoreZone = GolfStats.longTotal(round, s)
@@ -187,9 +189,9 @@ struct RoundStatisticsView: View {
                     )
                     MetricCard(
                         title: "To Par",
-                        value: hasPar ? GolfStats.formatToPar(toParValue) : "—",
-                        subtitle: hasPar ? (toParValue == 0 ? "Even" : (toParValue < 0 ? "Under par" : "Over par")) : "Par-free",
-                        valueColor: hasPar ? palette.scoreInk(toParValue, doubleAt: 10) : palette.graphite
+                        value: showStanding ? GolfStats.formatToPar(toParValue) : "—",
+                        subtitle: showStanding ? standingLabel : (hasPar ? "Not started" : "Par-free"),
+                        valueColor: showStanding ? palette.scoreInk(toParValue, doubleAt: 10) : palette.graphite
                     )
                     MetricCard(
                         title: "Thru",

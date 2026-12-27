@@ -91,20 +91,57 @@ struct GolfMetric: View {
     @Environment(\.clubPalette) private var palette
     let title: String
     let value: String
+    let posted: Bool
 
-    init(_ title: String, _ value: String) {
+    init(_ title: String, _ value: String, posted: Bool = false) {
         self.title = title
         self.value = value
+        self.posted = posted
     }
 
     var body: some View {
         VStack(spacing: 2) {
-            Text(title).clubLabel().foregroundStyle(palette.graphite)
-            Text(value).font(.club(.title2).monospacedDigit())
+            Text(title).clubLabel().foregroundStyle(posted ? palette.fairway : palette.graphite)
+            Text(value).font((posted ? Font.title2.weight(.black) : .club(.title2)).monospacedDigit())
         }
         .lineLimit(1).minimumScaleFactor(0.7)
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
+    }
+}
+
+struct MastersBoard: View {
+    @Environment(\.clubPalette) private var palette
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let round: GolfRound
+    let score: GolfPlayerScore
+    let showsHole: Bool
+
+    var body: some View {
+        let thru = GolfStats.thru(round, score)
+        let hole = round.currentHole
+        let delta = palette.showsStanding(round, score) ? GolfStats.toPar(round, score) : nil
+        let layout = typeSize > .xxLarge ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 0))
+        layout {
+            if showsHole {
+                GolfMetric("Hole", score.isEntered(hole: hole) ? "\(GolfStats.holeScore(round, score, hole: hole))" : "—")
+                Divider()
+            }
+            GolfMetric("Gross", thru > 0 ? "\(GolfStats.score(round, score))" : "—")
+            Divider()
+            GolfMetric("Thru", "\(thru)/\(round.holeCount)")
+                .accessibilityLabel("Through \(thru) of \(round.holeCount) holes")
+            Divider()
+            GolfMetric("To Par", delta.map(GolfStats.formatToPar) ?? "—")
+                .foregroundStyle(delta.map { $0 < 0 ? palette.claret : palette.accent } ?? palette.graphite)
+                .accessibilityLabel("Round to par, \(delta.map(GolfStats.toParWords) ?? "unavailable")")
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .foregroundStyle(palette.ink)
+        .padding(.vertical, 7)
+        .background(palette.stock)
+        .overlay(alignment: .top) { palette.accent.frame(height: 2) }
+        .overlay(alignment: .bottom) { palette.accent.frame(height: 1) }
     }
 }
 
@@ -131,22 +168,13 @@ struct HomeView: View {
     var body: some View {
         NavigationStack(path: $path) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    calendarHeader
-                    hero
-                    if appState.activeRound == nil && !appState.recentCourses.isEmpty {
-                        recentCourses
-                    }
-                    snapshot
-                    if let latest = appState.archivedRounds.first, let slot = latest.round.enabledPlayerSlots.first {
-                        latestRound(latest, slot: slot)
-                    }
-                    scanButton
+                homeContent
+            }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if palette.theme.isMajor {
+                    // The hidden navigation bar leaves the status icons in the system color scheme.
+                    palette.paper.frame(height: 1).background(palette.paper, ignoresSafeAreaEdges: .top)
                 }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 16)
-                .frame(maxWidth: 620)
-                .frame(maxWidth: .infinity)
             }
             .background(palette.paper)
             .toolbar(.hidden, for: .navigationBar)
@@ -173,6 +201,34 @@ struct HomeView: View {
         }
     }
 
+    private var homeContent: some View {
+        VStack(spacing: 22) {
+            calendarHeader
+            VStack(alignment: .leading, spacing: 22) {
+                hero
+                if appState.activeRound == nil && !appState.recentCourses.isEmpty {
+                    recentCourses
+                }
+                snapshot
+                if let latest = appState.archivedRounds.first, let slot = latest.round.enabledPlayerSlots.first {
+                    latestRound(latest, slot: slot)
+                }
+                scanButton
+            }
+            .padding(.horizontal, 20)
+            .frame(maxWidth: 620)
+        }
+        .padding(.bottom, 16)
+        .frame(maxWidth: .infinity)
+    }
+
+    private var displayedVenue: GolfMajor.Venue? {
+        if let result, let final = palette.theme.major?.recentFinal(on: today), result.date == final.finalDate {
+            return final.venue
+        }
+        return palette.tournament?.venue
+    }
+
     @ViewBuilder
     private var calendarHeader: some View {
         if let major = palette.theme.major, let tournament = palette.tournament {
@@ -180,20 +236,34 @@ struct HomeView: View {
             let final = major.recentFinal(on: today)
             let champion = result?.date == final?.finalDate ? result?.champion : nil
             VStack(alignment: .leading, spacing: 4) {
-                Text(palette.theme.tournamentName)
-                    .font(palette.displayFont(.headline)).foregroundStyle(palette.ink)
-                HStack(spacing: 6) {
-                    if let champion {
-                        Text("Champion")
-                        Text("\(champion.name) · \(champion.score)").fontWeight(.medium).foregroundStyle(palette.accent)
+                Text(palette.theme.title)
+                    .font(palette.displayFont(.title2)).foregroundStyle(palette.linen)
+                if let champion {
+                    if major == .theOpen {
+                        Text("Champion Golfer of the Year").font(.caption)
+                        Text("\(champion.name) · \(champion.score)").font(.headline).foregroundStyle(palette.headerStatus)
                     } else {
-                        Text(dates)
-                        Text("·").accessibilityHidden(true)
-                        tournamentStatus(tournament.status).fontWeight(.medium)
+                        HStack(spacing: 6) {
+                            Text("Champion")
+                            Text("\(champion.name) · \(champion.score)").fontWeight(.medium).foregroundStyle(palette.headerStatus)
+                        }.font(.caption)
                     }
+                } else {
+                    let status = tournamentStatus(tournament.status).fontWeight(.medium)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 6) {
+                            Text(dates)
+                            Text("·").accessibilityHidden(true)
+                            status
+                        }
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(dates)
+                            status
+                        }
+                    }
+                    .font(.caption)
                 }
-                .font(.caption)
-                if let venue = champion == nil ? tournament.venue : final?.venue {
+                if let venue = displayedVenue {
                     ViewThatFits(in: .horizontal) {
                         Text("\(venue.course) · \(venue.location)")
                         VStack(alignment: .leading, spacing: 2) {
@@ -204,8 +274,14 @@ struct HomeView: View {
                     .font(.footnote)
                 }
             }
-            .foregroundStyle(palette.graphite)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .foregroundStyle(palette.linen.opacity(0.91))
+            .frame(maxWidth: .infinity, minHeight: 70, alignment: .leading)
+            .padding(.horizontal, 20)
+            .frame(maxWidth: 620)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 17)
+            .background(palette.fairway, ignoresSafeAreaEdges: .horizontal)
+            .overlay(alignment: .bottom) { palette.coverAccent.frame(height: 2) }
             .accessibilityElement(children: .combine)
             .task(id: today) {
                 guard let final, let winner = await final.loadChampion(), !Task.isCancelled else { return }
@@ -217,6 +293,9 @@ struct HomeView: View {
                 .clubLabel()
                 .foregroundStyle(palette.graphite)
                 .frame(maxWidth: .infinity)
+                .padding(.horizontal, 20)
+                .padding(.top, 16)
+                .frame(maxWidth: 620)
         }
     }
 
@@ -238,7 +317,18 @@ struct HomeView: View {
                 }
             }
         }
-        .foregroundStyle(palette.accent)
+        .foregroundStyle(palette.headerStatus)
+    }
+
+    private var archiveCaption: String? {
+        guard !photo.hasSuffix("Poster") else { return nil }
+        let venue = displayedVenue
+        switch palette.theme {
+        case .pgaChampionship where venue?.course != "Whistling Straits": return "Whistling Straits"
+        case .usOpen where venue?.course != "Pebble Beach Golf Links": return "Pebble Beach"
+        case .theOpen where venue?.location != "St Andrews, Scotland": return "St Andrews"
+        default: return nil
+        }
     }
 
     private var hero: some View {
@@ -258,6 +348,15 @@ struct HomeView: View {
                     // The poster already has a fine printed border just inside the artwork.
                     .padding(photo.hasSuffix("Poster") ? frameInset - 2 : 0)
                     .accessibilityHidden(true)
+                    .overlay(alignment: .bottomLeading) {
+                        if let archiveCaption {
+                            Text("From the archive · \(archiveCaption)")
+                                .font(.caption2.weight(.medium))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 8).padding(.vertical, 4)
+                                .background(palette.fairway.opacity(0.9))
+                        }
+                    }
                 VStack(alignment: .leading, spacing: 12) {
                     if let round = appState.activeRound {
                         let player = round.players[round.currentPlayer]
@@ -274,20 +373,29 @@ struct HomeView: View {
                                     .font(.subheadline)
                             }
                             Spacer()
-                            VStack(alignment: .trailing) {
-                                Text("\(GolfStats.score(round, player.score))").font(.club(.largeTitle))
-                                if GolfStats.hasPar(round) {
-                                    Text(GolfStats.formatToPar(GolfStats.toPar(round, player.score)))
-                                }
-                            }.monospacedDigit()
+                            if palette.theme == .augusta {
+                                Image(systemName: "arrow.right").bold()
+                            } else {
+                                VStack(alignment: .trailing) {
+                                    Text("\(GolfStats.score(round, player.score))").font(.club(.largeTitle))
+                                    if palette.showsStanding(round, player.score) {
+                                        Text(GolfStats.formatToPar(GolfStats.toPar(round, player.score)))
+                                    }
+                                }.monospacedDigit()
+                            }
+                        }
+                        if palette.theme == .augusta {
+                            MastersBoard(round: round, score: player.score, showsHole: false)
                         }
                         ProgressView(value: Double(thru), total: Double(round.holeCount)).tint(palette.coverAccent)
-                        HStack {
-                            Text("Thru \(thru) of \(round.holeCount)")
-                            Spacer()
-                            Text("Continue").bold()
-                            Image(systemName: "arrow.right")
-                        }.font(.subheadline)
+                        if palette.theme != .augusta {
+                            HStack {
+                                Text("Thru \(thru) of \(round.holeCount)")
+                                Spacer()
+                                Text("Continue").bold()
+                                Image(systemName: "arrow.right")
+                            }.font(.subheadline)
+                        }
                     } else {
                         HStack {
                             palette.emblem(size: 28, onCover: true)
@@ -325,7 +433,7 @@ struct HomeView: View {
                             }
                             .frame(width: 180, alignment: .leading)
                             .padding(14)
-                            .golfSurface(palette)
+                            .golfSurface(palette, textured: true)
                         }
                         .buttonStyle(.plain)
                     }
@@ -352,7 +460,7 @@ struct HomeView: View {
                 }
                 .foregroundStyle(palette.ink)
                 .padding(14)
-                .golfSurface(palette)
+                .golfSurface(palette, textured: true)
             }
         }
     }
@@ -386,7 +494,7 @@ struct HomeView: View {
                 }
                 Spacer()
                 Text("\(GolfStats.score(round, player.score))").font(.club(.title).monospacedDigit())
-                if GolfStats.hasPar(round) {
+                if palette.showsStanding(round, player.score) {
                     let delta = GolfStats.toPar(round, player.score)
                     let color = palette.scoreInk(delta, doubleAt: 10)
                     Text(GolfStats.formatToPar(delta))
@@ -396,7 +504,7 @@ struct HomeView: View {
             }
             .foregroundStyle(palette.ink)
             .padding()
-            .golfSurface(palette)
+            .golfSurface(palette, textured: true)
         }
     }
 }

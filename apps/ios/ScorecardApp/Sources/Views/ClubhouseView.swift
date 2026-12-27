@@ -17,7 +17,7 @@ struct MajorStamp: View {
             }
             .frame(width: size, height: size)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(colors.theme.tournamentName)
+            .accessibilityLabel(colors.theme.title)
             .accessibilityValue(earned ? "Stamp earned" : "Not yet earned")
     }
 }
@@ -96,7 +96,7 @@ struct ClubhouseView: View {
                     } label: {
                         HStack(spacing: 14) {
                             theme.palette.emblem(size: 28)
-                            Text(theme.tournamentName).font(theme.palette.displayFont(.headline))
+                            Text(theme.title).font(theme.palette.displayFont(.headline))
                         }
                         .padding(.vertical, 5)
                     }
@@ -124,7 +124,7 @@ private struct MajorScoresView: View {
                 HStack(spacing: 12) {
                     MajorStamp(major: item.major, earned: true, size: 40)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(ClubTheme.forMajor(item.major).tournamentName).font(.caption).foregroundStyle(palette.accent)
+                        Text(ClubTheme.forMajor(item.major).title).font(.caption).foregroundStyle(palette.accent)
                         Text(round.courseName).font(.club(.headline))
                         Text("\(round.dateString ?? "") · \(round.holeCount) holes")
                             .font(.caption).foregroundStyle(palette.graphite)
@@ -166,7 +166,7 @@ private struct TravelPostersView: View {
                             Image(art + "Poster").resizable().scaledToFit().accessibilityHidden(true)
                             HStack {
                                 theme.palette.emblem(size: 22)
-                                Text(theme.tournamentName).font(theme.palette.displayFont(.headline))
+                                Text(theme.title).font(theme.palette.displayFont(.headline))
                             }
                         }
                     }
@@ -231,7 +231,7 @@ private struct MajorArchiveView: View {
         List {
             HStack(spacing: 14) {
                 palette.emblem(size: 56)
-                Text(palette.theme.tournamentName).font(palette.displayFont(.title2))
+                Text(palette.theme.title).font(palette.displayFont(.title2))
             }
             .padding(.vertical, 8)
             .listRowBackground(palette.stock)

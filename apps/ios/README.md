@@ -16,7 +16,7 @@ three photos independently: Augusta National (Masters), Whistling Straits
 (PGA Championship), Pebble Beach (U.S. Open), and the Old Course at St Andrews (The Open).
 From seven days before the opening round through Sunday, each major has a separate
 shuffle including a fourth, exclusive photo. The posters depict the 2027 hosts.
-These are past or present host courses, not necessarily the venue for the countdown year.
+Home labels archive photos when the pictured course differs from the displayed host.
 The crops and color grades retain the individual Creative Commons licenses listed alongside
 the photographers and original image links in [HomePhotoDeck](ScorecardApp/Sources/Views/HomeView.swift)
 and **Settings → Major Photo Credits**.
@@ -84,11 +84,13 @@ including the gap from The Open to next year's Masters. Ties favor the upcoming
 major. The schedule is offline: `GolfMajor.swift` uses the usual tournament
 weeks with exceptions such as [The Open in August 2028](https://www.theopen.com/latest/dates-announced-the-open-2028).
 
-Choose **Warm Heritage**, **Monochrome**, or one of **The Majors** (Augusta,
+Choose **Warm Heritage**, **Monochrome**, or one of **The Majors** (The Masters,
 PGA Championship, U.S. Open, and The Open) to keep a fixed theme. Existing
 manual selections stay in effect until you choose Automatic.
-The major themes use a small azalea, two-handled cup, star shield, or claret jug
-on Home, Settings, Hole, View Card, and Round Complete. Home shows the selected
+The emblems are original illustrations, not official logos: a red pin flag
+above the dogleg and creek at Augusta National's 13th hole (Azalea),
+the Wanamaker Trophy, the U.S. Open trophy with winged Victory, and the Claret Jug.
+Home shows the selected
 major's dates and counts down to its opening Thursday. The course and location
 follow that edition, not the photo. Augusta National hosts the Masters every
 year. Other hosts come from the published [PGA Championship](https://www.pgachampionship.com/future-venues),
@@ -104,14 +106,30 @@ The result must match the tournament and date and have a confirmed winner.
 Confirmed results are cached locally. If unavailable, Home continues with the
 next edition's regular countdown. The calendar and scoring work offline.
 
-Warm Heritage and Monochrome keep today's date. The four major themes highlight the current hole and use red for under par,
-the theme accent for even, and ink for over par. Each installation remembers
+Warm Heritage and Monochrome keep today's date. Each installation remembers
 its selection and follows iOS light and dark mode. Switching themes keeps the
 current round and restores each album's photo when you switch back.
+
+The four majors pair a full-width Home header with a matching scoring
+navigation bar. Home cards use subtle print textures; scoring counters stay
+plain for outdoor readability. All four highlight the current hole and use
+red for under par. To Par is unavailable until a hole is scored and the
+round has valid pars.
+
+- **The Masters** separates Gross, Thru and cumulative To Par on a ruled board
+  on Home and during scoring. Even and over are green on the board.
+- **PGA Championship** groups Hole, Par and the active player's tee yardage
+  above the tee name and stroke index. Missing measurements are omitted.
+- **U.S. Open** emphasizes the par row and reverses the current hole number
+  against the navy header on the live card. Shared cards omit the selection.
+- **The Open** posts gross strokes and OUT/IN subtotals in navy on yellow.
+  “Champion Golfer of the Year” appears on Home only for a confirmed Open winner.
 
 **Settings → Match App Icon to Theme** follows the current major, including
 Automatic, when the app is active. iOS announces each change. Turn it off or
 select Warm Heritage or Monochrome to restore the original app icon.
+After editing the shared SVGs, regenerate the alternate icons from the repo
+root with `python3 tools/golf_major_icons.py` (requires Pillow and `rsvg-convert`).
 
 ## Clubhouse
 

@@ -3,6 +3,7 @@ import SwiftUI
 
 struct ClubhouseTabs: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.clubPalette) private var palette
     let photo: String
     @Binding var theme: ClubTheme?
     let automaticTheme: ClubTheme
@@ -28,6 +29,7 @@ struct ClubhouseTabs: View {
                             Button("Minimize Round", systemImage: "chevron.down") {
                                 showingScoring = false
                             }
+                            .tint(palette.scoringBarInk)
                         }
                     }
                 }

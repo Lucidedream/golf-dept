@@ -23,7 +23,7 @@ enum ClubTheme: String, CaseIterable {
         switch self {
         case .warmHeritage: "Warm Heritage"
         case .monochrome: "Monochrome"
-        case .augusta: "Augusta"
+        case .augusta: "The Masters"
         case .pgaChampionship: "PGA Championship"
         case .usOpen: "U.S. Open"
         case .theOpen: "The Open"
@@ -42,8 +42,6 @@ enum ClubTheme: String, CaseIterable {
 
     var isMajor: Bool { major != nil }
 
-    var tournamentName: String { self == .augusta ? "The Masters" : title }
-
     var artwork: String? {
         switch self {
         case .warmHeritage, .monochrome: nil
@@ -57,9 +55,9 @@ enum ClubTheme: String, CaseIterable {
     var emblem: ImageResource? {
         switch self {
         case .warmHeritage, .monochrome: nil
-        case .augusta: .azaleaBloom
+        case .augusta: .azaleaFlag
         case .pgaChampionship: .championshipCup
-        case .usOpen: .starShield
+        case .usOpen: .openTrophy
         case .theOpen: .linksJug
         }
     }
@@ -119,15 +117,23 @@ struct ClubPalette {
     let ochre: Color
     let wash: Color
     var rule: Color { ink.opacity(0.22) }
-    var currentHoleFill: Color { theme.isMajor ? coverAccent : accent }
+    var currentHoleFill: Color {
+        if theme == .usOpen && !finalSunday { return accent }
+        return theme.isMajor ? coverAccent : accent
+    }
     var currentHoleInk: Color {
-        if theme == .usOpen && !finalSunday { return linen }
+        if theme == .usOpen && !finalSunday { return paper }
         return theme.isMajor ? fairway : paper
     }
     var coverAccent: Color {
         if finalSunday { return Color(red: 1, green: 0.83, blue: 0.42) }
         return theme.isMajor ? brass : linen
     }
+    var headerStatus: Color {
+        if theme == .usOpen && !finalSunday { return Color(red: 0.70, green: 0.84, blue: 1) }
+        return coverAccent
+    }
+    var scoringBarInk: Color { theme.isMajor ? linen : accent }
 
     func displayFont(_ style: Font.TextStyle) -> Font {
         let size: CGFloat = switch style {
@@ -139,7 +145,7 @@ struct ClubPalette {
         switch theme {
         case .augusta: return .custom("Baskerville-SemiBold", size: size + 1, relativeTo: style)
         case .pgaChampionship: return .custom("Georgia-Bold", size: size, relativeTo: style)
-        case .usOpen: return .custom("AmericanTypewriter-Bold", size: size, relativeTo: style)
+        case .usOpen: return .custom("AvenirNextCondensed-Bold", size: size + 1, relativeTo: style)
         case .theOpen: return .custom("HoeflerText-Regular", size: size + 2, relativeTo: style)
         case .warmHeritage, .monochrome: return .club(style)
         }
@@ -182,9 +188,9 @@ struct ClubPalette {
 
     static let augusta = ClubPalette(
         theme: .augusta, accent: clubTone(0x006344, 0x83DFAD),
-        fairway: Color(red: 0, green: 0.30, blue: 0.20),
-        linen: .white, brass: Color(red: 1, green: 0.85, blue: 0.24),
-        paper: clubTone(0xF0F5EE, 0x081C15), stock: clubTone(0xFFFFFF, 0x102E23),
+        fairway: Color(red: 0, green: 0.33, blue: 0.22),
+        linen: .white, brass: Color(red: 1, green: 0.86, blue: 0.27),
+        paper: clubTone(0xF7F6EC, 0x05261C), stock: clubTone(0xFFFEF9, 0x123E30),
         ink: clubTone(0x101C17, 0xF5FBF6), graphite: clubTone(0x475E54, 0xB8D0C2),
         saddle: clubTone(0x80570B, 0xFFD95C), claret: clubTone(0xAE193B, 0xFF92A8),
         sage: clubTone(0x48723A, 0xB4D98E), ochre: clubTone(0xAC7B00, 0xFFDB49),
@@ -192,21 +198,21 @@ struct ClubPalette {
     )
 
     static let pgaChampionship = ClubPalette(
-        theme: .pgaChampionship, accent: clubTone(0x735014, 0xE8C476),
-        fairway: Color(red: 0.105, green: 0.115, blue: 0.14),
-        linen: Color(white: 0.99), brass: Color(red: 0.87, green: 0.72, blue: 0.41),
-        paper: clubTone(0xF3F1EC, 0x101115), stock: clubTone(0xFFFEFA, 0x202227),
-        ink: clubTone(0x1B1D24, 0xF8F6EF), graphite: clubTone(0x585653, 0xC7C4BE),
+        theme: .pgaChampionship, accent: clubTone(0x153B63, 0xE8C476),
+        fairway: Color(red: 0.035, green: 0.14, blue: 0.26),
+        linen: Color(white: 0.99), brass: Color(red: 0.86, green: 0.70, blue: 0.36),
+        paper: clubTone(0xECEFF3, 0x081D36), stock: clubTone(0xFFFCF4, 0x183658),
+        ink: clubTone(0x092443, 0xF8F6EF), graphite: clubTone(0x455569, 0xC6CFDB),
         saddle: clubTone(0x744721, 0xEAB68B), claret: clubTone(0x99243D, 0xFF9CAF),
         sage: clubTone(0x4E6373, 0xA5C6DA), ochre: clubTone(0xAF8436, 0xDDA257),
-        wash: clubTone(0xEAE5DA, 0x343337)
+        wash: clubTone(0xEAE5DA, 0x213851)
     )
 
     static let usOpen = ClubPalette(
         theme: .usOpen, accent: clubTone(0x123E74, 0x99C7FF),
-        fairway: Color(red: 0.025, green: 0.085, blue: 0.18),
+        fairway: Color(red: 0.035, green: 0.11, blue: 0.22),
         linen: .white, brass: Color(red: 0.81, green: 0.14, blue: 0.23),
-        paper: clubTone(0xF1F4F9, 0x081321), stock: clubTone(0xFFFFFF, 0x14243B),
+        paper: clubTone(0xF5F6F8, 0x080F20), stock: clubTone(0xFFFFFF, 0x1B2A46),
         ink: clubTone(0x101928, 0xF8FAFF), graphite: clubTone(0x47566B, 0xB9C8DE),
         saddle: clubTone(0x75421E, 0xEDB082), claret: clubTone(0xB11E34, 0xFF9DA5),
         sage: clubTone(0x406960, 0x97D7CC), ochre: clubTone(0x617E9E, 0xA8B4C6),
@@ -217,7 +223,7 @@ struct ClubPalette {
         theme: .theOpen, accent: clubTone(0x005483, 0x80D5FF),
         fairway: Color(red: 0, green: 0.235, blue: 0.415),
         linen: .white, brass: Color(red: 1, green: 0.9, blue: 0.19),
-        paper: clubTone(0xEDF5F7, 0x071B25), stock: clubTone(0xFCFEFF, 0x102D3B),
+        paper: clubTone(0xE6EFF3, 0x042530), stock: clubTone(0xFAFDFE, 0x0B3D50),
         ink: clubTone(0x10232C, 0xF2FAFC), graphite: clubTone(0x415C68, 0xB7D0D9),
         saddle: clubTone(0x79511B, 0xF6CE82), claret: clubTone(0x982541, 0xFFA0B4),
         sage: clubTone(0x386F68, 0x85D3BF), ochre: clubTone(0xA57A12, 0xFFE451),
@@ -240,14 +246,26 @@ struct ClubPalette {
         return difference >= doubleAt ? claret : saddle
     }
 
+    func showsStanding(_ round: GolfRound, _ score: GolfPlayerScore) -> Bool {
+        GolfStats.hasPar(round) && (!theme.isMajor || GolfStats.thru(round, score) > 0)
+    }
+
+    private var coverEmblemInk: Color {
+        if !finalSunday && (theme == .usOpen || theme == .theOpen) {
+            return Color(red: 0.86, green: 0.91, blue: 0.96)
+        }
+        return coverAccent
+    }
+
     @ViewBuilder
     func emblem(size: CGFloat, onCover: Bool = false) -> some View {
         if let image = theme.emblem {
             Image(image)
+                .renderingMode(onCover && theme == .augusta && !finalSunday ? .original : .template)
                 .resizable()
                 .scaledToFit()
                 .frame(width: size, height: size)
-                .foregroundStyle(onCover ? coverAccent : accent)
+                .foregroundStyle(onCover ? coverEmblemInk : accent)
                 .accessibilityHidden(true)
                 .allowsHitTesting(false)
         }
@@ -274,11 +292,12 @@ extension Font {
 }
 
 extension View {
-    func clubPage(_ palette: ClubPalette) -> some View {
+    func clubPage(_ palette: ClubPalette, championshipBar: Bool = false) -> some View {
         background(palette.paper)
             .toolbar(.visible, for: .navigationBar)
-            .toolbarBackground(palette.paper, for: .navigationBar)
+            .toolbarBackground(championshipBar ? palette.fairway : palette.paper, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
+            .toolbarColorScheme(championshipBar ? .dark : nil, for: .navigationBar)
     }
 
     func clubList(_ palette: ClubPalette) -> some View {
@@ -287,10 +306,15 @@ extension View {
             .clubPage(palette)
     }
 
-    func golfSurface(_ palette: ClubPalette) -> some View {
+    func golfSurface(_ palette: ClubPalette, textured: Bool = false) -> some View {
         let shape = RoundedRectangle(cornerRadius: 5, style: .continuous)
-        return background(palette.stock, in: shape)
-            .overlay { shape.strokeBorder(palette.rule, lineWidth: 0.6).allowsHitTesting(false) }
+        return background {
+            if textured {
+                palette.printTexture.opacity(palette.theme == .theOpen ? 0.13 : 0.23).clipShape(shape)
+            }
+        }
+        .background(palette.stock, in: shape)
+        .overlay { shape.strokeBorder(palette.rule, lineWidth: 0.6).allowsHitTesting(false) }
     }
 
     func clubCover(_ palette: ClubPalette, frameInset: CGFloat = 5) -> some View {

@@ -158,7 +158,6 @@ struct PlayerHistoryDetailView: View {
                 let player = round.players[slot]
                 let s = player.score
                 let gross = GolfStats.score(round, s)
-                let hasPar = GolfStats.hasPar(round)
                 let toParVal = GolfStats.toPar(round, s)
                 let isMultiplayer = round.enabledPlayerSlots.count > 1
 
@@ -204,7 +203,7 @@ struct PlayerHistoryDetailView: View {
                             Text("\(gross)")
                                 .font(.club(.title).monospacedDigit())
                                 .foregroundStyle(palette.ink)
-                            if hasPar {
+                            if palette.showsStanding(round, s) {
                                 let color = palette.scoreInk(toParVal, doubleAt: 10)
                                 Text(GolfStats.formatToPar(toParVal))
                                     .font(.caption.weight(.bold).monospacedDigit())
@@ -274,7 +273,6 @@ struct ArchivedRoundMenuView: View {
         let player = round.players[playerSlot]
         let s = player.score
         let gross = GolfStats.score(round, s)
-        let hasPar = GolfStats.hasPar(round)
         let toParVal = GolfStats.toPar(round, s)
         let thru = GolfStats.thru(round, s)
         let putts = GolfStats.puttsTotal(round, s)
@@ -317,7 +315,7 @@ struct ArchivedRoundMenuView: View {
                             Text("\(gross)")
                                 .font(.club(.largeTitle).monospacedDigit())
                                 .foregroundStyle(palette.ink)
-                            if hasPar {
+                            if palette.showsStanding(round, s) {
                                 let color = palette.scoreInk(toParVal, doubleAt: 10)
                                 Text(GolfStats.formatToPar(toParVal))
                                     .font(.subheadline.weight(.bold).monospacedDigit())

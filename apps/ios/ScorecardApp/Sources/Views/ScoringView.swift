@@ -3,6 +3,7 @@ import SwiftUI
 
 struct ScoringView: View {
     @Environment(\.clubPalette) private var palette
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(AppState.self) private var appState
     let onExitToHome: () -> Void
 
@@ -26,7 +27,7 @@ struct ScoringView: View {
                 scoringContent(round)
                     .navigationTitle(round.courseName)
                     .toolbar {
-                        ToolbarItem(placement: .primaryAction) { roundMenu }
+                        ToolbarItem(placement: .primaryAction) { roundMenu.tint(palette.scoringBarInk) }
                     }
                     .fullScreenCover(isPresented: $showCard, onDismiss: completeCardJump) {
                         NavigationStack {
@@ -115,7 +116,7 @@ struct ScoringView: View {
             holePage(round)
             ScrollView { holePage(round) }
         }
-        .clubPage(palette)
+        .clubPage(palette, championshipBar: palette.theme.isMajor)
     }
 
     private func holePage(_ round: GolfRound) -> some View {
@@ -161,7 +162,7 @@ struct ScoringView: View {
                         HStack(spacing: 6) {
                             Text(player.name)
                             Text("\(GolfStats.score(round, player.score))")
-                            if GolfStats.hasPar(round) {
+                            if palette.showsStanding(round, player.score) {
                                 Text(GolfStats.formatToPar(GolfStats.toPar(round, player.score)))
                             }
                         }
@@ -180,64 +181,107 @@ struct ScoringView: View {
 
     private func holeHeader(_ round: GolfRound, player: GolfPlayer) -> some View {
         let hole = round.currentHole
-        let par = round.par[hole]
         let fw = player.score.fairways[hole]
+        let guide = palette.theme == .pgaChampionship
+        let stack = palette.theme.isMajor && typeSize > .xLarge
+        let layout = stack ? AnyLayout(VStackLayout(spacing: 6)) : AnyLayout(HStackLayout(spacing: 4))
+        return HStack(spacing: 4) {
+            arrow("Previous hole", icon: "chevron.left", target: hole - 1)
+                .disabled(hole == 0)
+            layout {
+                if guide {
+                    holeGuide(round, player: player)
+                } else {
+                    holeTitle(round, player: player)
+                }
+                if GolfStats.fairwayEligible(round, hole: hole) {
+                    Button {
+                        changeScore { $0.fairways[hole] = fw.next }
+                    } label: {
+                        Text("FW: \(fw.shortLabel)")
+                            .font(.subheadline.bold())
+                            .frame(minWidth: 78, minHeight: 44)
+                            .foregroundStyle(fw == .hit ? palette.paper : palette.ink)
+                            .background(fw == .hit ? palette.accent :
+                                fw == .missed ? palette.saddle.opacity(0.2) : palette.wash, in: RoundedRectangle(cornerRadius: 5))
+                            .background(palette.stock, in: RoundedRectangle(cornerRadius: 5))
+                            .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(guide ? palette.coverAccent : palette.rule, lineWidth: 0.6) }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Fairway")
+                    .accessibilityValue(fw == .none ? "Unanswered" : fw.shortLabel)
+                }
+            }
+            arrow("Next hole", icon: "chevron.right", target: hole + 1)
+                .disabled(hole + 1 == round.holeCount)
+        }
+        .tint(guide ? palette.coverAccent : palette.accent)
+        .padding(.vertical, 8)
+        .background(guide ? palette.fairway : .clear, in: RoundedRectangle(cornerRadius: 5))
+        .golfSurface(palette)
+    }
+
+    private func holeTitle(_ round: GolfRound, player: GolfPlayer) -> some View {
+        let hole = round.currentHole
+        let par = round.par[hole]
         let subtitle = [
             player.yards[hole] > 0 ? "\(player.yards[hole]) yd" : nil,
             round.hasSi && round.si[hole] > 0 ? "SI \(round.si[hole])" : nil,
             player.tee
         ].compactMap { $0 }.joined(separator: " · ")
-
-        return HStack(spacing: 4) {
-            arrow("Previous hole", icon: "chevron.left", target: hole - 1)
-                .disabled(hole == 0)
-            VStack(alignment: .leading, spacing: 3) {
-                let title = HStack(spacing: 6) {
-                    Text("Hole \(round.courseHoleNumber(for: hole))").font(palette.displayFont(.title2))
-                    if par > 0 {
-                        Text("Par \(par)").font(.subheadline.bold())
-                            .padding(.horizontal, 8).padding(.vertical, 3)
-                            .foregroundStyle(palette.theme.isMajor ? palette.currentHoleInk : palette.ink)
-                            .background(palette.theme.isMajor ? palette.currentHoleFill : palette.accent.opacity(0.10),
-                                        in: RoundedRectangle(cornerRadius: 3))
-                    }
+        return VStack(alignment: .leading, spacing: 3) {
+            let title = HStack(spacing: 6) {
+                Text("Hole \(round.courseHoleNumber(for: hole))").font(palette.displayFont(.title2))
+                if par > 0 {
+                    Text("Par \(par)").font(.subheadline.bold())
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .foregroundStyle(palette.theme.isMajor ? palette.currentHoleInk : palette.ink)
+                        .background(palette.theme.isMajor ? palette.currentHoleFill : palette.accent.opacity(0.10),
+                                    in: RoundedRectangle(cornerRadius: 3))
                 }
-                ViewThatFits(in: .horizontal) {
-                    if palette.theme.isMajor {
-                        HStack(spacing: 6) {
-                            palette.emblem(size: 18)
-                            title
-                        }
-                        .fixedSize(horizontal: true, vertical: false)
-                    }
-                    title
-                }
-                Text(subtitle).font(.caption.weight(.medium)).foregroundStyle(palette.graphite)
             }
-            .foregroundStyle(palette.ink)
-            .lineLimit(1).minimumScaleFactor(0.72)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if GolfStats.fairwayEligible(round, hole: hole) {
-                Button {
-                    changeScore { $0.fairways[hole] = fw.next }
-                } label: {
-                    Text("FW: \(fw.shortLabel)")
-                        .font(.subheadline.bold())
-                        .frame(minWidth: 78, minHeight: 44)
-                        .foregroundStyle(fw == .hit ? palette.paper : palette.ink)
-                        .background(fw == .hit ? palette.accent :
-                            fw == .missed ? palette.saddle.opacity(0.2) : palette.wash, in: RoundedRectangle(cornerRadius: 5))
-                        .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(palette.rule, lineWidth: 0.6) }
+            ViewThatFits(in: .horizontal) {
+                if palette.theme.isMajor {
+                    HStack(spacing: 6) {
+                        palette.emblem(size: 18)
+                        title
+                    }
+                    .fixedSize(horizontal: true, vertical: false)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Fairway")
-                .accessibilityValue(fw == .none ? "Unanswered" : fw.shortLabel)
+                title
             }
-            arrow("Next hole", icon: "chevron.right", target: hole + 1)
-                .disabled(hole + 1 == round.holeCount)
+            Text(subtitle).font(.caption.weight(.medium)).foregroundStyle(palette.graphite)
         }
-        .padding(.vertical, 8)
-        .golfSurface(palette)
+        .foregroundStyle(palette.ink)
+        .lineLimit(1).minimumScaleFactor(0.72)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func holeGuide(_ round: GolfRound, player: GolfPlayer) -> some View {
+        let hole = round.currentHole
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 2))
+        return VStack(spacing: 3) {
+            layout {
+                guideMetric("Hole", round.courseHoleNumber(for: hole))
+                if round.par[hole] > 0 { guideMetric("Par", round.par[hole]) }
+                if player.yards[hole] > 0 { guideMetric("Yards", player.yards[hole]) }
+            }
+            let si = round.hasSi && round.si[hole] > 0 ? round.si[hole] : nil
+            Text(player.tee + (si.map { " · SI \($0)" } ?? ""))
+                .font(.caption.weight(.medium))
+                .accessibilityLabel(player.tee + (si.map { ", stroke index \($0)" } ?? ""))
+        }
+        .foregroundStyle(palette.linen)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func guideMetric(_ label: String, _ value: Int) -> some View {
+        VStack(spacing: 0) {
+            Text(label).font(.caption2.bold()).textCase(.uppercase).foregroundStyle(palette.coverAccent)
+            Text("\(value)").font(palette.displayFont(.title3).monospacedDigit())
+        }
+        .lineLimit(1).minimumScaleFactor(0.75)
+        .frame(maxWidth: .infinity)
     }
 
     private func arrow(_ label: String, icon: String, target: Int) -> some View {
@@ -328,20 +372,34 @@ struct ScoringView: View {
         }
     }
 
+    @ViewBuilder
     private func totals(_ round: GolfRound, score: GolfPlayerScore) -> some View {
-        let hole = round.currentHole
-        let delta = GolfStats.toPar(round, score)
-        return HStack(spacing: 0) {
-            GolfMetric("Hole", score.isEntered(hole: hole) ? "\(GolfStats.holeScore(round, score, hole: hole))" : "—")
-            Divider()
-            GolfMetric("Total", "\(GolfStats.score(round, score))")
-            Divider()
-            GolfMetric("To Par", GolfStats.hasPar(round) ? GolfStats.formatToPar(delta) : "—")
-                .foregroundStyle(palette.scoreInk(delta, doubleAt: 10))
+        if palette.theme == .augusta {
+            MastersBoard(round: round, score: score, showsHole: true)
+        } else {
+            let hole = round.currentHole
+            let delta = GolfStats.toPar(round, score)
+            let stack = palette.theme.isMajor && typeSize.isAccessibilitySize
+            let layout = stack ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 0))
+            layout {
+                GolfMetric("Hole", score.isEntered(hole: hole) ? "\(GolfStats.holeScore(round, score, hole: hole))" : "—")
+                Divider()
+                if palette.theme == .theOpen {
+                    GolfMetric("Gross", "\(GolfStats.score(round, score))", posted: true)
+                        .padding(.vertical, 6)
+                        .foregroundStyle(palette.fairway)
+                        .background(palette.coverAccent)
+                } else {
+                    GolfMetric(palette.theme == .usOpen ? "Gross" : "Total", "\(GolfStats.score(round, score))")
+                }
+                Divider()
+                GolfMetric("To Par", palette.showsStanding(round, score) ? GolfStats.formatToPar(delta) : "—")
+                    .foregroundStyle(palette.scoreInk(delta, doubleAt: 10))
+            }
+            .foregroundStyle(palette.ink)
+            .padding(.vertical, palette.theme == .theOpen ? 2 : 8)
+            .golfSurface(palette)
         }
-        .foregroundStyle(palette.ink)
-        .padding(.vertical, 8)
-        .golfSurface(palette)
     }
 
     private func nineStrip(_ round: GolfRound, score: GolfPlayerScore) -> some View {
