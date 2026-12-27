@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="180 -66 780 780" width="1024" height="1024"><title>Eagle / Spooky Links portrait</title><rect x="180" y="-66" width="780" height="780" fill="#b7a2d7"/>
+<defs><path id="num" d="M566 120 C704 120 784 216 778 356 C778 420 800 452 820 508 C862 630 824 768 716 826 C618 876 470 872 384 802 C300 732 294 604 342 506 C366 456 360 414 358 356 C354 214 440 120 566 120Z"/><clipPath id="coat"><use xlink:href="#num"/></clipPath></defs><g fill="#fef9f5" stroke="#261c34" stroke-linejoin="round" stroke-linecap="round" stroke-width="17">
+<g id="depth" fill="#261c34">
+<use xlink:href="#num" x="1" y="1"/>
+<use xlink:href="#num" x="2" y="3"/>
+<use xlink:href="#num" x="3" y="4"/>
+<use xlink:href="#num" x="4" y="6"/>
+<use xlink:href="#num" x="5" y="7"/>
+<use xlink:href="#num" x="6" y="9"/>
+<use xlink:href="#num" x="7" y="11"/>
+<use xlink:href="#num" x="8" y="12"/>
+<use xlink:href="#num" x="9" y="14"/>
+<use xlink:href="#num" x="10" y="15"/>
+<use xlink:href="#num" x="11" y="17"/>
+<use xlink:href="#num" x="12" y="18"/>
+<use xlink:href="#num" x="13" y="20"/>
+<use xlink:href="#num" x="14" y="22"/>
+<use xlink:href="#num" x="15" y="23"/>
+<use xlink:href="#num" x="16" y="25"/>
+<use xlink:href="#num" x="17" y="26"/>
+<use xlink:href="#num" x="18" y="28"/>
+<use xlink:href="#num" x="19" y="29"/>
+<use xlink:href="#num" x="20" y="31"/>
+<use xlink:href="#num" x="21" y="33"/>
+<use xlink:href="#num" x="22" y="34"/>
+<use xlink:href="#num" x="23" y="36"/>
+<use xlink:href="#num" x="24" y="37"/>
+<use xlink:href="#num" x="25" y="39"/>
+<use xlink:href="#num" x="26" y="40"/>
+<use xlink:href="#num" x="27" y="42"/>
+<use xlink:href="#num" x="28" y="44"/>
+<use xlink:href="#num" x="29" y="45"/>
+<use xlink:href="#num" x="30" y="47"/>
+<use xlink:href="#num" x="31" y="48"/>
+<use xlink:href="#num" x="32" y="50"/>
+<use xlink:href="#num" x="33" y="51"/>
+<use xlink:href="#num" x="34" y="53"/>
+<use xlink:href="#num" x="35" y="55"/>
+<use xlink:href="#num" x="36" y="56"/>
+<use xlink:href="#num" x="37" y="58"/>
+<use xlink:href="#num" x="38" y="59"/>
+<use xlink:href="#num" x="39" y="61"/>
+<use xlink:href="#num" x="40" y="62"/>
+<use xlink:href="#num" x="41" y="64"/>
+<use xlink:href="#num" x="42" y="66"/>
+<use xlink:href="#num" x="43" y="67"/>
+<use xlink:href="#num" x="44" y="69"/>
+<use xlink:href="#num" x="45" y="70"/>
+<use xlink:href="#num" x="46" y="72"/>
+<use xlink:href="#num" x="47" y="73"/>
+<use xlink:href="#num" x="48" y="75"/>
+<use xlink:href="#num" x="49" y="77"/>
+<use xlink:href="#num" x="50" y="78"/>
+<use xlink:href="#num" x="51" y="80"/>
+<use xlink:href="#num" x="52" y="81"/>
+<use xlink:href="#num" x="53" y="83"/>
+<use xlink:href="#num" x="54" y="84"/>
+<use xlink:href="#num" x="55" y="86"/>
+<use xlink:href="#num" x="56" y="88"/>
+</g>
+<use xlink:href="#num" fill="#261c34"/><g clip-path="url(#coat)"><path d="M320 100 H820 V470 L772 540 L738 486 L700 582 L656 504 L606 606 L560 514 L500 600 L462 506 L408 566 L378 490 L320 520Z"/><path d="M404 652 Q430 680 458 654 Q486 682 514 656 Q542 684 570 658 Q598 686 626 660 Q654 684 682 656 M430 724 Q458 752 486 726 Q514 754 542 728 Q570 754 598 728 Q626 752 654 724 M486 794 Q514 820 542 796 Q570 820 598 794" fill="none" stroke="#fef9f5" stroke-width="11"/><use xlink:href="#num" fill="none" stroke="#fef9f5" stroke-width="34"/></g><use xlink:href="#num" fill="none"/>
+<g id="outfit" clip-path="url(#coat)"><g transform="translate(528 560) scale(1 1.02)"><clipPath id="cloth"><path d="M-340 -110 C-230 -10 -110 4 0 4 C130 4 240 -40 350 -130 L420 420 H-420Z"/></clipPath><g clip-path="url(#cloth)"><path d="M-400 -160 H400 V420 H-400Z" fill="#4a3560" stroke="none"/><g fill="none" stroke="#fff5dd" stroke-width="17"><path d="M0 20 V300"/>
+<path d="M-34 60 Q-120 66 -210 26 M34 60 Q130 62 230 14"/>
+<path d="M-34 112 Q-120 118 -193 78 M34 112 Q130 114 213 66"/>
+<path d="M-34 164 Q-120 170 -176 130 M34 164 Q130 166 196 118"/>
+<path d="M-34 216 Q-120 222 -158 182 M34 216 Q130 218 178 170"/>
+</g></g><path d="M-340 -110 C-230 -10 -110 4 0 4 C130 4 240 -40 350 -130" fill="none"/></g></g><use xlink:href="#num" fill="none"/>
+<g clip-path="url(#coat)"><path d="M320 100 H820 V470 L772 540 L738 486 L700 582 L656 504 L606 606 L560 514 L500 600 L462 506 L408 566 L378 490 L320 520Z"/></g><use xlink:href="#num" fill="none"/>
+<g id="hat" transform="translate(572 216) rotate(2) scale(1.16 1.16)" stroke-width="13.7931">
+<path d="M-6 -140 C-10 -166 -20 -178 -28 -188 L10 -200 C14 -180 18 -160 26 -142Z" fill="#5f8a4c"/>
+<path d="M-178 20 C-192 -60 -160 -130 -90 -134 C-60 -156 -30 -152 0 -142 C40 -156 76 -152 100 -132 C172 -120 200 -50 190 48 L150 16 L118 38 L78 4 L38 24 L0 -2 L-40 20 L-78 0 L-118 26 L-148 4Z" fill="#fe852e"/>
+<path d="M-90 -132 C-130 -90 -130 -40 -122 6 M100 -130 C140 -90 146 -40 142 6" fill="none" stroke="#c25a16" stroke-width="7.75862"/>
+<path d="M-62 -78 L-34 -108 L-16 -74Z M26 -74 L48 -106 L74 -70Z M-72 -52 C-40 -44 -30 -44 -18 -46 L-10 -32 L6 -45 C40 -44 60 -44 86 -48 C70 -12 30 -6 4 -8 C-30 -6 -60 -18 -72 -52Z" transform="translate(0 -22)" fill="#261c34" stroke="none"/>
+</g>
+<g id="eyes" transform="translate(500 318)"><path d="M-20 -8 Q0 -16 20 -6" fill="none" stroke-width="13"/>
+<ellipse cx="-47" cy="0" rx="35" ry="49" transform="rotate(4 -47 0)"/><ellipse cx="48" cy="9" rx="35" ry="49" transform="rotate(4 48 9)"/>
+<path d="M-55 -26 C-33 -28 -35 40 -62 40 C-89 36 -87 -22 -55 -26Z M40 -17 C62 -19 60 49 33 49 C6 45 8 -13 40 -17Z" fill="#261c34" stroke="none"/></g>
+<path id="brow" d="M404 262 L506 294 L508 314 L402 288Z M604 268 L508 290 L510 312 L606 296Z" fill="#261c34" stroke-width="8"/>
+<g id="beak"><path d="M500 374 C440 346 350 356 306 396 C276 424 276 470 296 508 C310 478 332 462 364 458 C400 474 460 468 500 442 C526 420 524 388 500 374Z" fill="#fe852e"/><path d="M364 458 C400 444 450 440 496 418" fill="none" stroke-width="10"/><path d="M400 392 Q416 386 430 392" fill="none" stroke-width="10"/></g>
+</g>
+</svg>
