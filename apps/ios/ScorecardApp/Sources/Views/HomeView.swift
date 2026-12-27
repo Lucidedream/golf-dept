@@ -611,6 +611,7 @@ struct SettingsView: View {
     @AppStorage("seasonalIcons") private var seasonalIcons = true
     @AppStorage("seasonalEffects") private var seasonalEffects = true
     @AppStorage("homeEffects") private var homeEffects = true
+    @State private var replayOpening = false
     @Binding var theme: ClubTheme?
     let almanac: ClubAlmanac
     let rotation: MonthlyPar
@@ -650,6 +651,12 @@ struct SettingsView: View {
                 Text("The app icon always features Par 3 in your theme’s outfit. Turn this off for the default icon. iOS announces icon changes.")
             }
             Section {
+                Button {
+                    replayOpening = true
+                } label: {
+                    Label("Replay Opening", systemImage: "play.circle")
+                }
+                .listRowBackground(palette.stock)
                 NavigationLink("Major Photo Credits") {
                     List {
                         Section {
@@ -674,6 +681,9 @@ struct SettingsView: View {
         .clubList(palette)
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.inline)
+        .fullScreenCover(isPresented: $replayOpening) {
+            OpeningPutt(theme: palette.theme, season: almanac.openingSeason(for: theme)) { replayOpening = false }
+        }
     }
 
     private func themeRow(_ option: ClubTheme?, month: String? = nil) -> some View {

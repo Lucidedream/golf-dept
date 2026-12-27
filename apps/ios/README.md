@@ -8,6 +8,36 @@ Native SwiftUI companion & backup app for the X4 Pro Golf Scorecard firmware. Sh
 - `apps/ios/ScorecardApp/` — Native SwiftUI iOS 17+ Xcode project (`ScorecardApp.xcodeproj`).
 - `shared/artwork/Golf.xcassets` — Home photos, major posters, emblems and print textures. The app catalog holds seasonal posters, Par’s outfits, icons and colors.
 
+## Opening animation
+
+On a cold launch without an active round, Par 3 holes a putt on an island
+green. The twelve Almanac scenes change the surroundings as well as Par’s
+outfit. The same green changes from mown, dormant turf between snowdrifts
+to spring clover and azalea banks, tournament stripes, dry summer rough,
+rain-darkened links and a leaf-strewn autumn fringe. The weather is
+illustrated, not a live forecast.
+Automatic follows the local calendar and brings rain from the start of
+Open week, even if the championship crosses months. Warm Heritage and
+Monochrome keep red-capped Par 3 against the current seasonal backdrop.
+Choose a monthly theme and tap **Settings → Replay Opening** to preview
+its scene without affecting a saved round or Home’s rotating character.
+
+Tap to skip the 3.4-second putt. Reduce Motion shows a still instead.
+Clubhouse fades in before iOS can announce any pending icon change.
+Resuming a round or returning from the background skips the opening.
+
+[OpeningPutt](ScorecardApp/Sources/Views/OpeningPutt.swift) draws the stroke;
+[PuttWeather](ScorecardApp/Sources/Views/PuttWeather.swift) draws the surroundings.
+After changing an iOS `ParFigure` outfit, `putting-course.html` or
+`putting-seasons.js`, run
+`bash shared/artwork/par-family/source/par3-putting.sh` from the repository
+root to regenerate the layers. It requires Chrome or Edge; set `BROWSER`
+to the executable path if needed. Use `--course-only` for the twelve baked
+course surfaces and their tree and dune layers without touching Par.
+Pass `Classic` or outfit IDs `01` through
+`12` to regenerate specific layers and the course. The IDs stay fixed even
+when a championship moves: `07` is The Open and `08` is Endless Summer.
+
 ## Home artwork
 
 All twelve Almanac themes show only illustrated posters on Home, including

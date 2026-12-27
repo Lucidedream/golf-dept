@@ -4,17 +4,23 @@ import UIKit
 
 @main
 struct ScorecardApp: App {
+    private enum Opening { case playing, fading, finished }
+
     private let rotation = MonthlyPar()
     // An absent override follows the calendar; stored manual themes keep their existing raw values.
     @AppStorage("scorecardTheme") private var theme: ClubTheme?
     @AppStorage("seasonalIcons") private var seasonalIcons = true
     @State private var updatingIcon = false
     @State private var today = Date.now
-    @State private var appState = AppState()
+    @State private var appState: AppState
+    @State private var opening: Opening
     @State private var homePhotos: [String: String] = [:]
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
+        let state = AppState()
+        _appState = State(initialValue: state)
+        _opening = State(initialValue: state.activeRound == nil ? .playing : .finished)
         let bar = UINavigationBar.appearance()
         bar.titleTextAttributes = Self.titleAttributes(.headline)
         bar.largeTitleTextAttributes = Self.titleAttributes(.largeTitle)
@@ -31,10 +37,15 @@ struct ScorecardApp: App {
         return (theme ?? ClubAlmanac(on: today).current).appIconName
     }
 
+    private func finishOpening() {
+        guard opening == .playing else { return }
+        opening = .fading
+    }
+
     @MainActor
     private func syncIcon() async {
         let app = UIApplication.shared
-        guard app.supportsAlternateIcons, !updatingIcon else { return }
+        guard opening == .finished, app.supportsAlternateIcons, !updatingIcon else { return }
         updatingIcon = true
         defer { updatingIcon = false }
         while scenePhase == .active {
@@ -61,6 +72,23 @@ struct ScorecardApp: App {
                 .environment(\.homePar, rotation.character(in: almanac, theme: theme))
                 .environment(\.clubPalette, palette)
                 .tint(palette.accent)
+                .allowsHitTesting(opening == .finished)
+                .accessibilityHidden(opening != .finished)
+                .overlay {
+                    if opening != .finished {
+                        OpeningPutt(theme: palette.theme, season: almanac.openingSeason(for: theme), finish: finishOpening)
+                            .opacity(opening == .playing ? 1 : 0)
+                            .animation(.easeOut(duration: 0.35), value: opening)
+                    }
+                }
+                .task(id: opening) {
+                    guard opening == .fading else { return }
+                    do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
+                    opening = .finished
+                }
+                .onChange(of: opening) { _, phase in
+                    if phase == .finished { Task { await syncIcon() } }
+                }
                 .onChange(of: selectedIcon, initial: true) {
                     Task { await syncIcon() }
                 }

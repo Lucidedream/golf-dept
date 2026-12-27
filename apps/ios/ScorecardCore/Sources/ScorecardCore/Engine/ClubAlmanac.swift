@@ -50,7 +50,15 @@ public struct ClubAlmanac: Sendable {
     public let year: Int
     public let month: Int
     public let themes: [ClubTheme]
+    private let openWeek: Bool
     public var current: ClubTheme { themes[month - 1] }
+
+    public func openingSeason(for selection: ClubTheme?) -> ClubTheme {
+        if let selection, selection.artwork != nil { return selection }
+        // Open week can start in July even when the final Sunday moves to August.
+        return openWeek ? .theOpen : current
+    }
+
     public static var monthNames: [String] {
         var calendar = Calendar(identifier: .gregorian)
         calendar.locale = .current
@@ -82,6 +90,7 @@ public struct ClubAlmanac: Sendable {
         year = calendar.component(.year, from: date)
         month = calendar.component(.month, from: date)
         themes = Self.themes(in: year)
+        openWeek = GolfMajor.theOpen.currentOrNext(on: date, timeZone: timeZone)?.status.isTournamentWeek == true
     }
 
     public static func themes(in year: Int) -> [ClubTheme] {

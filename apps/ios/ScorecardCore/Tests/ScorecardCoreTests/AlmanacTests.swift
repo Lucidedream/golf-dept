@@ -32,6 +32,28 @@ final class AlmanacTests: XCTestCase {
         }
     }
 
+    func testOpeningWeatherFollowsLocalSeasonOrSelectedPreviewAcrossOpenWeek() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        for month in 1...12 {
+            let day = try XCTUnwrap(calendar.date(from: DateComponents(year: 2028, month: month, day: 1)))
+            let almanac = ClubAlmanac(on: day, timeZone: .gmt)
+            for selection in [nil, ClubTheme.warmHeritage, .monochrome] {
+                XCTAssertEqual(almanac.openingSeason(for: selection), almanac.current)
+            }
+            for preview in almanac.themes {
+                XCTAssertEqual(almanac.openingSeason(for: preview), preview)
+            }
+        }
+        let boundary = try XCTUnwrap(ISO8601DateFormatter().date(from: "2028-07-27T00:00:00Z"))
+        let lastSummerDay = ClubAlmanac(on: boundary.addingTimeInterval(-1), timeZone: .gmt)
+        let openWeek = ClubAlmanac(on: boundary, timeZone: .gmt)
+        XCTAssertEqual(lastSummerDay.openingSeason(for: nil), .summer)
+        XCTAssertEqual(openWeek.current, .summer)
+        XCTAssertEqual(openWeek.openingSeason(for: nil), .theOpen)
+        XCTAssertEqual(openWeek.openingSeason(for: .summer), .summer)
+    }
+
     func testEveryAlmanacMonthHasAnIllustratedClubhouseAndMatchingFlagData() throws {
         struct Atlas: Decodable {
             struct Flag: Decodable { let width: Double }
