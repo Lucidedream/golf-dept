@@ -28,7 +28,7 @@ struct CountryClubView: View {
                 .background(Color(red: 0.99, green: 0.96, blue: 0.89), in: RoundedRectangle(cornerRadius: 10))
                 .accessibilityElement(children: .ignore).accessibilityLabel(club.course.name)
                 EstateMap(club: club, season: season, stop: $stop)
-                Text("Tap a green or building. Pinch to zoom, then drag to explore.")
+                Text("Tap a numbered tee, flag or building. Pinch to zoom, then drag to explore.")
                     .font(.footnote).foregroundStyle(palette.graphite)
                 HStack {
                     GolfMetric("Holes", "\(club.course.holeCount)")
@@ -219,23 +219,7 @@ private struct HoleWalk: View {
             VStack(spacing: 16) {
                 Text(hole.name).font(palette.displayFont(.title))
                 Text("Par \(hole.par)  ·  \(hole.yards) yards").clubLabel().foregroundStyle(palette.graphite)
-                if index == 16 || index == 17 {
-                    Image(index == 16 ? "ClubPendulum" : "ClubTerrace")
-                        .resizable().scaledToFit().accessibilityHidden(true)
-                } else {
-                    GeometryReader { proxy in
-                        let unit = max(0.82, proxy.size.width / 700)
-                        let left = min(0, max(proxy.size.width - 1000 * unit, proxy.size.width / 2 - CGFloat(hole.x) * unit))
-                        let top = min(0, max(200 - 1200 * unit, 100 - CGFloat(hole.y) * unit))
-                        Image("ClubMap" + EstateMap.landscape(season)).resizable()
-                            .frame(width: 1000 * unit, height: 1200 * unit)
-                            .offset(x: left, y: top)
-                        Image(systemName: "flag.fill").font(.title)
-                            .foregroundStyle(.red).shadow(color: .white, radius: 2)
-                            .position(x: left + CGFloat(hole.x) * unit, y: top + CGFloat(hole.y) * unit - 12)
-                    }
-                    .frame(height: 200).clipped().accessibilityHidden(true)
-                }
+                yardageBook(hole)
                 HStack(spacing: 12) {
                     VStack {
                         if let member {
@@ -250,6 +234,10 @@ private struct HoleWalk: View {
                     Text(hole.note).font(.body).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding().golfSurface(palette, textured: true)
+                if index == 16 || index == 17 {
+                    Image(index == 16 ? "ClubPendulum" : "ClubTerrace")
+                        .resizable().scaledToFit().accessibilityLabel("View from the tee")
+                }
                 if index == 16 {
                     Image("ClubPlan").resizable().scaledToFit().accessibilityLabel("No. 17 yardage plan")
                     Image("ClubParGreen").resizable().scaledToFit().accessibilityLabel("Par 3 at The Pendulum")
@@ -267,6 +255,43 @@ private struct HoleWalk: View {
                 Button("Next hole", systemImage: "chevron.right") { index += 1 }.disabled(index == 17)
             }
             .frame(minHeight: 48).padding(.horizontal).background(palette.paper)
+        }
+    }
+
+    private func yardageBook(_ hole: CountryClub.Hole) -> some View {
+        let suffix = String(format: "%02d", index + 1) + EstateMap.landscape(season)
+        return VStack(alignment: .leading, spacing: 12) {
+            Text(index == 16 ? "Solid: running line · Dashed: direct carry" : "Arcs: yards to pin · Red: carry from tee")
+                .font(.footnote.weight(.medium)).foregroundStyle(palette.graphite)
+                .frame(maxWidth: .infinity)
+            Image("ClubGuide" + suffix).resizable().scaledToFit()
+                .frame(maxWidth: 420).frame(maxWidth: .infinity)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .accessibilityLabel("Hole \(index + 1), Club tee to green")
+
+            VStack(alignment: .leading, spacing: 10) {
+                Text("From the Club tee").clubLabel().foregroundStyle(palette.graphite)
+                ForEach(hole.carries, id: \.title) { carry in
+                    HStack {
+                        Text(carry.title)
+                        Spacer()
+                        Text("\(carry.yards) yd").bold().monospacedDigit()
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .padding().golfSurface(palette)
+
+            Text("The green").font(palette.displayFont(.title2))
+            Image("ClubGreen" + suffix).resizable().scaledToFit()
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .accessibilityLabel("Putting contours and pin location")
+            HStack {
+                GolfMetric("Width", "\(hole.green.width) yd")
+                GolfMetric("Depth", "\(hole.green.depth) yd")
+                GolfMetric("Pin in", "\(hole.green.pinIn) yd")
+                    .accessibilityLabel("Pin \(hole.green.pinIn) yards from the front")
+            }
         }
     }
 }

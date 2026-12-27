@@ -20,6 +20,28 @@ final class AlmanacTests: XCTestCase {
         XCTAssertNil(CountryClub(data: Data("[]".utf8)))
     }
 
+    func testCountryClubGuidesMatchTheRoutingAndSeasonalAssets() throws {
+        let ios = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let catalog = ios.appendingPathComponent("ScorecardApp/Resources/Assets.xcassets")
+        let data = try Data(contentsOf: catalog.appendingPathComponent("CountryClub.dataset/CountryClub.json"))
+        let club = try XCTUnwrap(CountryClub(data: data))
+        for (index, hole) in club.holes.enumerated() {
+            let direct = hypot(Double(hole.x - hole.pinX), Double(hole.y - hole.pinY))
+            XCTAssertLessThanOrEqual(direct, Double(hole.yards) + 1)
+            XCTAssertGreaterThan(direct, Double(hole.yards) * 0.85)
+            XCTAssertTrue((1...hole.green.depth).contains(hole.green.pinIn))
+            for season in ["Spring", "Summer", "Autumn", "Winter"] {
+                for kind in ["Guide", "Green"] {
+                    let name = "Club" + kind + String(format: "%02d", index + 1) + season
+                    XCTAssertTrue(FileManager.default.fileExists(atPath: catalog.appendingPathComponent(
+                        "\(name).imageset/\(name).png").path), name)
+                }
+            }
+        }
+        XCTAssertEqual(club.holes[16].carries.map(\.yards), [128, 141])
+    }
+
     func testAutomaticChangesAtLocalGregorianMonthAndYearBoundaries() throws {
         let iso = ISO8601DateFormatter()
         let east = try XCTUnwrap(TimeZone(secondsFromGMT: 8 * 3600))

@@ -1,38 +1,508 @@
 [
-  {"name":"First Light","par":4,"yards":385,"x":585,"y":325,
-   "note":"Start beneath the clock. The gap between the twin peaks points to the widest part of the landing area."},
-  {"name":"High Pines","par":5,"yards":525,"x":795,"y":200,
-   "note":"The right side climbs. Play short of the last pine for a level lie and a clear look at the green."},
-  {"name":"The Drop","par":3,"yards":175,"x":525,"y":157,
-   "note":"The green sits below the ridge. Let the ball release from the front apron rather than chasing the back flag."},
-  {"name":"Crabapple","par":4,"yards":410,"x":295,"y":195,
-   "note":"The orchard leans over the inside corner. Stay wide to open a view down the long axis of the green."},
-  {"name":"Mill Run","par":4,"yards":360,"x":102,"y":295,
-   "note":"The burn turns in front of the mill. A short tee shot leaves the flattest stance for the crossing."},
-  {"name":"The Ladder","par":5,"yards":515,"x":306,"y":365,
-   "note":"Climb two shelves of fairway. The second shelf feeds left, so land the layup on its high side."},
-  {"name":"The Button","par":3,"yards":125,"x":107,"y":477,
-   "note":"A tiny raised green with a shaved escape to the right. Take the centre and leave yourself a putt."},
-  {"name":"Cider Press","par":4,"yards":418,"x":103,"y":670,
-   "note":"The orchard narrows at the bend. A tee shot along the burn gives the best angle past the front bunker."},
-  {"name":"West Terrace","par":4,"yards":447,"x":305,"y":585,
-   "note":"The veranda comes back into view. Use its west arch as a line and let the slope carry the ball home."},
-  {"name":"Downland","par":4,"yards":414,"x":293,"y":785,
-   "note":"The first sea breeze reaches the meadow. The left half of the fairway gives a sheltered second shot."},
-  {"name":"Stone Bridge","par":5,"yards":535,"x":98,"y":922,
-   "note":"Cross the burn again at the stone bridge. Laying up before the bend leaves a full wedge."},
-  {"name":"The Runway","par":3,"yards":190,"x":220,"y":1060,
-   "note":"The bank runs toward the middle. A low shot into the right shoulder avoids the wind above the dunes."},
-  {"name":"Blind Side","par":4,"yards":445,"x":420,"y":944,
-   "note":"A high sand face hides the direct line. The longer route to its left keeps the entire green in sight."},
-  {"name":"Dune Walk","par":4,"yards":403,"x":604,"y":1030,
-   "note":"Follow the sheltered corridor until the sea appears. Check the wind again before the approach."},
-  {"name":"Signal Hut","par":5,"yards":550,"x":844,"y":953,
-   "note":"The inland stripes feed toward the centre. Cutting along the coast saves a shot only if the wind holds."},
-  {"name":"The Fold","par":4,"yards":428,"x":835,"y":760,
-   "note":"The bold line shortens the approach but kicks away from the green. Play up the valley for a softer landing."},
-  {"name":"The Pendulum","par":3,"yards":150,"x":613,"y":794,
-   "note":"Land 128 yards up the left shoulder and let the ball swing right, or carry the crescent bunker at 141. Ring the brass bell on the walk to 18."},
-  {"name":"Three Forty-Five","par":4,"yards":405,"x":505,"y":647,
-   "note":"Aim at the clock, not the flag. The open approach gathers short shots beneath the same terrace where the round began."}
+  {
+    "name": "First Light",
+    "par": 4,
+    "yards": 385,
+    "x": 643,
+    "y": 715,
+    "note": "Start beneath the clock. The gap between the twin peaks points to the widest part of the landing area.",
+    "pinX": 887,
+    "pinY": 437,
+    "carries": [
+      {
+        "title": "Right bunker",
+        "yards": 226
+      },
+      {
+        "title": "Second bunker",
+        "yards": 248
+      },
+      {
+        "title": "Left bunker",
+        "yards": 285
+      }
+    ],
+    "green": {
+      "width": 23,
+      "depth": 35,
+      "pinIn": 13
+    }
+  },
+  {
+    "name": "High Pines",
+    "par": 5,
+    "yards": 525,
+    "x": 956,
+    "y": 324,
+    "note": "The right side climbs. Play short of the last pine for a level lie and a clear look at the green.",
+    "pinX": 448,
+    "pinY": 276,
+    "carries": [
+      {
+        "title": "Left pair",
+        "yards": 261
+      },
+      {
+        "title": "Right bunker",
+        "yards": 392
+      },
+      {
+        "title": "Layup bunker",
+        "yards": 444
+      }
+    ],
+    "green": {
+      "width": 28,
+      "depth": 38,
+      "pinIn": 15
+    }
+  },
+  {
+    "name": "The Drop",
+    "par": 3,
+    "yards": 175,
+    "x": 382,
+    "y": 260,
+    "note": "The green sits below the ridge. Let the ball release from the front apron rather than chasing the back flag.",
+    "pinX": 212,
+    "pinY": 301,
+    "carries": [
+      {
+        "title": "Front bunker",
+        "yards": 160
+      },
+      {
+        "title": "Right bunker",
+        "yards": 192
+      }
+    ],
+    "green": {
+      "width": 26,
+      "depth": 31,
+      "pinIn": 17
+    }
+  },
+  {
+    "name": "Crabapple",
+    "par": 4,
+    "yards": 410,
+    "x": 152,
+    "y": 282,
+    "note": "The orchard leans over the inside corner. Stay wide to open a view down the long axis of the green.",
+    "pinX": 86,
+    "pinY": 663,
+    "carries": [
+      {
+        "title": "Corner bunker",
+        "yards": 263
+      },
+      {
+        "title": "Left bunker",
+        "yards": 336
+      },
+      {
+        "title": "Greenside bunker",
+        "yards": 395
+      }
+    ],
+    "green": {
+      "width": 26,
+      "depth": 34,
+      "pinIn": 17
+    }
+  },
+  {
+    "name": "Mill Run",
+    "par": 4,
+    "yards": 360,
+    "x": 139,
+    "y": 714,
+    "note": "The burn turns in front of the mill. A short tee shot leaves the flattest stance for the crossing.",
+    "pinX": 218,
+    "pinY": 369,
+    "carries": [
+      {
+        "title": "Right bunker",
+        "yards": 192
+      },
+      {
+        "title": "Before the burn",
+        "yards": 250
+      },
+      {
+        "title": "Greenside bunker",
+        "yards": 336
+      }
+    ],
+    "green": {
+      "width": 25,
+      "depth": 31,
+      "pinIn": 11
+    }
+  },
+  {
+    "name": "The Ladder",
+    "par": 5,
+    "yards": 515,
+    "x": 292,
+    "y": 343,
+    "note": "Climb two shelves of fairway. The second shelf feeds left, so land the layup on its high side.",
+    "pinX": 201,
+    "pinY": 843,
+    "carries": [
+      {
+        "title": "Left bunker",
+        "yards": 231
+      },
+      {
+        "title": "Right bunker",
+        "yards": 277
+      },
+      {
+        "title": "Second shelf",
+        "yards": 395
+      }
+    ],
+    "green": {
+      "width": 28,
+      "depth": 36,
+      "pinIn": 17
+    }
+  },
+  {
+    "name": "The Button",
+    "par": 3,
+    "yards": 125,
+    "x": 244,
+    "y": 879,
+    "note": "A tiny raised green with a shaved escape to the right. Take the centre and leave yourself a putt.",
+    "pinX": 366,
+    "pinY": 852,
+    "carries": [
+      {
+        "title": "Front bunker",
+        "yards": 119
+      },
+      {
+        "title": "Left bunker",
+        "yards": 129
+      }
+    ],
+    "green": {
+      "width": 19,
+      "depth": 21,
+      "pinIn": 10
+    }
+  },
+  {
+    "name": "Cider Press",
+    "par": 4,
+    "yards": 418,
+    "x": 404,
+    "y": 790,
+    "note": "The orchard narrows at the bend. A tee shot along the burn gives the best angle past the front bunker.",
+    "pinX": 427,
+    "pinY": 394,
+    "carries": [
+      {
+        "title": "Inside corner",
+        "yards": 234
+      },
+      {
+        "title": "Left bunker",
+        "yards": 294
+      },
+      {
+        "title": "Front bunker",
+        "yards": 380
+      }
+    ],
+    "green": {
+      "width": 26,
+      "depth": 30,
+      "pinIn": 13
+    }
+  },
+  {
+    "name": "West Terrace",
+    "par": 4,
+    "yards": 447,
+    "x": 485,
+    "y": 350,
+    "note": "The veranda comes back into view. Use its west arch as a line and let the slope carry the ball home.",
+    "pinX": 488,
+    "pinY": 783,
+    "carries": [
+      {
+        "title": "Left pair",
+        "yards": 297
+      },
+      {
+        "title": "Right bunker",
+        "yards": 347
+      },
+      {
+        "title": "Greenside bunker",
+        "yards": 442
+      }
+    ],
+    "green": {
+      "width": 28,
+      "depth": 40,
+      "pinIn": 18
+    }
+  },
+  {
+    "name": "Downland",
+    "par": 4,
+    "yards": 414,
+    "x": 501,
+    "y": 860,
+    "note": "The first sea breeze reaches the meadow. The left half of the fairway gives a sheltered second shot.",
+    "pinX": 112,
+    "pinY": 993,
+    "carries": [
+      {
+        "title": "First bunker",
+        "yards": 217
+      },
+      {
+        "title": "Second bunker",
+        "yards": 249
+      },
+      {
+        "title": "Left bunker",
+        "yards": 384
+      }
+    ],
+    "green": {
+      "width": 28,
+      "depth": 34,
+      "pinIn": 17
+    }
+  },
+  {
+    "name": "Stone Bridge",
+    "par": 5,
+    "yards": 535,
+    "x": 108,
+    "y": 1058,
+    "note": "Cross the burn again at the stone bridge. Laying up before the bend leaves a full wedge.",
+    "pinX": 606,
+    "pinY": 1045,
+    "carries": [
+      {
+        "title": "Outside bunker",
+        "yards": 251
+      },
+      {
+        "title": "Inside bunker",
+        "yards": 266
+      },
+      {
+        "title": "Layup bunker",
+        "yards": 347
+      }
+    ],
+    "green": {
+      "width": 28,
+      "depth": 38,
+      "pinIn": 19
+    }
+  },
+  {
+    "name": "The Runway",
+    "par": 3,
+    "yards": 190,
+    "x": 584,
+    "y": 1142,
+    "note": "The bank runs toward the middle. A low shot into the right shoulder avoids the wind above the dunes.",
+    "pinX": 407,
+    "pinY": 1212,
+    "carries": [
+      {
+        "title": "Front bunker",
+        "yards": 170
+      },
+      {
+        "title": "Left bunker",
+        "yards": 193
+      }
+    ],
+    "green": {
+      "width": 24,
+      "depth": 37,
+      "pinIn": 16
+    }
+  },
+  {
+    "name": "Blind Side",
+    "par": 4,
+    "yards": 445,
+    "x": 336,
+    "y": 1233,
+    "note": "A high sand face hides the direct line. The longer route to its left keeps the entire green in sight.",
+    "pinX": 745,
+    "pinY": 1318,
+    "carries": [
+      {
+        "title": "High sand face",
+        "yards": 254
+      },
+      {
+        "title": "Left bunker",
+        "yards": 275
+      },
+      {
+        "title": "Right bunker",
+        "yards": 340
+      }
+    ],
+    "green": {
+      "width": 30,
+      "depth": 31,
+      "pinIn": 13
+    }
+  },
+  {
+    "name": "Dune Walk",
+    "par": 4,
+    "yards": 403,
+    "x": 795,
+    "y": 1363,
+    "note": "Follow the sheltered corridor until the sea appears. Check the wind again before the approach.",
+    "pinX": 1071,
+    "pinY": 1099,
+    "carries": [
+      {
+        "title": "Left bunker",
+        "yards": 200
+      },
+      {
+        "title": "Dune bunker",
+        "yards": 252
+      },
+      {
+        "title": "Far bunker",
+        "yards": 281
+      }
+    ],
+    "green": {
+      "width": 23,
+      "depth": 30,
+      "pinIn": 16
+    }
+  },
+  {
+    "name": "Signal Hut",
+    "par": 5,
+    "yards": 550,
+    "x": 1118,
+    "y": 1058,
+    "note": "The inland stripes feed toward the centre. Cutting along the coast saves a shot only if the wind holds.",
+    "pinX": 1054,
+    "pinY": 527,
+    "carries": [
+      {
+        "title": "Coastal pair",
+        "yards": 275
+      },
+      {
+        "title": "Inland bunker",
+        "yards": 344
+      },
+      {
+        "title": "Right bunker",
+        "yards": 439
+      }
+    ],
+    "green": {
+      "width": 26,
+      "depth": 38,
+      "pinIn": 16
+    }
+  },
+  {
+    "name": "The Fold",
+    "par": 4,
+    "yards": 428,
+    "x": 991,
+    "y": 638,
+    "note": "The bold line shortens the approach but kicks away from the green. Play up the valley for a softer landing.",
+    "pinX": 947,
+    "pinY": 1054,
+    "carries": [
+      {
+        "title": "First bunker",
+        "yards": 220
+      },
+      {
+        "title": "Second bunker",
+        "yards": 250
+      },
+      {
+        "title": "Left bunker",
+        "yards": 311
+      }
+    ],
+    "green": {
+      "width": 30,
+      "depth": 27,
+      "pinIn": 13
+    }
+  },
+  {
+    "name": "The Pendulum",
+    "par": 3,
+    "yards": 150,
+    "x": 904,
+    "y": 1120,
+    "note": "Land 128 yards up the left shoulder and let the ball swing right, or carry the crescent bunker at 141. Ring the brass bell on the walk to 18.",
+    "pinX": 777,
+    "pinY": 1200,
+    "carries": [
+      {
+        "title": "Left shoulder",
+        "yards": 128
+      },
+      {
+        "title": "Clear the crescent",
+        "yards": 141
+      }
+    ],
+    "green": {
+      "width": 51,
+      "depth": 33,
+      "pinIn": 7
+    }
+  },
+  {
+    "name": "Three Forty-Five",
+    "par": 4,
+    "yards": 405,
+    "x": 680,
+    "y": 1273,
+    "note": "Aim at the clock, not the flag. The open approach gathers short shots beneath the same terrace where the round began.",
+    "pinX": 645,
+    "pinY": 882,
+    "carries": [
+      {
+        "title": "Left pair",
+        "yards": 242
+      },
+      {
+        "title": "Right pair",
+        "yards": 310
+      },
+      {
+        "title": "Greenside bunker",
+        "yards": 387
+      }
+    ],
+    "green": {
+      "width": 33,
+      "depth": 37,
+      "pinIn": 17
+    }
+  }
 ]

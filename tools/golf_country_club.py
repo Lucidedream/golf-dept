@@ -7,11 +7,24 @@ import random
 import subprocess
 from xml.etree import ElementTree as ET
 
-from PIL import Image
-
+from golf_club_routing import (
+    BURNS,
+    PONDS,
+    SHORE,
+    H,
+    W,
+    box,
+    rotation,
+    routing,
+    shape,
+    smooth,
+    tree_mask,
+    unit,
+)
 from golf_import_par_family import artwork
 from golf_major_icons import CATALOG, LANCZOS, save_image
-
+from golf_yardage_book import draw_guides
+from PIL import Image, ImageDraw
 
 REVISION = "1a5bcf1f68dfe517bc7834cc296ee33bba4a9219"
 INK, CREAM, RED, GOLD = "#103e34", "#fff2ce", "#c53e29", "#e8b75c"
@@ -23,9 +36,12 @@ def club_file(path):
 
 
 def render(name, width, height, content):
-    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
-           f'viewBox="0 0 {width} {height}" stroke-linecap="round" stroke-linejoin="round">'
-           + content + '</svg>')
+    svg = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
+        f'viewBox="0 0 {width} {height}" stroke-linecap="round" stroke-linejoin="round">'
+        + content
+        + "</svg>"
+    )
     png = subprocess.check_output(["rsvg-convert", "--zoom=1.5"], input=svg.encode())
     save_image("Club" + name, Image.open(io.BytesIO(png)))
 
@@ -47,171 +63,542 @@ def at(x, y, scale, shapes):
 
 
 def cart():
-    pieces = [oval(111, 144, 105, 9, "#103e3444"),
-              path("M49 111L28 22H140L165 95", "none", INK, 7),
-              path("M12 26Q17 7 44 7H154L168 26Z", CREAM, INK, 5),
-              rect(62, 68, 58, 26, "#bc6136", 10), rect(56, 49, 15, 49, INK, 7),
-              path("M136 100l-22-40m-11 5 24-12", "none", INK, 6),
-              path("M24 84H91L104 105H136L141 76L191 86L209 120H19Z", RED, INK, 6),
-              rect(153, 92, 39, 7, CREAM, 3), rect(4, 59, 28, 51, INK, 8),
-              path("M11 62L6 34h8M23 65V41h9", "none", INK, 6)]
+    pieces = [
+        oval(111, 144, 105, 9, "#103e3444"),
+        path("M49 111L28 22H140L165 95", "none", INK, 7),
+        path("M12 26Q17 7 44 7H154L168 26Z", CREAM, INK, 5),
+        rect(62, 68, 58, 26, "#bc6136", 10),
+        rect(56, 49, 15, 49, INK, 7),
+        path("M136 100l-22-40m-11 5 24-12", "none", INK, 6),
+        path("M24 84H91L104 105H136L141 76L191 86L209 120H19Z", RED, INK, 6),
+        rect(153, 92, 39, 7, CREAM, 3),
+        rect(4, 59, 28, 51, INK, 8),
+        path("M11 62L6 34h8M23 65V41h9", "none", INK, 6),
+    ]
     for x in (56, 169):
-        pieces += [oval(x, 123, 25, 25, INK), oval(x, 123, 13, 13, CREAM), oval(x, 123, 6, 6, GOLD)]
+        pieces += [
+            oval(x, 123, 25, 25, INK),
+            oval(x, 123, 13, 13, CREAM),
+            oval(x, 123, 6, 6, GOLD),
+        ]
     return "".join(pieces)
 
 
 def bag():
-    shafts = "".join(path(f"M{x} 103L{end} {y}h{head}", "none", INK, 7)
-                     for x, end, y, head in [(41, 13, 31, 17), (58, 40, 11, 18),
-                                             (65, 83, 25, 20), (66, 105, 48, 11)])
-    return (oval(63, 233, 61, 8, "#103e3444") + shafts +
-            path("M90 96Q141 137 92 198", "none", INK, 8) +
-            path("M18 76H101L90 228H32Z", RED, INK, 6) +
-            rect(15, 68, 90, 20, INK, 8) + rect(27, 100, 68, 16, GOLD) +
-            rect(35, 130, 49, 70, INK, 12) + rect(42, 139, 35, 4, GOLD) +
-            oval(59, 170, 13, 13, CREAM) + rect(25, 213, 72, 20, INK, 7))
+    shafts = "".join(
+        path(f"M{x} 103L{end} {y}h{head}", "none", INK, 7)
+        for x, end, y, head in [
+            (41, 13, 31, 17),
+            (58, 40, 11, 18),
+            (65, 83, 25, 20),
+            (66, 105, 48, 11),
+        ]
+    )
+    return (
+        oval(63, 233, 61, 8, "#103e3444")
+        + shafts
+        + path("M90 96Q141 137 92 198", "none", INK, 8)
+        + path("M18 76H101L90 228H32Z", RED, INK, 6)
+        + rect(15, 68, 90, 20, INK, 8)
+        + rect(27, 100, 68, 16, GOLD)
+        + rect(35, 130, 49, 70, INK, 12)
+        + rect(42, 139, 35, 4, GOLD)
+        + oval(59, 170, 13, 13, CREAM)
+        + rect(25, 213, 72, 20, INK, 7)
+    )
 
 
-def grounds(season, pavilion):
-    sky, grass, turf, light, tree, crown, sea = {
-        "Spring": ("#a4d9ce", "#73a369", "#a5c964", "#e3e78d", "#377950", "#f6b0a8", "#479e9b"),
-        "Summer": ("#93d7dd", "#48845e", "#89b954", "#d4df75", "#21654b", "#8aaf46", "#298ea0"),
-        "Autumn": ("#f7cd98", "#848c4c", "#acb156", "#e3d67a", "#924731", "#e78b39", "#548f90"),
-        "Winter": ("#abcddd", "#dae9df", "#92afa0", "#bed6a7", "#316357", "#fff9ec", "#548aa0"),
-    }[season]
-    rng = random.Random(345)
-    a = [rect(0, 0, 1000, 1200, sky), oval(787, 81, 59, 59, "#fff1b1"),
-         path("M0 98L132 42L235 86L381 7L454 63L504 28L670 117L910 62L1000 111V240H0Z", "#648c84"),
-         path("M296 54L381 7L454 63L402 39L375 47L365 30ZM458 61L504 28L568 62L509 48L493 56Z", CREAM),
-         path("M0 120Q145 56 342 119T717 139T1000 69V400H0Z", "#426d59"),
-         path("M0 167Q217 97 505 141T1000 127V1200H0Z", grass)]
-    for _ in range(72):
-        x, y = rng.randrange(1000), rng.randrange(165, 1090)
-        a.append(oval(x, y, rng.randrange(20, 150), rng.randrange(4, 36), "#fff9cc16"))
-    coast = "M-5 1020Q69 1006 138 1094T354 1111T659 1090Q766 1095 871 1026T1010 981V1210H-5Z"
-    a += [path(coast, sea, "#edcf90", 39), path(coast, sea, "#e4f1cd", 9)]
-    for i in range(75):
-        x = rng.randrange(1000)
-        y = rng.randint(1155 if x < 800 else 1100, 1200)
-        a.append(path(f"M{x} {y}h{rng.randrange(6, 60)}", "none", "#fcffd57c", 2))
-    stream = "M-4 194C237 310 85 365 183 441S145 567 187 669S90 771 159 906Q170 962 78 1090"
-    a += [path(stream, "none", INK, 22), path(stream, "none", sky, 15)]
-    # Group the trees into groves, leaving the centre of the estate open for the terrace.
-    for cx, cy, n in [(54, 160, 20), (189, 174, 10), (938, 220, 26), (660, 232, 11),
-                      (392, 290, 9), (42, 560, 17), (196, 382, 11), (600, 440, 9),
-                      (930, 600, 14), (359, 678, 8), (52, 822, 9), (490, 818, 12), (956, 866, 18)]:
-        for _ in range(n):
-            x, y = cx + rng.randrange(-76, 77), cy + rng.randrange(-48, 49)
-            evergreen = rng.random() < 0.5
-            top = ("M-22-15L-11-34H-17L0-67L17-34H11L22-15Z" if evergreen else
-                   "M-22-18Q-36-43-15-45Q-3-69 14-48Q36-46 22-18Z")
-            a.append(at(x, y, rng.uniform(.6, 1.15),
-                        oval(-13, 1, 25, 5, "#0f392848") + rect(-3, -26, 6, 27, INK) +
-                        path(top, INK if evergreen else tree) + at(5, -12, .74, path(top, tree if evergreen else crown))))
-    route = "M480 487Q442 400 582 337L800 201 532 164 299 194 102 292 307 364 108 480 104 672 305 585 477 496"
-    route += "M477 496L294 783 100 923 220 1060 420 945 603 1031 844 953 833 760 615 794 506 645 480 487"
-    a += [path(route, "none", "#e4ce90", 9),
-          path("M218 720Q470 677 764 678L819 545 867 377", "none", "#efda9f", 14)]
-    for i, hole in enumerate(HOLES):
-        x, y = hole["x"], hole["y"]
-        prev = HOLES[i-1]
-        tx, ty = (475, 495) if i in (0, 9) else (prev["x"], prev["y"])
-        dx, dy = x-tx, y-ty
-        length = math.hypot(dx, dy)
-        nx, ny = dx/length, dy/length
-        bend = (1 if i % 2 else -1) * (12 if hole["par"] == 3 else 36)
-        sx, sy = tx+nx*70, ty+ny*70
-        # Shape the landing zone in local yardage-book coordinates, then turn it toward the green.
-        run = length-70
-        def point(t, side):
-            offset = side + 4*t*(1-t)*bend
-            return f"{sx+nx*run*t-ny*offset:.1f} {sy+ny*run*t+nx*offset:.1f}"
-        d = (f"M{point(0,0)} C{point(.3,-12)} {point(.42,-52)} {point(.68,-30)} "
-             f"S{point(.94,-31)} {point(1,0)} Q{point(.81,19)} {point(.62,32)} "
-             f"C{point(.35,45)} {point(.31,12)} {point(0,0)}Z")
-        a += [path(d, turf, "#395f39", 2),
-              f'<clipPath id="cut{i}">{path(d, turf)}</clipPath>',
-              f'<g clip-path="url(#cut{i})">' +
-              ''.join(path(f"M{point(j/10,-62)}L{point(j/10,62)}", "none", "#fff8ac40", run/10)
-                      for j in range(1,10,2)) + '</g>',
-              oval(x, y+4, 54, 33, INK), oval(x, y, 51, 31, light),
-              at(x, y, 1, path("M-38 24Q-6 51 42 21Q32 56-14 44T-38 24Z" if i == 16 else
-                               "M19 29Q53 19 50-9Q74 17 52 28Q33 36 19 29Z", CREAM, "#826835", 2)),
-              oval(sx, sy, 14, 8, turf), oval(sx-6, sy, 2, 2, CREAM), oval(sx+6, sy, 2, 2, CREAM)]
-    a += [oval(482, 497, 128, 30, "#c7a762"), oval(482, 493, 117, 22, CREAM),
-          at(480, 491, .77, pavilion),
-          rect(763, 320, 185, 153, INK, 30), rect(770, 327, 171, 139, turf, 26)]
-    for x, y in [(806, 370), (891, 355), (871, 411)]:
-        a += [oval(x, y, 26, 15, CREAM), oval(x, y, 17, 10, RED), oval(x, y, 8, 5, CREAM)]
-    for x in range(782, 936, 25):
-        a.append(rect(x, 443, 17, 11, INK, 2))
-    a += [oval(795, 560, 102, 63, INK), oval(795, 557, 98, 60, light),
-          at(214, 432, .53, cart()), at(320, 415, .34, bag()),
-          path("M910 1030V963H976V1030Z", CREAM, INK, 3),
-          path("M898 966L943 932L987 966Z", RED, INK, 4), rect(932, 985, 20, 45, INK)]
-    for x,y in [(744,568),(850,591),(813,543)]:
-        a += [oval(x,y,9,4,INK),path(f"M{x} {y}v-41","none",INK,3),path(f"M{x} {y-42}l19 6-19 5Z",RED)]
-    render("Map"+season, 1000, 1200, "".join(a))
+# fmt: off
+PALETTE={
+    # Sky, turf, fairway, stripe, green, pines, crowns, sea, mountain, shadow, ridge
+    "Summer": ("#93d7dd","#48845e","#89b954","#a0c965","#d4df75","#21654b","#8aaf46","#298ea0","#638e84","#2e6952","#40715f"),
+    "Spring": ("#a4d9ce","#73a369","#a5c964","#bdd875","#e3e78d","#377950","#f6b0a8","#479e9b","#78a98c","#4d8155","#498364"),
+    "Autumn": ("#f7cd98","#848c4c","#acb156","#c4c564","#e3d67a","#924731","#e78b39","#548f90","#9f8c67","#656f40","#5a7050"),
+    "Winter": ("#abcddd","#dae9df","#92afa0","#aec9b5","#bed6a7","#316357","#fff9ec","#548aa0","#7e9ea0","#a4c3c1","#527772")
+}
+
+# fmt: on
+def coords(p, closed=True):
+    return (
+        "M"
+        + " ".join(f"{z.real:.2f},{z.imag:.2f}" for z in p)
+        + ("Z" if closed else "")
+    )
+
+
+def ribbon(p, c, w):
+    return path(coords(p, False), "none", c, w)
+
+
+def emblem(x, y, s, angle, body):
+    return f'<g transform="translate({x:.2f} {y:.2f}) rotate({angle:.2f}) scale({s:.3f})">{body}</g>'
+
+
+def svg(w, h, body, view, scale=1):
+    code = f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="{view}" stroke-linecap="round" stroke-linejoin="round">{body}</svg>'
+    raw = subprocess.check_output(
+        ["rsvg-convert", "-z", str(scale)], input=code.encode()
+    )
+    return Image.open(io.BytesIO(raw)).convert("RGB")
+
+
+def scenery(season, holes):
+    sky, turf, grass, stripe, putt, _pine, _crown, sea, range1, dark, ridge = PALETTE[
+        season
+    ]
+    r = random.Random(345)
+    a = [
+        rect(-300, -450, 1950, 2150, sea),
+        rect(-50, -225, 1420, 236, sky),
+        oval(998, -86, 73, 73, "#fff0af"),
+        path(
+            "M-18-48L95-118L165-87L280-123L332-86L461-168L547-103L613-142L793-50L871-86L949-45L1156-118L1320-47V15H-18Z",
+            range1,
+        ),
+        path("M222-14L461-168L381-69L410-87L399-54L620 16H220Z", ridge),
+        path(
+            "M378-115L461-168L534-113L475-140L465-129L448-141L432-126L430-140ZM562-112L613-142L674-111L622-128L615-121L608-130Z",
+            CREAM,
+        ),
+        path(
+            "M-60-68Q160-12 271-58T575-48T880-36Q1012-70 1350-36V0L1060 26H-60Z", ridge
+        ),
+        path("M-30-23Q142-75 339-20T702-22Q842-45 1015-16L1068 41H-30Z", dark),
+    ]
+    for x, y, s in [(170, -145, 0.92), (762, -114, 0.66), (1130, -126, 0.72)]:
+        a.append(
+            at(
+                x,
+                y,
+                s,
+                path("M-58 0Q-55-14-36-11Q-19-40 5-16Q30-21 35-10Q51-12 58 0Z", CREAM),
+            )
+        )
+    a.append(
+        path(
+            "M651-129q11 0 16 9q7-10 17-9M684-145q8 1 12 6q4-7 13-6M702-116q8 0 12 5q4-6 10-6",
+            "none",
+            INK,
+            2.6,
+        )
+    )
+    shore = SHORE
+    shore = smooth(
+        [1300 - 10j, 1180 - 6j, 1060 + 3j, 1036 + 53j] + shore[60::30], steps=16
+    )
+    land = shore + [
+        -40 - 28j,
+        68 - 21j,
+        207 - 30j,
+        362 - 9j,
+        576 - 24j,
+        807 - 8j,
+        916 - 19j,
+        1120 - 26j,
+    ]
+    a.append(path(coords(land), turf))
+    a.append(
+        '<clipPath id="boundary">'
+        + path(coords(land), turf)
+        + '</clipPath><g clip-path="url(#boundary)">'
+    )
+    for j in range(130):
+        x, y = r.uniform(0, W), r.uniform(0, H)
+        a.append(
+            oval(
+                round(x),
+                round(y),
+                r.randint(22, 136),
+                r.randint(8, 31),
+                dark if j % 2 else stripe,
+            ).replace("/>", ' opacity=".18"/>')
+        )
+    for i in range(37):
+        x, y = (
+            (r.uniform(950, 1210), r.uniform(330, 999))
+            if i < 15
+            else (r.uniform(0, 1090), r.uniform(990, 1270))
+        )
+        a.append(
+            at(
+                x,
+                y,
+                r.uniform(0.6, 1.55),
+                path("M-80 12Q-30-18 0-10Q30-8 80 10Q31-1 0 2Z", dark)
+                + path(
+                    "M-78 13Q-8-10 46 4Q18 4-11 13Z",
+                    "#ebce7a" if season != "Winter" else CREAM,
+                ),
+            )
+        )
+    a.append("</g>")
+    for w, c in [(30, INK), (26, "#dba968"), (20, CREAM)]:
+        a.append(ribbon(shore, c, w))
+    a.append(path(coords(shore + [-30 + 1350j, 1300 + 1350j]), sea))
+    for delta in (15, 29):
+        p = [
+            z + unit(z - (500 + 510j)) * (delta + 3 * math.sin(i / 13))
+            for i, z in enumerate(shore)
+        ]
+        a.append(ribbon(p, "#a6dfcf", 1.7 if delta < 30 else 1.1))
+    waves = Image.new("1", (W, H))
+    ImageDraw.Draw(waves).polygon(
+        [(z.real, z.imag) for z in shore + [-30 + 1350j, 1300 + 1350j]], 1
+    )
+    for i in range(550):
+        x, y = r.randrange(W), r.randrange(H)
+        if (x > 1030 or y > 1185) and waves.getpixel((x, y)):
+            a.append(path(f"M{x} {y}h{r.randrange(7, 36)}", "none", "#b2e4dc", 1.4))
+    for b in BURNS:
+        a.extend([ribbon(b, INK, 10), ribbon(b, sky, 6)])
+    for p in PONDS:
+        a.append(path(coords(p), sea, INK, 3))
+        center = sum(p) / len(p)
+        a.append(ribbon([center + 0.91 * (z - center) for z in p], sky, 2))
+        for k in range(6):
+            x, y = r.uniform(-16, 16), r.uniform(-8, 8)
+            a.append(
+                path(
+                    f"M{center.real + x} {center.imag + y}h{r.uniform(5, 14)}",
+                    "none",
+                    CREAM,
+                    1,
+                )
+            )
+    for h in holes:
+        start = h.pin + unit(holes[h.n % 18].tee - h.pin) * 28
+        end = holes[h.n % 18].tee
+        pts = [start, (start + end) / 2 + unit(end - start) * 13j, end]
+        if h.n == 1:
+            pts = [911 + 265j, 933 + 233j, 931 + 186j, end]
+        a.append(ribbon(smooth(pts), "#edda9c", 4))
+    for points in [
+        [489 + 674j, 542 + 649j, 623 + 640j, 667 + 606j, 644 + 531j],
+        [681 + 607j, 739 + 580j, 762 + 639j, 871 + 677j],
+        [584 + 574j, 600 + 485j, 651 + 433j, 700 + 329j, 787 + 233j, 837 + 221j],
+        [982 + 159j, 1005 + 320j, 994 + 497j, 1032 + 758j, 923 + 937j],
+        [286 + 1057j, 436 + 1110j, 559 + 1101j, 666 + 1112j, 809 + 1178j],
+    ]:
+        a.append(ribbon(smooth(points), "#edda9c", 4))
+    for h in holes:
+        for j, (rough, mown) in enumerate(h.cuts):
+            key = f"f{h.n}_{j}"
+            a.append(path(coords(rough), dark, INK, 1.1))
+            a.append(path(coords(mown), grass))
+            a.append(
+                f'<clipPath id="{key}">'
+                + path(coords(mown), grass)
+                + "</clipPath>"
+                + f'<g clip-path="url(#{key})">'
+            )
+            d = h.axis * rotation(0.18 if h.n % 2 == 0 else -0.24)
+            for station in range(0, h.length + 75, 26):
+                a.append(path(coords(box(h.tee + d * station, 380, 13, d)), stripe))
+            a.append("</g>")
+        center = sum(h.green) / len(h.green)
+        a.extend(
+            [
+                path(
+                    coords([center + 1.18 * (z - center) for z in h.green]),
+                    grass,
+                    INK,
+                    1.45,
+                ),
+                path(coords(h.green), putt, INK, 1.35),
+            ]
+        )
+        for b in h.sands:
+            c = sum(b) / len(b)
+            a.extend(
+                [
+                    path(coords(b), "#c98947", INK, 1.4),
+                    path(coords([c + (z - c) * 0.83 + 0.63j for z in b]), "#ffe9ac"),
+                ]
+            )
+        for j, (z, axis) in enumerate(h.decks):
+            a.append(path(coords(box(z, 13, 16, axis)), stripe, INK, 1.25))
+            for dx in (-3.6, 3.6):
+                p = z + axis * 1j * dx
+                a.append(oval(p.real, p.imag, 1.75, 1.75, [INK, CREAM, RED][j]))
+        if h.n in [5, 11]:
+            z = h.pt(252, -28) if h.n == 5 else h.pt(403, -21)
+            axis = (
+                unit(h.pt(262) - h.pt(242)) if h.n == 5 else unit(h.pt(410) - h.pt(390))
+            )
+            a.append(path(coords(box(z, 11, 38, axis)), CREAM, INK, 1.7))
+            for q in range(-16, 18, 4):
+                a.append(
+                    ribbon([z + axis * (q + 4j), z + axis * (q - 4j)], "#a5754f", 1.2)
+                )
+    return "".join(a)
+
+
+def details(season, holes, blocked, pavilion, angle=0):
+    _sky, _turf, grass, stripe, putt, pine, crown, _sea, _ridge, _dark, _ = PALETTE[
+        season
+    ]
+    r = random.Random(1803)
+    a = []
+    trees = []
+
+    def tree(p, s, conifer):
+        shadow = oval(-6, 0, 18, 3.8, "#173b2f55")
+        stem = rect(-1.9, -18, 3.8, 19, INK)
+        if conifer:
+            top = path("M-15-8L-8-22H-12L-5-34H-8L0-48L8-34H5L12-22H8L15-8Z", INK)
+            top += path(
+                "M0-45L6-34H3L10-23H6L13-10H0Z",
+                "#2e7256" if season != "Winter" else "#739997",
+            )
+            if season == "Winter":
+                top += path(
+                    "M0-47L8-33L0-36L-8-33ZM-10-21L-4-30L0-27L4-29L11-21L1-23Z", CREAM
+                )
+        else:
+            top = path(
+                "M-15-8Q-24-18-13-24Q-10-33-2-29Q7-39 14-23Q25-17 15-8Z",
+                pine,
+                INK,
+                1.85,
+            )
+            top += path("M-12-17Q-10-27-4-23Q4-35 11-22Q18-19 13-14Q2-19-12-14Z", crown)
+        return emblem(p.real, p.imag, s, angle, shadow + stem + top)
+
+    for _ in range(157):
+        z = complex(r.randrange(W), r.randrange(H))
+        near_sea = z.real > 890 or z.imag > 977
+        for _ in range(4 if near_sea else 11):
+            p = z + complex(r.gauss(0, 29), r.gauss(0, 27))
+            if not (8 < p.real < W - 1 and 2 < p.imag < H - 2):
+                continue
+            if blocked.getpixel((int(p.real), int(p.imag))):
+                continue
+            s = r.uniform(0.53, 1.03) * (0.74 if near_sea else 1)
+            if any(abs(p - q) < 17 * s for q, _, _ in trees):
+                continue
+            trees.append((p, s, r.random() < 0.55))
+    for j in range(58):
+        x = j * 18 + r.randrange(10)
+        trees.append((x + r.randrange(-6, 23) * 1j, r.uniform(0.45, 0.86), True))
+    for p, s, cone in sorted(trees, key=lambda item: item[0].imag):
+        height = s * (48 if cone else 32)
+        top = p - 1j * rotation(math.radians(angle)) * height
+        if any(
+            0 <= q.real < W
+            and 0 <= q.imag < H
+            and blocked.getpixel((int(q.real), int(q.imag)))
+            for q in (top, (p + top) / 2)
+        ):
+            continue
+        if any(
+            min(
+                abs(top - h.tee),
+                abs(top - h.pin),
+                abs((top + p) / 2 - h.pin),
+                abs((top + p) / 2 - h.tee),
+            )
+            < 34
+            for h in holes
+        ):
+            continue
+        a.append(tree(p, s, cone))
+    # Three wind-shaped pines behind the seventeenth.
+    for idx in [-38, -23, 31]:
+        p = holes[16].pt(198, idx)
+        a.append(
+            emblem(
+                p.real,
+                p.imag,
+                0.8,
+                angle,
+                path("M-1 1L-2-27L-11-32M1-5L6-22L10-26M-2-15L-14-21", "none", INK, 3)
+                + path(
+                    "M-20-28Q-11-43-2-34Q10-41 14-29ZM-24-18Q-17-29-4-24L1-18ZM1-18Q9-34 21-19Z",
+                    pine,
+                    INK,
+                    2,
+                ),
+            )
+        )
+    a += [rect(768, 374, 112, 294, INK, 26), rect(772, 378, 104, 286, grass, 22)]
+    for x in range(780, 867, 19):
+        a.append(rect(x, 394, 10, 248, stripe, 4))
+    for x, y in [(798, 578), (836, 518), (789, 475), (841, 426)]:
+        a += [
+            oval(x, y, 16, 12, CREAM),
+            oval(x, y, 11, 8, RED),
+            oval(x, y, 5, 3, CREAM),
+        ]
+    for x in range(780, 872, 13):
+        a.append(rect(x, 644, 10, 11, INK, 2))
+    a.extend(
+        [
+            path(coords(shape(721 + 630j, 30, 23, -0.45, 0.16, 2)), putt, INK, 2),
+            oval(609, 629, 74, 14, "#173b2f55"),
+            path("M534 634L585 618H643L679 634Z", "#e6c586", INK, 2),
+            emblem(612, 631, 0.46, angle, pavilion),
+            emblem(580, 508, 0.235, angle, at(-112, -78, 1, cart())),
+            emblem(619, 504, 0.18, angle, at(-64, -122, 1, bag())),
+        ]
+    )
+    for z in [708 + 627j, 730 + 639j, 738 + 619j]:
+        a.append(
+            emblem(
+                z.real,
+                z.imag,
+                0.7,
+                angle,
+                oval(0, 0, 4, 1.7, INK)
+                + path("M0 0V-20", "none", INK, 2)
+                + path("M0-21l12 3-12 4Z", RED),
+            )
+        )
+    for x, y in [(1167, 443), (226, 314)]:
+        hut = (
+            path("M-15 0V-20H15V0Z", CREAM, INK, 2)
+            + path("M-20-20L0-35L20-20Z", RED, INK, 2)
+            + rect(-5, -13, 10, 13, INK)
+        )
+        if x == 226:
+            hut += oval(15, -6, 9, 9, "#cd9657") + path(
+                "M6-6H24M15-15V3", "none", INK, 2
+            )
+        a.append(emblem(x, y, 1, angle, hut))
+    bell = holes[16].pt(171, 49)
+    a.append(
+        emblem(
+            bell.real,
+            bell.imag,
+            0.85,
+            angle,
+            path("M-10 0V-21H10V0M-14-23H14", "none", INK, 3)
+            + path("M-7-7Q-3-11-4-14Q0-22 4-14Q3-11 7-7Z", GOLD, INK, 1.4)
+            + oval(0, -5, 2, 2, INK),
+        )
+    )
+    return "".join(a)
 
 
 def room(name):
     wood, walnut = "#854827", "#492d23"
-    a = [rect(0, 0, 920, 400, wood), rect(0, 0, 920, 25, walnut), rect(0, 24, 920, 5, GOLD)]
+    a = [
+        rect(0, 0, 920, 400, wood),
+        rect(0, 0, 920, 25, walnut),
+        rect(0, 24, 920, 5, GOLD),
+    ]
     for x in range(0, 921, 80):
-        a += [rect(x, 30, 5, 270, walnut),
-              path(f"M{x} 305L{x*2-460} 402", "none", walnut, 3)]
-    a += [rect(0, 284, 920, 26, walnut), rect(0, 287, 920, 4, GOLD),
-          oval(500, 353, 352, 36, INK), oval(500, 353, 316, 29, GOLD), oval(500, 353, 303, 26, RED)]
+        a += [
+            rect(x, 30, 5, 270, walnut),
+            path(f"M{x} 305L{x * 2 - 460} 402", "none", walnut, 3),
+        ]
+    a += [
+        rect(0, 284, 920, 26, walnut),
+        rect(0, 287, 920, 4, GOLD),
+        oval(500, 353, 352, 36, INK),
+        oval(500, 353, 316, 29, GOLD),
+        oval(500, 353, 303, 26, RED),
+    ]
     for x in (56, 235):
-        a += [at(x, 270, 1, path("M0 0V-142a78 78 0 0 1 156 0V0Z", "#b0dcd5", walnut, 12)),
-              rect(x, 187, 156, 81, "#87aa55"), oval(x+77, 223, 69, 14, "#d8d880"),
-              rect(x+74, 52, 8, 219, CREAM), rect(x, 131, 156, 7, CREAM),
-              rect(x, 199, 156, 7, CREAM), rect(x-9, 268, 174, 8, GOLD)]
+        a += [
+            at(
+                x, 270, 1, path("M0 0V-142a78 78 0 0 1 156 0V0Z", "#b0dcd5", walnut, 12)
+            ),
+            rect(x, 187, 156, 81, "#87aa55"),
+            oval(x + 77, 223, 69, 14, "#d8d880"),
+            rect(x + 74, 52, 8, 219, CREAM),
+            rect(x, 131, 156, 7, CREAM),
+            rect(x, 199, 156, 7, CREAM),
+            rect(x - 9, 268, 174, 8, GOLD),
+        ]
     if name == "Library":
         rng = random.Random(17)
         a += [rect(445, 48, 437, 280, walnut)]
         for y in [132, 215, 298]:
             for x in range(465, 850, 22):
                 h = rng.randint(45, 72)
-                a += [rect(x, y-h, 20, h, rng.choice([INK, "#517869", RED, "#cb8845", "#253c4b"]), 3),
-                      rect(x, y-16, 20, 3, GOLD), rect(x, y-h+7, 20, 2, CREAM)]
+                a += [
+                    rect(
+                        x,
+                        y - h,
+                        20,
+                        h,
+                        rng.choice([INK, "#517869", RED, "#cb8845", "#253c4b"]),
+                        3,
+                    ),
+                    rect(x, y - 16, 20, 3, GOLD),
+                    rect(x, y - h + 7, 20, 2, CREAM),
+                ]
             a += [rect(441, y, 444, 10, wood), rect(442, y, 442, 2, GOLD)]
     elif name == "Lockers":
         for x in (449, 590, 731):
-            a += [rect(x, 51, 136, 274, walnut, 6), rect(x+6, 58, 124, 257, INK, 5),
-                  rect(x+48, 124, 39, 17, GOLD, 3), oval(x+106, 197, 6, 6, GOLD)]
+            a += [
+                rect(x, 51, 136, 274, walnut, 6),
+                rect(x + 6, 58, 124, 257, INK, 5),
+                rect(x + 48, 124, 39, 17, GOLD, 3),
+                oval(x + 106, 197, 6, 6, GOLD),
+            ]
             for y in range(82, 110, 8):
-                a.append(rect(x+30, y, 77, 4, walnut))
-        a += [at(477, 103, 1.08, bag()), rect(674, 287, 221, 23, "#c88745", 6),
-              rect(683, 310, 17, 41, walnut), rect(866, 310, 17, 41, walnut)]
+                a.append(rect(x + 30, y, 77, 4, walnut))
+        a += [
+            at(477, 103, 1.08, bag()),
+            rect(674, 287, 221, 23, "#c88745", 6),
+            rect(683, 310, 17, 41, walnut),
+            rect(866, 310, 17, 41, walnut),
+        ]
     else:
-        a += [rect(473, 149, 367, 178, "#d7ad70"), rect(493, 170, 327, 161, "#b38054"),
-              rect(536, 193, 240, 138, walnut), rect(451, 136, 407, 21, walnut),
-              oval(655, 80, 49, 49, GOLD), oval(655, 80, 43, 43, INK),
-              path("M623 80H655L684 92", "none", CREAM, 6),
-              path("M564 321Q530 284 604 238L610 272L667 202L693 281L732 256L742 321Z", RED),
-              path("M585 321L623 288L637 300L667 259L703 321Z", GOLD),
-              rect(739, 222, 155, 133, INK, 37), rect(713, 287, 204, 64, "#386757", 23)]
+        a += [
+            rect(473, 149, 367, 178, "#d7ad70"),
+            rect(493, 170, 327, 161, "#b38054"),
+            rect(536, 193, 240, 138, walnut),
+            rect(451, 136, 407, 21, walnut),
+            oval(655, 80, 49, 49, GOLD),
+            oval(655, 80, 43, 43, INK),
+            path("M623 80H655L684 92", "none", CREAM, 6),
+            path(
+                "M564 321Q530 284 604 238L610 272L667 202L693 281L732 256L742 321Z", RED
+            ),
+            path("M585 321L623 288L637 300L667 259L703 321Z", GOLD),
+            rect(739, 222, 155, 133, INK, 37),
+            rect(713, 287, 204, 64, "#386757", 23),
+        ]
     render(name, 920, 400, "".join(a))
 
 
 def generate():
     for name, file, size in [
-        ("Turn", "identity/the-turn", 280), ("Wordmark", "identity/wordmark", 820),
-        ("Seal", "identity/member-seal", 360), ("Monogram", "identity/gd", 200),
-        ("Pendulum", "pendulum/tee-view", 1440), ("Plan", "pendulum/plan", 1680),
-        ("ParGreen", "pendulum/par-style", 1200), ("Kit", "identity/applications", 1280),
+        ("Turn", "identity/the-turn", 280),
+        ("Wordmark", "identity/wordmark", 820),
+        ("Seal", "identity/member-seal", 360),
+        ("Monogram", "identity/gd", 200),
+        ("Pendulum", "pendulum/tee-view", 1440),
+        ("Plan", "pendulum/plan", 1680),
+        ("ParGreen", "pendulum/par-style", 1200),
+        ("Kit", "identity/applications", 1280),
         ("Terrace", "clubhouse", 1560),
     ]:
-        im = Image.open(io.BytesIO(club_file(file+".png"))).convert("RGBA")
+        im = Image.open(io.BytesIO(club_file(file + ".png"))).convert("RGBA")
         if name == "Terrace":
             im = im.crop((56, 175, 1744, 826))
         im.thumbnail((size, size), LANCZOS)
-        save_image("Club"+name, im)
+        save_image("Club" + name, im)
     source = ET.fromstring(club_file("clubhouse.svg"))
     pavilion = ET.tostring(source.find(".//*[@id='pavilion']"), encoding="unicode")
-    for season in ("Spring", "Summer", "Autumn", "Winter"):
-        grounds(season, pavilion)
+    holes = routing(HOLES, club_file("pendulum/plan.svg"))
+    blocked = tree_mask(holes)
+
+    def print_season(season):
+        fields = scenery(season, holes)
+
+        def view(angle):
+            return fields + details(season, holes, blocked, pavilion, angle)
+
+        draw_guides(holes, season, view, svg)
+
+    for season in PALETTE:
+        print_season(season)
+    (CATALOG / "CountryClub.dataset/CountryClub.json").write_text(
+        json.dumps(HOLES, indent=2, ensure_ascii=False) + "\n"
+    )
     for name in ("Library", "Lockers", "Lounge"):
         room(name)
     render("Cart", 224, 156, cart())

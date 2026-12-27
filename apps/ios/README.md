@@ -251,9 +251,12 @@ catalog. The generator leaves the source figure and Preview icon untouched.
 ## Golf Dept. Country Club
 
 Open **Clubhouse → Explore Golf Dept.** for the fictional par-72 course.
-Tap the map or use the numbered directory. Pinch to zoom and drag the enlarged
-map. Each green opens its hole guide. No. 17, The Pendulum, also includes
-the yardage plan. **Meet the members** takes you to each character’s home hole.
+Tap a numbered tee or red flag, or use the course directory. Pinch to zoom
+and drag the enlarged map. Each guide shows the hole from tee to green, key
+carries, and an enlarged green with contours and pin depth. Arcs measure
+yards to the pin; red labels show straight-line carries from the Club tee.
+No. 17, The Pendulum, shows the running line and direct carry instead of arcs.
+**Meet the members** takes you to each character’s home hole.
 
 The clubhouse library opens History, the locker room opens Par’s Wardrobe,
 and the lounge opens Ask Par. Explore the cart barn or try distance drills at
@@ -262,8 +265,10 @@ uses normal round setup, scoring and history. An existing round takes priority.
 The course isn’t added to My Courses. The map follows the seasonal opening
 calendar, with weather and cart motion controlled by Seasonal Effects.
 
-`CountryClub.dataset/CountryClub.json` supplies both the map coordinates and
-the playable card. With `art/clubhouse-identity` commit `1a5bcf1` available
+`CountryClub.dataset/CountryClub.json` supplies the names, notes, pars and
+yardages. The generator updates its tee, flag, carry and green data from the
+same routing in `tools/golf_club_routing.py` that draws the maps and guides.
+With `art/clubhouse-identity` commit `1a5bcf1` available
 locally, run `python3 tools/golf_country_club.py` with Pillow and `rsvg-convert`
 to regenerate the iOS artwork after changing the routing or illustrations.
 
