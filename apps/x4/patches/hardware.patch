@@ -1,0 +1,185 @@
+diff --git a/lib/hal/HalClock.cpp b/lib/hal/HalClock.cpp
+index 1ebeedb7d2b20ebf40bf2d3b4eda1077a2e4167a..5abe931430d59c0d610ece276230408805187c8c 100644
+--- a/lib/hal/HalClock.cpp
++++ b/lib/hal/HalClock.cpp
+@@ -3,6 +3,7 @@
+ #include <Logging.h>
+ #include <WiFi.h>
+ #include <esp_sntp.h>
++#include <sys/time.h>
+ #include <time.h>
+ 
+ HalClock halClock;  // Singleton instance
+@@ -28,6 +29,22 @@ time_t epochFromUtc(const Rtc::DateTime& dt) {
+ }
+ }  // namespace
+ 
++bool HalClock::seedSystemTime(const bool hasBeenSynced) {
++  if (!hasBeenSynced || !_available) return false;
++  Rtc::DateTime dt;
++  if (!_sdkRtc.now(dt)) {
++    LOG_ERR("CLK", "Failed to read RTC for system clock");
++    return false;
++  }
++  const timeval now{epochFromUtc(dt), 0};
++  if (settimeofday(&now, nullptr) != 0) {
++    LOG_ERR("CLK", "Failed to seed system clock from RTC");
++    return false;
++  }
++  LOG_INF("CLK", "System clock seeded from RTC UTC epoch %lld", static_cast<long long>(now.tv_sec));
++  return true;
++}
++
+ void HalClock::setTimezone(const char* posixTz) {
+   setenv("TZ", posixTz && posixTz[0] != '\0' ? posixTz : "UTC0", 1);
+   tzset();
+diff --git a/lib/hal/HalClock.h b/lib/hal/HalClock.h
+index 69bb22cb603b0570e8c483547a4edeec64cef3a5..2c73a3d9c1954e6e0aac16c8ec95dca473e0d55c 100644
+--- a/lib/hal/HalClock.h
++++ b/lib/hal/HalClock.h
+@@ -22,6 +22,10 @@ class HalClock {
+   // Call after BoardConfig has selected the active device.
+   void begin();
+ 
++  // Seed the POSIX system clock from a previously synced RTC. Call after settings load.
++  // An unavailable/unsynced RTC or failed read leaves the system clock untouched.
++  bool seedSystemTime(bool hasBeenSynced);
++
+   // True if an RTC is present on this device
+   bool isAvailable() const { return _available; }
+ 
+diff --git a/lib/hal/HalFrontlight.cpp b/lib/hal/HalFrontlight.cpp
+index 03bca1c517034bc5fb4ea94c969f52649b47bce3..3adae7de99719f78d089f4d25bb3b54345b3e206 100644
+--- a/lib/hal/HalFrontlight.cpp
++++ b/lib/hal/HalFrontlight.cpp
+@@ -2,6 +2,13 @@
+ 
+ #include <Logging.h>
+ 
++#if FREEINK_CAP_FRONTLIGHT
++#include <driver/gpio.h>
++#ifdef FREEINK_FRONTLIGHT_LS
++#include <driver/ledc.h>
++#endif
++#endif
++
+ HalFrontlight HalFrontlight::instance;
+ 
+ void HalFrontlight::begin(const uint8_t brightness, const uint8_t warmth, const bool on) {
+@@ -9,9 +16,23 @@ void HalFrontlight::begin(const uint8_t brightness, const uint8_t warmth, const
+   // 0x36) that decides present(), so it must come FIRST. Guarding on present()
+   // before begin() would skip the probe forever and hide the light on units
+   // that actually have one. begin() is inert on boards without a frontlight.
++#if FREEINK_CAP_FRONTLIGHT
++#ifdef FREEINK_FRONTLIGHT_LS
++  manager.releaseOnWake();
++#else
++  const auto& fl = BoardConfig::ACTIVE.frontlight;
++  if (!fl.viaPm1Pwm && !BoardConfig::hasI2cFrontlight()) {
++    // Pad holds survive the deep-sleep reset and block LEDC output until released.
++    for (const int8_t pin : {fl.gpio, fl.gpioWarm}) {
++      if (pin == BoardConfig::PIN_UNASSIGNED) continue;
++      gpio_hold_dis(static_cast<gpio_num_t>(pin));
++    }
++  }
++#endif
++#endif
+   manager.begin();
+   if (!manager.present()) return;
+-
++  begun = true;
+   lastBrightness = brightness > 100 ? 100 : brightness;
+   lit = on;
+   // Brightness first: warmth applied at brightness 0 is an off write, which
+@@ -21,6 +42,51 @@ void HalFrontlight::begin(const uint8_t brightness, const uint8_t warmth, const
+   LOG_INF("LIGHT", "Frontlight up: %u%% warm=%u%% %s", lastBrightness, manager.colorTemperature(), lit ? "on" : "off");
+ }
+ 
++void HalFrontlight::prepareForDeepSleep() {
++#if FREEINK_CAP_FRONTLIGHT
++  const auto& fl = BoardConfig::ACTIVE.frontlight;
++  if (fl.viaPm1Pwm || BoardConfig::hasI2cFrontlight() || fl.gpio == BoardConfig::PIN_UNASSIGNED) return;
++
++  // Zero both duties and release the SDK's RC_FAST sleep request before stopping PWM.
++  manager.setBrightness(0);
++  lit = false;
++#ifdef FREEINK_FRONTLIGHT_LS
++  // The SDK parks initialized active-high LEDC lights; retain the fallback for
++  // early sleep before begin() and active-low lights.
++  if (begun && fl.activeHigh) {
++    manager.park();
++    return;
++  }
++#endif
++  const uint32_t offLevel = fl.activeHigh ? 0 : 1;
++#ifdef FREEINK_FRONTLIGHT_LS
++  uint8_t channel = 0;
++#endif
++  for (const int8_t pin : {fl.gpio, fl.gpioWarm}) {
++    if (pin == BoardConfig::PIN_UNASSIGNED) continue;
++    const auto g = static_cast<gpio_num_t>(pin);
++    gpio_hold_dis(g);
++    if (begun) {
++#ifdef FREEINK_FRONTLIGHT_LS
++      // The SDK's light-sleep path owns fixed low-speed channels 0 (cool) and 1 (warm).
++      ledc_stop(LEDC_LOW_SPEED_MODE, static_cast<ledc_channel_t>(channel), offLevel);
++#elif ESP_ARDUINO_VERSION_MAJOR >= 3
++      ledcDetach(pin);
++#else
++      ledcDetachPin(pin);
++#endif
++    }
++#ifdef FREEINK_FRONTLIGHT_LS
++    ++channel;
++#endif
++    // Select GPIO output instead of the LEDC matrix signal, then retain it through isolation.
++    pinMode(pin, OUTPUT);
++    gpio_set_level(g, offLevel);
++    gpio_hold_en(g);
++  }
++#endif
++}
++
+ void HalFrontlight::setBrightness(const uint8_t percent) {
+   lastBrightness = percent > 100 ? 100 : percent;
+   if (lit) manager.setBrightness(lastBrightness);
+diff --git a/lib/hal/HalFrontlight.h b/lib/hal/HalFrontlight.h
+index 424c34e7fb0ebef91f6075356c301205bb0f0930..77fbe4901ec96f14fdd3b34ea45b84aafa329ac9 100644
+--- a/lib/hal/HalFrontlight.h
++++ b/lib/hal/HalFrontlight.h
+@@ -9,6 +9,7 @@ class HalFrontlight {
+   static HalFrontlight& getInstance() { return instance; }
+ 
+   void begin(uint8_t brightness, uint8_t warmth, bool on);
++  void prepareForDeepSleep();
+ 
+   bool present() const { return manager.present(); }
+   bool hasColorTemperature() const { return manager.hasColorTemperature(); }
+@@ -29,6 +30,7 @@ class HalFrontlight {
+   // toggling back on restores it.
+   uint8_t lastBrightness = 60;
+   bool lit = false;
++  bool begun = false;
+ 
+   static HalFrontlight instance;
+ };
+diff --git a/lib/hal/HalPowerManager.cpp b/lib/hal/HalPowerManager.cpp
+index 2889e769bfd7c5ce79835ddc53fd80b027e591cc..26a8bfa7f9bbeef60890bc0a953d4532bb9c6a4a 100644
+--- a/lib/hal/HalPowerManager.cpp
++++ b/lib/hal/HalPowerManager.cpp
+@@ -9,6 +9,7 @@
+ 
+ #include <cassert>
+ 
++#include "HalFrontlight.h"
+ #include "HalGPIO.h"
+ 
+ #if FREEINK_DEVICE_EEGO_A4 || FREEINK_DEVICE_PICCO
+@@ -82,6 +83,7 @@ void HalPowerManager::setPowerSaving(bool enabled) {
+ }
+ 
+ void HalPowerManager::startDeepSleep(HalGPIO& gpio, const bool wakeOnHeldButton) const {
++  Frontlight.prepareForDeepSleep();
+ #if FREEINK_DEVICE_EEGO_A4 || FREEINK_DEVICE_PICCO
+   // The frontlight driver and touch share I2C; turn the light off before touch
+   // releases the bus. On Picco this also puts the TMA525C to sleep.

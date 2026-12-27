@@ -1,0 +1,3 @@
+[submodule "dependencies/crosspoint"]
+	path = dependencies/crosspoint
+	url = https://github.com/crosspoint-reader/crosspoint-reader.git

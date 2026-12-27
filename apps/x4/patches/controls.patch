@@ -1,0 +1,125 @@
+diff --git a/src/MappedInputManager.cpp b/src/MappedInputManager.cpp
+index f073bac1b72e170459e2a7db68eb5037d715dfd1..822bf623f4d1238a00d812b2ce332ad00e411c14 100644
+--- a/src/MappedInputManager.cpp
++++ b/src/MappedInputManager.cpp
+@@ -159,14 +159,24 @@ bool MappedInputManager::mapButton(const Button button, bool (HalGPIO::*fn)(uint
+           return false;
+       }
+     case Button::NavNext:
++#if CROSSPOINT_GOLF
++      // Row semantics on the fixed side buttons never rotate: Down is next.
++      // Only the front previous/next roles flip with the rendered orientation.
++      return mapButton(Button::Down, fn) || mapButton(isNavDirectionSwapped() ? Button::Left : Button::Right, fn);
++#else
+       // Logical "next item" navigation: side Down + front Right, with the control axis flipped in
+       // INVERTED / LANDSCAPE_CCW under the live orientation policy, matching the rotated hint labels.
+       return isNavDirectionSwapped() ? (mapButton(Button::Up, fn) || mapButton(Button::Left, fn))
+                                      : (mapButton(Button::Down, fn) || mapButton(Button::Right, fn));
++#endif
+     case Button::NavPrevious:
+-      // Logical "previous item" navigation: side Up + front Left, axis-flipped in the same orientations.
++#if CROSSPOINT_GOLF
++      // Golf keeps the fixed side Up button as the previous row.
++      return mapButton(Button::Up, fn) || mapButton(isNavDirectionSwapped() ? Button::Right : Button::Left, fn);
++#else
+       return isNavDirectionSwapped() ? (mapButton(Button::Down, fn) || mapButton(Button::Right, fn))
+                                      : (mapButton(Button::Up, fn) || mapButton(Button::Left, fn));
++#endif
+     case Button::ScreenLeft:
+     case Button::ScreenRight:
+     case Button::ScreenUp:
+@@ -180,6 +190,20 @@ bool MappedInputManager::mapButton(const Button button, bool (HalGPIO::*fn)(uint
+ namespace {
+ constexpr unsigned long TOUCH_DOWN_SELECT_DELAY_MS = 90;
+ constexpr unsigned long TOUCH_HELD_OVERRIDE_WINDOW_MS = 250;
++
++#if CROSSPOINT_GOLF || !FREEINK_CAP_TOUCH
++bool powerConfirmClick(const HalGPIO& gpio, const bool delayedClick) {
++  if (SETTINGS.shortPwrBtn != CrossPointSettings::SHORT_PWRBTN::PWR_CONFIRM) return false;
++#if FREEINK_CAP_TOUCH
++  // X4 Pro delays the single-click event until its frontlight double-click
++  // window expires. Boards without that classifier use the raw release.
++  if (gpio.hasTouch() && BoardConfig::isX4Pro() && SETTINGS.doubleClickPwrLight) return delayedClick;
++#else
++  (void)delayedClick;
++#endif
++  return gpio.wasReleased(HalGPIO::BTN_POWER) && gpio.getPowerButtonHeldTime() <= SETTINGS.getPowerButtonDuration();
++}
++#endif
+ }  // namespace
+ 
+ bool MappedInputManager::hasTouch() const { return gpio.hasTouch(); }
+@@ -368,6 +392,9 @@ bool MappedInputManager::wasHomeGesture() const {
+ bool MappedInputManager::wasLightPanelGesture() const { return wasTopEdgeDownSwipe(); }
+ 
+ #if FREEINK_CAP_TOUCH
++#if CROSSPOINT_GOLF
++bool MappedInputManager::wasPowerConfirmClick() const { return powerConfirmClick(gpio, powerConfirmClickFrame); }
++#else
+ bool MappedInputManager::wasPowerConfirmClick() const {
+   if (!gpio.hasTouch() || SETTINGS.shortPwrBtn != CrossPointSettings::SHORT_PWRBTN::PWR_CONFIRM) return false;
+   // Wait out the X4 Pro's frontlight double-click window before treating its
+@@ -377,6 +404,7 @@ bool MappedInputManager::wasPowerConfirmClick() const {
+   return gpio.wasReleased(HalGPIO::BTN_POWER) && gpio.getPowerButtonHeldTime() <= SETTINGS.getPowerButtonDuration();
+ }
+ #endif
++#endif
+ 
+ bool MappedInputManager::injectRemoteClick(const RemoteButton button) {
+   if (gpio.wasAnyPressed() || gpio.wasAnyReleased() || isPressed(Button::Confirm) || isPressed(Button::Back))
+@@ -394,6 +422,8 @@ bool MappedInputManager::wasPressed(const Button button) const {
+   if (button == Button::Back && wasBackGesture()) return true;
+ #if FREEINK_CAP_TOUCH
+   if (button == Button::Confirm && wasPowerConfirmClick()) return true;
++#else
++  if (button == Button::Confirm && powerConfirmClick(gpio, false)) return true;
+ #endif
+   return mapButton(button, &HalGPIO::wasPressed);
+ }
+@@ -408,6 +438,8 @@ bool MappedInputManager::wasReleased(const Button button) const {
+   if (button == Button::Back && wasBackGesture()) return true;
+ #if FREEINK_CAP_TOUCH
+   if (button == Button::Confirm && wasPowerConfirmClick()) return true;
++#else
++  if (button == Button::Confirm && powerConfirmClick(gpio, false)) return true;
+ #endif
+   return mapButton(button, &HalGPIO::wasReleased);
+ }
+diff --git a/src/activities/UiListActivity.cpp b/src/activities/UiListActivity.cpp
+index f58f2c42fa66442f3671edf26854a6c6f60e219a..d7e3bd00b5c01788bd167409e357b3628c442683 100644
+--- a/src/activities/UiListActivity.cpp
++++ b/src/activities/UiListActivity.cpp
+@@ -126,7 +126,7 @@ bool UiListActivity::handleSwipeDeleteInput() {
+ #endif
+ 
+ void UiListActivity::onRowAction(const fui::ActionEvent& event) {
+-  activeNav().selected = event.value;
++  activeNav().requestSelection(event.value);
+   if (event.longPress) {
+     onRowLongPress(event.value);
+     return;
+diff --git a/src/util/ButtonNavigator.cpp b/src/util/ButtonNavigator.cpp
+index 98d8a87c273d8b4c0b68bb9c758ef4b8e08be36c..6947851e5d191356a3280fb0b9d26947f58115b5 100644
+--- a/src/util/ButtonNavigator.cpp
++++ b/src/util/ButtonNavigator.cpp
+@@ -23,6 +23,8 @@ void ButtonNavigator::onNextPress(const Callback& callback) { onPress(getNextBut
+ 
+ void ButtonNavigator::onPreviousPress(const Callback& callback) { onPress(getPreviousButtons(), callback); }
+ 
++void ButtonNavigator::onNextRelease(const Callback& callback) { onRelease(getNextButtons(), callback); }
++
+ void ButtonNavigator::onPreviousRelease(const Callback& callback) { onRelease(getPreviousButtons(), callback); }
+ 
+ void ButtonNavigator::onNextContinuous(const Callback& callback) { onContinuous(getNextButtons(), callback); }
+diff --git a/src/util/ButtonNavigator.h b/src/util/ButtonNavigator.h
+index d226f17183ba0234124411a696a4c7b524382f5b..16e2776ae739507b9403c5be666885dfbcb7bc3d 100644
+--- a/src/util/ButtonNavigator.h
++++ b/src/util/ButtonNavigator.h
+@@ -31,6 +31,7 @@ class ButtonNavigator final {
+   static void onPreviousPress(const Callback& callback);
+   static void onPress(const Buttons& buttons, const Callback& callback);
+ 
++  void onNextRelease(const Callback& callback);
+   void onPreviousRelease(const Callback& callback);
+   void onRelease(const Buttons& buttons, const Callback& callback);
+ 

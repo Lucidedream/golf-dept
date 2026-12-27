@@ -1,0 +1,200 @@
+diff --git a/lib/Serialization/PersistableStore.cpp b/lib/Serialization/PersistableStore.cpp
+index 035399eb62f225ec2dbd311ee547b7f8b039a76e..45f79a0efc748d9fd4cea76e41886ba5615f8280 100644
+--- a/lib/Serialization/PersistableStore.cpp
++++ b/lib/Serialization/PersistableStore.cpp
+@@ -8,9 +8,32 @@
+ #include <limits>
+ 
+ bool PersistableStoreBase::writeDocToFile(const char* path, const JsonDocument& doc) {
+-  Storage.mkdir("/.crosspoint");
++  if (path == nullptr || doc.overflowed()) {
++    LOG_ERR("PERSIST", "Refused incomplete JSON document");
++    return false;
++  }
++  const size_t measured = measureJson(doc);
++  if (measured == 0 || measured > std::numeric_limits<unsigned int>::max()) {
++    LOG_ERR("PERSIST", "Invalid serialized length for %s", path);
++    return false;
++  }
++
++  // Reserve the measured payload once before opening/truncating the target.
++  // A failed String allocation therefore cannot turn the old file into an
++  // empty or partial one, and serialization performs no growth reallocations.
+   String json;
+-  serializeJson(doc, json);
++  if (!json.reserve(static_cast<unsigned int>(measured))) {
++    LOG_ERR("PERSIST", "OOM serializing %s (%u bytes)", path, static_cast<unsigned>(measured));
++    return false;
++  }
++  const size_t written = serializeJson(doc, json);
++  if (written != measured || json.length() != measured) {
++    LOG_ERR("PERSIST", "Incomplete JSON serialization for %s (%u/%u bytes)", path,
++            static_cast<unsigned>(written), static_cast<unsigned>(measured));
++    return false;
++  }
++
++  Storage.mkdir("/.crosspoint");
+   if (!Storage.writeFile(path, json)) {
+     LOG_ERR("PERSIST", "Failed to write %s", path);
+     return false;
+diff --git a/lib/Serialization/PersistableStore.h b/lib/Serialization/PersistableStore.h
+index f5d1a0c14839329c5b95482bc4c8d72eeb82f41a..06259d01a4b34c2a572e3a79cb9266a42a607763 100644
+--- a/lib/Serialization/PersistableStore.h
++++ b/lib/Serialization/PersistableStore.h
+@@ -103,6 +103,10 @@ class PersistableStore : public PersistableStoreBase {
+     std::lock_guard<std::mutex> lock(storeMutex);
+     JsonDocument doc;
+     static_cast<const T*>(this)->toJson(doc);
++    if (doc.overflowed()) {
++      LOG_ERR("PERSIST", "JSON allocation failed for %s", T::getFilePath());
++      return false;
++    }
+     return writeDocToFile(T::getFilePath(), doc);
+   }
+ 
+diff --git a/lib/hal/HalStorage.cpp b/lib/hal/HalStorage.cpp
+index e4d76c93a103fcbfa37f3360fc60fae5c283a1e1..62daf58ed44dc2c3602b0c1afcafbfa8bfc9335c 100644
+--- a/lib/hal/HalStorage.cpp
++++ b/lib/hal/HalStorage.cpp
+@@ -2,6 +2,7 @@
+ 
+ #include <FS.h>  // need to be included before SdFat.h for compatibility with FS.h's File class
+ #include <Logging.h>
++#include <Memory.h>
+ #include <SDCardManager.h>
+ #include <esp_heap_caps.h>
+ #if FREEINK_CAP_USB_MSC
+@@ -20,14 +21,13 @@ freeink::UsbMassStorage usbMassStorage;
+ 
+ HalStorage HalStorage::instance;
+ 
+-HalStorage::HalStorage() {
++HalStorage::HalStorage() : storageMutex(xSemaphoreCreateRecursiveMutex()) {
+   // Recursive so the same task can re-enter StorageLock without self-deadlock.
+   // openFileForRead/Write take the lock and then assign to a HalFile&
+   // out-param; if that out-param already held an Impl, its destructor takes
+   // the lock again to close the prior FsFile under serialization (see
+   // HalFile::Impl::~Impl below). Priority inheritance still applies to
+   // recursive mutexes.
+-  storageMutex = xSemaphoreCreateRecursiveMutex();
+   assert(storageMutex != nullptr);
+ }
+ 
+@@ -164,7 +164,7 @@ bool HalStorage::ensureDirectoryExists(const char* path) { HAL_STORAGE_WRAPPED_C
+ 
+ class HalFile::Impl {
+  public:
+-  Impl(FsFile&& fsFile) : file(std::move(fsFile)) {}
++  explicit Impl(FsFile&& fsFile) : file(std::move(fsFile)) {}
+   // SdFat is not thread-safe; FsFile::close() touches SD/SPI and must run
+   // under StorageLock or it races SdSpiCard::m_spiActive across tasks and
+   // trips FreeRTOS's xTaskPriorityDisinherit assert. The FsFile member
+@@ -186,7 +186,15 @@ HalFile& HalFile::operator=(HalFile&&) = default;
+ 
+ HalFile HalStorage::open(const char* path, const oflag_t oflag) {
+   StorageLock lock;  // ensure thread safety for the duration of this function
+-  return HalFile(std::make_unique<HalFile::Impl>(SDCard.open(path, oflag)));
++  FsFile fsFile = SDCard.open(path, oflag);
++  if (!fsFile) return {};
++
++  auto fileImpl = makeUniqueNoThrow<HalFile::Impl>(std::move(fsFile));
++  if (!fileImpl) {
++    LOG_ERR("HAL", "OOM: HalFile handle (%u bytes)", static_cast<unsigned>(sizeof(HalFile::Impl)));
++    return {};
++  }
++  return HalFile(std::move(fileImpl));
+ }
+ 
+ bool HalStorage::mkdir(const char* path, const bool pFlag) { HAL_STORAGE_WRAPPED_CALL(mkdir, path, pFlag); }
+@@ -207,9 +215,19 @@ bool HalStorage::rmdir(const char* path) { HAL_STORAGE_WRAPPED_CALL(rmdir, path)
+ bool HalStorage::openFileForRead(const char* moduleName, const char* path, HalFile& file) {
+   StorageLock lock;  // ensure thread safety for the duration of this function
+   FsFile fsFile;
+-  bool ok = SDCard.openFileForRead(moduleName, path, fsFile);
+-  file = HalFile(std::make_unique<HalFile::Impl>(std::move(fsFile)));
+-  return ok;
++  if (!SDCard.openFileForRead(moduleName, path, fsFile)) {
++    file = HalFile();
++    return false;
++  }
++
++  auto fileImpl = makeUniqueNoThrow<HalFile::Impl>(std::move(fsFile));
++  if (!fileImpl) {
++    LOG_ERR("HAL", "OOM: HalFile handle (%u bytes)", static_cast<unsigned>(sizeof(HalFile::Impl)));
++    file = HalFile();
++    return false;
++  }
++  file = HalFile(std::move(fileImpl));
++  return true;
+ }
+ 
+ bool HalStorage::openFileForRead(const char* moduleName, const std::string& path, HalFile& file) {
+@@ -223,9 +241,19 @@ bool HalStorage::openFileForRead(const char* moduleName, const String& path, Hal
+ bool HalStorage::openFileForWrite(const char* moduleName, const char* path, HalFile& file) {
+   StorageLock lock;  // ensure thread safety for the duration of this function
+   FsFile fsFile;
+-  bool ok = SDCard.openFileForWrite(moduleName, path, fsFile);
+-  file = HalFile(std::make_unique<HalFile::Impl>(std::move(fsFile)));
+-  return ok;
++  if (!SDCard.openFileForWrite(moduleName, path, fsFile)) {
++    file = HalFile();
++    return false;
++  }
++
++  auto fileImpl = makeUniqueNoThrow<HalFile::Impl>(std::move(fsFile));
++  if (!fileImpl) {
++    LOG_ERR("HAL", "OOM: HalFile handle (%u bytes)", static_cast<unsigned>(sizeof(HalFile::Impl)));
++    file = HalFile();
++    return false;
++  }
++  file = HalFile(std::move(fileImpl));
++  return true;
+ }
+ 
+ bool HalStorage::openFileForWrite(const char* moduleName, const std::string& path, HalFile& file) {
+@@ -252,6 +280,7 @@ bool HalStorage::removeDir(const char* path) { HAL_STORAGE_WRAPPED_CALL(removeDi
+   return impl->file.method(__VA_ARGS__);
+ 
+ void HalFile::flush() { HAL_FILE_WRAPPED_CALL(flush, ); }
++bool HalFile::sync() { HAL_FILE_WRAPPED_CALL(sync, ); }
+ size_t HalFile::getName(char* name, size_t len) { HAL_FILE_WRAPPED_CALL(getName, name, len); }
+ size_t HalFile::size() { HAL_FILE_FORWARD_CALL(size, ); }              // already thread-safe, no need to wrap
+ size_t HalFile::fileSize() { HAL_FILE_FORWARD_CALL(fileSize, ); }      // already thread-safe, no need to wrap
+@@ -282,7 +311,15 @@ bool HalFile::close() { HAL_FILE_WRAPPED_CALL(close, ); }
+ HalFile HalFile::openNextFile() {
+   HalStorage::StorageLock lock;
+   assert(impl != nullptr);
+-  return HalFile(std::make_unique<Impl>(impl->file.openNextFile()));
++  FsFile fsFile = impl->file.openNextFile();
++  if (!fsFile) return {};
++
++  auto fileImpl = makeUniqueNoThrow<Impl>(std::move(fsFile));
++  if (!fileImpl) {
++    LOG_ERR("HAL", "OOM: HalFile handle (%u bytes)", static_cast<unsigned>(sizeof(Impl)));
++    return {};
++  }
++  return HalFile(std::move(fileImpl));
+ }
+ bool HalFile::isOpen() const { return impl != nullptr && impl->file.isOpen(); }  // already thread-safe, no need to wrap
+ HalFile::operator bool() const { return isOpen(); }
+diff --git a/lib/hal/HalStorage.h b/lib/hal/HalStorage.h
+index a8ada953b0ca3efe700081d0d1eba708de7c65e4..55034dbae2b6ed0a7030dbea21bbf4aa8205d18a 100644
+--- a/lib/hal/HalStorage.h
++++ b/lib/hal/HalStorage.h
+@@ -54,6 +54,8 @@ class HalStorage {
+   // Ensure a directory exists, creating it if necessary. Returns true on success.
+   bool ensureDirectoryExists(const char* path);
+ 
++  // Each successfully opened HalFile owns one checked heap-allocated handle.
++  // Handle OOM is logged and reported as an empty HalFile or false.
+   HalFile open(const char* path, const oflag_t oflag = O_RDONLY);
+   bool mkdir(const char* path, const bool pFlag = true);
+   bool exists(const char* path);
+@@ -99,6 +101,7 @@ class HalFile : public Print {
+   HalFile& operator=(const HalFile&) = delete;
+ 
+   void flush();
++  bool sync();
+   size_t getName(char* name, size_t len);
+   size_t size();
+   size_t fileSize();

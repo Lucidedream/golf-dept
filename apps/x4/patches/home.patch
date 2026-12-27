@@ -1,0 +1,492 @@
+diff --git a/src/activities/home/HomeActivity.cpp b/src/activities/home/HomeActivity.cpp
+index dd2386c0f83fba42a53a495102f3ecd3bf240ce1..3e0ff4405d64d6514ab7521715c2b32780f7d07c 100644
+--- a/src/activities/home/HomeActivity.cpp
++++ b/src/activities/home/HomeActivity.cpp
+@@ -26,11 +26,30 @@
+ #include "components/UITheme.h"
+ #include "fontIds.h"
+ 
++#if CROSSPOINT_GOLF
++#include "activities/golf/GolfNavigation.h"
++#if FREEINK_DEVICE_X4PRO
++#include "activities/golf/GolfClubhouse.h"
++
++namespace {
++// Home is the sole root. Its exit releases the host before the next root enters.
++std::unique_ptr<GolfClubhouse> clubhouse;
++int firstReaderTool() { return clubhouse ? clubhouse->firstTool() : 1; }
++}  // namespace
++#else
++constexpr int firstReaderTool() { return 1; }
++#endif
++#endif
++
+ int HomeActivity::getMenuItemCount() const {
++#if CROSSPOINT_GOLF
++  int count = firstReaderTool() + 4;
++#else
+   int count = 4;  // File Browser, Library, File transfer, Settings
+   if (!recentBooks.empty()) {
+     count += recentBooks.size();
+   }
++#endif
+   if (hasLibrarySlot()) {
+     count++;
+   }
+@@ -236,11 +255,13 @@ void HomeActivity::onEnter() {
+   hasPlugins = SETTINGS.pluginsEnabled != 0;
+ 
+   const auto& metrics = UITheme::getInstance().getMetrics();
++#if !CROSSPOINT_GOLF
+   if (UITheme::getInstance().hasCoverGridHome()) {
+     // Screen-lifetime interaction tables and component properties exceed the stack budget.
+     coverGridUi = makeUniqueNoThrow<CoverGridHomeUi>(renderer);
+     if (!coverGridUi) LOG_ERR("HOME", "OOM: cover grid UI; using standard home");
+   }
++#endif
+   loadRecentBooks(coverGridUi ? CoverGridHomeUi::MAX_BOOKS : metrics.homeRecentBooksCount);
+   hasContinueReading = !recentBooks.empty();
+   if (coverGridUi) {
+@@ -249,8 +270,24 @@ void HomeActivity::onEnter() {
+     coverGridUi->begin(recentBooks, hasLibrarySlot(), hasContinueReading);
+   }
+ 
++#if CROSSPOINT_GOLF
++#if FREEINK_DEVICE_X4PRO
++  auto home = makeUniqueNoThrow<GolfClubhouse>(renderer);
++  if (home) {
++    home->begin(hasPlugins, hasOpdsServers);
++    RenderLock lock(*this);
++    clubhouse = std::move(home);
++  } else {
++    LOG_ERR("HOME", "OOM: Clubhouse (%u bytes); using list", static_cast<unsigned>(sizeof(GolfClubhouse)));
++  }
++#endif
++  selectorIndex = initialMenuItem == HomeMenuItem::NONE
++                      ? 0
++                      : firstReaderTool() + menuItemToIndex(initialMenuItem, hasLibrarySlot());
++#else
+   const auto base = static_cast<int>(recentBooks.size());
+   selectorIndex = initialMenuItem == HomeMenuItem::NONE ? 0 : base + menuItemToIndex(initialMenuItem, hasLibrarySlot());
++#endif
+ 
+   // Trigger first update
+   requestUpdate();
+@@ -259,6 +296,9 @@ void HomeActivity::onEnter() {
+ void HomeActivity::onExit() {
+   Activity::onExit();
+ 
++#if CROSSPOINT_GOLF && FREEINK_DEVICE_X4PRO
++  clubhouse.reset();
++#endif
+   coverGridUi.reset();
+ 
+   // Free the stored cover buffer if any
+@@ -306,11 +346,31 @@ void HomeActivity::loop() {
+   const auto& metrics = UITheme::getInstance().getMetrics();
+ 
+   auto activateSelection = [this] {
+-    if (selectorIndex < recentBooks.size()) {
+-      onRecentBookSelected(recentBooks[selectorIndex].path);
++#if CROSSPOINT_GOLF
++    if (selectorIndex == 0) {
++      // Scorecard has no HomeMenuItem value; adding one would touch ActivityManager.h.
++      openGolfHome(activityManager, renderer, mappedInput);
++      return;
++    }
++#if FREEINK_DEVICE_X4PRO
++    if (selectorIndex < firstReaderTool()) {
++      const auto entry = golfReadHomeEntry();
++      if (entry.showResume && !entry.resumeEdit)
++        openGolfScoring(activityManager, renderer, mappedInput);
++      else
++        openGolfHome(activityManager, renderer, mappedInput);
++      return;
++    }
++#endif
++    const int menuIndex = selectorIndex - firstReaderTool();
++#else
++    const int upstreamSelector = selectorIndex;
++    if (upstreamSelector < recentBooks.size()) {
++      onRecentBookSelected(recentBooks[upstreamSelector].path);
+       return;
+     }
+-    const int menuIndex = selectorIndex - static_cast<int>(recentBooks.size());
++    const int menuIndex = upstreamSelector - static_cast<int>(recentBooks.size());
++#endif
+     switch (indexToMenuItem(menuIndex, hasLibrarySlot())) {
+       case HomeMenuItem::FILE_BROWSER:
+         onFileBrowserOpen();
+@@ -366,6 +426,24 @@ void HomeActivity::loop() {
+     return;
+   }
+ 
++#if CROSSPOINT_GOLF
++#if FREEINK_DEVICE_X4PRO
++  if (clubhouse) {
++    if (clubhouse->refreshDate()) requestUpdate();
++    const int tapped = clubhouse->tapped(mappedInput);
++    if (tapped >= 0 && tapped < menuCount) {
++      selectorIndex = tapped;
++      activateSelection();
++    } else if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
++      activateSelection();
++    }
++    return;
++  }
++#endif
++  // The touch grid is the same contiguous list rendered from homeTopPadding.
++  const int menuTop = metrics.homeTopPadding;
++  const int renderedMenuCount = menuCount;
++#else
+   if (coverGridUi) {
+     const int touched = coverGridUi->selectedAction(mappedInput);
+     if (touched >= 0 && touched < menuCount) {
+@@ -436,6 +514,7 @@ void HomeActivity::loop() {
+   const int menuTop = metrics.homeTopPadding + metrics.homeCoverTileHeight + metrics.homeMenuTopOffset;
+   const int renderedMenuCount =
+       menuCount - (metrics.homeContinueReadingInMenu ? 0 : static_cast<int>(recentBooks.size()));
++#endif
+   int menuRow = -1;
+   // Row height from the theme, not the metrics table: RoundedRaff draws
+   // font-derived rows and the touch grid must match the visuals exactly.
+@@ -443,8 +522,12 @@ void HomeActivity::loop() {
+   const auto menuTouch = mappedInput.rowTouch(menuRow, menuTop, menuRowHeight + metrics.menuSpacing, renderedMenuCount,
+                                               0, INT32_MAX, menuRowHeight);
+   if (menuTouch != MappedInputManager::RowTouch::None) {
++#if CROSSPOINT_GOLF
++    const int touchedIndex = menuRow;
++#else
+     const int touchedIndex =
+         metrics.homeContinueReadingInMenu ? menuRow : menuRow + static_cast<int>(recentBooks.size());
++#endif
+     if (menuTouch == MappedInputManager::RowTouch::Down) {
+       if (selectorIndex != touchedIndex) {
+         selectorIndex = touchedIndex;
+@@ -472,6 +555,7 @@ void HomeActivity::render(RenderLock&&) {
+   const Rect content = UITheme::getInstance().getContentArea(renderer);
+ 
+   renderer.clearScreen();
++#if !CROSSPOINT_GOLF
+   if (coverGridUi) {
+     coverGridUi->setSelection(selectorIndex);
+     UITheme::getInstance().drawCoverGridHome(*coverGridUi);
+@@ -502,15 +586,28 @@ void HomeActivity::render(RenderLock&&) {
+     return;
+   }
+   bool bufferRestored = coverRendered && coverBufferStored && restoreCoverBuffer();
++#endif
+ 
+-  // Band spans topPadding..homeTopPadding: the cover tile starts at the fixed
+-  // homeTopPadding, so the height must shrink by topPadding or the band (and a
+-  // centered title, e.g. RoundedRaff's book title) sinks into the tile.
+-  // Home is the stack root: no back button in its header.
++  // Home is the stack root; golf keeps its title-free menu header.
+   GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.homeTopPadding - metrics.topPadding},
++#if CROSSPOINT_GOLF
++                 nullptr,
++#else
+                  metrics.homeContinueReadingInMenu && !recentBooks.empty() ? recentBooks[0].title.c_str() : nullptr,
++#endif
+                  nullptr, false);
+ 
++#if CROSSPOINT_GOLF && FREEINK_DEVICE_X4PRO
++  if (clubhouse) {
++    clubhouse->paint(selectorIndex);
++    renderer.displayBuffer(cleanInitialRefresh && !firstRenderDone ? HalDisplay::HALF_REFRESH
++                                                                   : HalDisplay::FAST_REFRESH);
++    firstRenderDone = true;
++    return;
++  }
++#endif
++
++#if !CROSSPOINT_GOLF
+   // Record the tile rect so storeCoverBuffer (called from the theme) knows
+   // which sub-region of the framebuffer to snapshot. ~16 KB in Portrait
+   // instead of the 48 KB full framebuffer the previous bind captured.
+@@ -522,23 +619,48 @@ void HomeActivity::render(RenderLock&&) {
+   GUI.drawRecentBookCover(renderer, Rect{content.x, metrics.homeTopPadding, content.width, metrics.homeCoverTileHeight},
+                           recentBooks, selectorIndex, coverRendered, coverBufferStored, bufferRestored,
+                           std::bind(&HomeActivity::storeCoverBuffer, this));
++#endif
+ 
+   // Build menu items dynamically
+-  std::vector<const char*> menuItems = {tr(STR_BROWSE_FILES), tr(STR_LIBRARY), tr(STR_FILE_TRANSFER),
+-                                        tr(STR_SETTINGS_TITLE)};
+-  std::vector<UIIcon> menuIcons = {Folder, Library, Transfer, Settings};
++  std::vector<const char*> menuItems;
++  std::vector<UIIcon> menuIcons;
++  menuItems.reserve(7);
++  menuIcons.reserve(7);
++#if CROSSPOINT_GOLF
++  menuItems.push_back(tr(STR_GOLF_APP_TITLE));
++  menuIcons.push_back(Scorecard);
++#endif
++  menuItems.insert(menuItems.end(),
++                   {tr(STR_BROWSE_FILES), tr(STR_LIBRARY), tr(STR_FILE_TRANSFER), tr(STR_SETTINGS_TITLE)});
++  menuIcons.insert(menuIcons.end(), {Folder, Library, Transfer, Settings});
+ 
+   if (hasLibrarySlot()) {
+-    menuItems.insert(menuItems.begin() + 2, hasPlugins ? tr(STR_PLUGINS) : tr(STR_OPDS_BROWSER));
+-    menuIcons.insert(menuIcons.begin() + 2, Plugins);
++#if CROSSPOINT_GOLF
++    constexpr int slotIndex = 3;
++#else
++    constexpr int slotIndex = 2;
++#endif
++    menuItems.insert(menuItems.begin() + slotIndex, hasPlugins ? tr(STR_PLUGINS) : tr(STR_OPDS_BROWSER));
++    menuIcons.insert(menuIcons.begin() + slotIndex, Plugins);
+   }
+ 
++#if !CROSSPOINT_GOLF
+   if (metrics.homeContinueReadingInMenu && !recentBooks.empty()) {
+     // Insert Continue Reading at the top if enabled in theme
+     menuItems.insert(menuItems.begin(), tr(STR_CONTINUE_READING));
+     menuIcons.insert(menuIcons.begin(), Book);
+   }
++#endif
+ 
++#if CROSSPOINT_GOLF
++  // The golf build draws one list whose indices match selectorIndex and the touch grid.
++  GUI.drawButtonMenu(
++      renderer,
++      Rect{0, metrics.homeTopPadding, pageWidth, pageHeight - metrics.homeTopPadding - metrics.buttonHintsHeight},
++      static_cast<int>(menuItems.size()), selectorIndex,
++      [&menuItems](int index) { return std::string(menuItems[index]); },
++      [&menuIcons](int index) { return menuIcons[index]; });
++#else
+   GUI.drawButtonMenu(
+       renderer,
+       Rect{content.x, metrics.homeTopPadding + metrics.homeCoverTileHeight + metrics.homeMenuTopOffset, content.width,
+@@ -548,6 +670,7 @@ void HomeActivity::render(RenderLock&&) {
+       metrics.homeContinueReadingInMenu ? selectorIndex : selectorIndex - recentBooks.size(),
+       [&menuItems](int index) { return std::string(menuItems[index]); },
+       [&menuIcons](int index) { return menuIcons[index]; });
++#endif
+ 
+   const auto labels = mappedInput.mapLabels(recentBooks.empty() ? "" : tr(STR_RESUME), tr(STR_SELECT), tr(STR_DIR_UP),
+                                             tr(STR_DIR_DOWN));
+@@ -555,6 +678,9 @@ void HomeActivity::render(RenderLock&&) {
+ 
+   renderer.displayBuffer(cleanInitialRefresh && !firstRenderDone ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH);
+ 
++#if CROSSPOINT_GOLF
++  firstRenderDone = true;
++#else
+   if (!firstRenderDone) {
+     firstRenderDone = true;
+     requestUpdate();
+@@ -563,6 +689,7 @@ void HomeActivity::render(RenderLock&&) {
+     const int themeThumbHeight = GUI.homeCoverThumbHeight(renderer);
+     loadRecentCovers(themeThumbHeight > 0 ? themeThumbHeight : metrics.homeCoverHeight);
+   }
++#endif
+ }
+ 
+ void HomeActivity::onRecentBookSelected(const std::string& path) { activityManager.goToReader(path); }
+diff --git a/src/components/themes/BaseTheme.cpp b/src/components/themes/BaseTheme.cpp
+index 0854756b1a2796d82aa4978468cf433eb1c2bd09..2a500f26c8f18f418ced18da0acc7bab7fb2e4d2 100644
+--- a/src/components/themes/BaseTheme.cpp
++++ b/src/components/themes/BaseTheme.cpp
+@@ -249,6 +249,26 @@ void BaseTheme::drawButtonHints(GfxRenderer& renderer, const char* btn1, const c
+   renderer.setOrientation(orig_orientation);
+ }
+ 
++void BaseTheme::drawButtonHintsTwo(GfxRenderer& renderer, const char* btn1, const char* btn2) const {
++  if (gpio.hasTouch()) {
++    return;
++  }
++
++  // The 4-cell version omits a box for an empty label but leaves whatever was
++  // there untouched, so a previously-drawn footer (e.g. the scoring screen's
++  // MENU / MARK / PREV / NEXT) bleeds through cells 3-4. Clear the whole band
++  // first, then draw just the two cells.
++  const GfxRenderer::Orientation origOrientation = renderer.getOrientation();
++  renderer.setOrientation(GfxRenderer::Orientation::Portrait);
++  const int pageHeight = renderer.getScreenHeight();
++  const int pageWidth = renderer.getScreenWidth();
++  constexpr int band = BaseMetrics::values.buttonHintsHeight;
++  renderer.fillRect(0, pageHeight - band, pageWidth, band, false);
++  renderer.setOrientation(origOrientation);
++
++  drawButtonHints(renderer, btn1, btn2, "", "");
++}
++
+ void BaseTheme::drawSideButtonHints(const GfxRenderer& renderer, const char* topBtn, const char* bottomBtn) const {
+   if (gpio.hasTouch()) {
+     return;
+diff --git a/src/components/themes/BaseTheme.h b/src/components/themes/BaseTheme.h
+index 15d060b5ab32b0439b182b4309bb34d3e0b73a6e..488b0d0d5bec4b3be8f164eb08bc212ae352a8b9 100644
+--- a/src/components/themes/BaseTheme.h
++++ b/src/components/themes/BaseTheme.h
+@@ -61,6 +61,7 @@ struct ThemeMetrics {
+   int headerBatterySide;    // 0 = right edge, 1 = left edge
+   // Header clock opt-out for themes whose title layout can't spare the left
+   // reserve (RoundedRaff); the user setting still governs the themes that can.
++  bool headerBatteryDetached = false;
+   bool headerShowsClock = true;
+   // Clock slot: centered on the band, or on the left after the back arrow.
+   bool headerClockCentered = true;
+@@ -146,6 +147,7 @@ enum UIIcon {
+   Wifi,
+   Hotspot,
+   Bookmark,
++  Scorecard,
+   Usb,
+   Blocks
+ };
+@@ -245,6 +247,11 @@ class BaseTheme {
+   virtual void fillBatteryIcon(const GfxRenderer& renderer, Rect rect, uint16_t percentage) const;
+   virtual void drawButtonHints(GfxRenderer& renderer, const char* btn1, const char* btn2, const char* btn3,
+                                const char* btn4) const;
++  // Two-cell footer: only the two front buttons a modal sheet actually uses
++  // (Back, Confirm), with no dead hint group where cells 3-4 would be
++  // (CONTRACTS-V2 §31.2). Concrete themes that draw a fixed right-hand hint
++  // group override this to omit it.
++  virtual void drawButtonHintsTwo(GfxRenderer& renderer, const char* btn1, const char* btn2) const;
+   // Shared by every theme's drawButtonHints(): centres a hint label in its box,
+   // wrapping to two lines rather than overflowing when it's too wide to fit.
+   static void drawHintLabel(const GfxRenderer& renderer, int fontId, const char* label, int x, int boxWidth, int boxTop,
+diff --git a/src/components/themes/lyra/LyraTheme.cpp b/src/components/themes/lyra/LyraTheme.cpp
+index 3db995c6489415b09602083ce137d39194082da4..e823d9976404ba5f315f132fd7d2a9b83dfe12d2 100644
+--- a/src/components/themes/lyra/LyraTheme.cpp
++++ b/src/components/themes/lyra/LyraTheme.cpp
+@@ -21,6 +21,7 @@
+ #include "components/icons/hotspot.h"
+ #include "components/icons/library.h"
+ #include "components/icons/recent.h"
++#include "components/icons/scorecard.h"
+ #include "components/icons/settings2.h"
+ #include "components/icons/transfer.h"
+ #include "components/icons/wifi.h"
+@@ -58,6 +59,8 @@ const uint8_t* iconForName(UIIcon icon) {
+       return HotspotIcon;
+     case UIIcon::Bookmark:
+       return BookmarkIcon;
++    case UIIcon::Scorecard:
++      return ScorecardIcon;
+     case UIIcon::Blocks:
+       return BlocksIcon;
+     default:
+@@ -152,6 +155,40 @@ void LyraTheme::drawButtonHints(GfxRenderer& renderer, const char* btn1, const c
+   renderer.setOrientation(orig_orientation);
+ }
+ 
++void LyraTheme::drawButtonHintsTwo(GfxRenderer& renderer, const char* btn1, const char* btn2) const {
++  if (gpio.hasTouch()) {
++    return;
++  }
++
++  const GfxRenderer::Orientation orig_orientation = renderer.getOrientation();
++  renderer.setOrientation(GfxRenderer::Orientation::Portrait);
++
++  const int pageHeight = renderer.getScreenHeight();
++  constexpr int buttonWidth = 80;
++  constexpr int buttonHeight = LyraMetrics::values.buttonHintsHeight;
++  constexpr int buttonY = LyraMetrics::values.buttonHintsHeight;
++  constexpr int narrowButtonPositions[] = {58, 146, 254, 342};
++  constexpr int wideButtonPositions[] = {65, 157, 291, 383};
++  const int* buttonPositions = renderer.getScreenWidth() >= 528 ? wideButtonPositions : narrowButtonPositions;
++  // Only the two cells the sheet uses: no small stub buttons where cells 3-4
++  // would be (CONTRACTS-V2 §31.2). Clear the whole band first so a
++  // previously-drawn 4-cell footer (buttons and stubs alike) can't bleed
++  // through the empty right half.
++  renderer.fillRect(0, pageHeight - buttonHeight, renderer.getScreenWidth(), buttonHeight, false);
++  const char* labels[] = {btn1, btn2};
++
++  for (int i = 0; i < 2; i++) {
++    if (labels[i] == nullptr || labels[i][0] == '\0') continue;
++    const int x = buttonPositions[i];
++    renderer.fillRoundedRect(x, pageHeight - buttonY, buttonWidth, buttonHeight, cornerRadius, Color::White);
++    renderer.drawRoundedRect(x, pageHeight - buttonY, buttonWidth, buttonHeight, 1, cornerRadius, true, true, false,
++                             false, true);
++    drawHintLabel(renderer, SMALL_FONT_ID, labels[i], x, buttonWidth, pageHeight - buttonY, buttonHeight);
++  }
++
++  renderer.setOrientation(orig_orientation);
++}
++
+ void LyraTheme::drawSideButtonHints(const GfxRenderer& renderer, const char* topBtn, const char* bottomBtn) const {
+   if (gpio.hasTouch()) {
+     return;
+diff --git a/src/components/themes/lyra/LyraTheme.h b/src/components/themes/lyra/LyraTheme.h
+index 5dae6063fe006527644bedbd78ac489dbfa11cdb..caafaaf15fc4b7f937cc196bd184cbc88b5f34d6 100644
+--- a/src/components/themes/lyra/LyraTheme.h
++++ b/src/components/themes/lyra/LyraTheme.h
+@@ -31,6 +31,7 @@ constexpr ThemeMetrics values = {.batteryWidth = 16,
+                                  .headerUnderlineSize = 3,
+                                  .headerTitleAlign = 0,  // left
+                                  .headerBatterySide = 0,
++                                 .headerBatteryDetached = true,
+                                  .headerClockCentered = false,
+                                  .menuRowHeight = 64,
+                                  .menuSpacing = 8,
+@@ -90,6 +91,7 @@ class LyraTheme : public BaseTheme {
+                      const char* rightLabel = nullptr) const override;
+   void drawButtonHints(GfxRenderer& renderer, const char* btn1, const char* btn2, const char* btn3,
+                        const char* btn4) const override;
++  void drawButtonHintsTwo(GfxRenderer& renderer, const char* btn1, const char* btn2) const override;
+   void drawSideButtonHints(const GfxRenderer& renderer, const char* topBtn, const char* bottomBtn) const override;
+   void drawButtonMenu(GfxRenderer& renderer, Rect rect, int buttonCount, int selectedIndex,
+                       const std::function<std::string(int index)>& buttonLabel,
+diff --git a/src/components/themes/roundedraff/RoundedRaffTheme.cpp b/src/components/themes/roundedraff/RoundedRaffTheme.cpp
+index 49097067a4202b5b1aba38b7cdc9add1368ffb28..639bf6dc2b92d67b9f51c658c3c0efac15327d95 100644
+--- a/src/components/themes/roundedraff/RoundedRaffTheme.cpp
++++ b/src/components/themes/roundedraff/RoundedRaffTheme.cpp
+@@ -259,3 +259,45 @@ void RoundedRaffTheme::drawButtonHints(GfxRenderer& renderer, const char* btn1,
+ 
+   renderer.setOrientation(origOrientation);
+ }
++
++void RoundedRaffTheme::drawButtonHintsTwo(GfxRenderer& renderer, const char* btn1, const char* btn2) const {
++  if (gpio.hasTouch()) {
++    return;
++  }
++
++  const GfxRenderer::Orientation origOrientation = renderer.getOrientation();
++  renderer.setOrientation(GfxRenderer::Orientation::Portrait);
++
++  const int pageWidth = renderer.getScreenWidth();
++  const int pageHeight = renderer.getScreenHeight();
++  const int sidePadding = 20;
++  const int groupGap = 10;
++  const int bottomMargin = 10;
++  const int hintHeight = RoundedRaffMetrics::values.buttonHintsHeight - 10;
++  // One group where the left one lives; the right group (and its empty pill) is
++  // never drawn (CONTRACTS-V2 §31.2).
++  const int groupWidth = (pageWidth - sidePadding * 2 - groupGap) / 2;
++  const int groupX = sidePadding;
++  const int hintY = pageHeight - hintHeight - bottomMargin;
++  const int textY = hintY + (hintHeight - renderer.getLineHeight(kGuideFontId)) / 2;
++
++  const bool leftDisabled = (btn1 == nullptr || btn1[0] == '\0');
++  const std::string leftLabel = leftDisabled ? "" : std::string(btn1);
++  const std::string rightLabel = (btn2 && btn2[0] != '\0') ? std::string(btn2) : "";
++  const int rightWidth = renderer.getTextWidth(kGuideFontId, rightLabel.c_str(), EpdFontFamily::REGULAR);
++  constexpr int innerEdgePadding = 16;
++
++  // Clear the whole guide band before drawing the single group, so a
++  // previously-drawn 4-cell footer (e.g. the scoring screen's PREV / NEXT
++  // pill) can't bleed through where the right group would be.
++  renderer.fillRect(0, hintY, pageWidth, hintHeight, false);
++  renderer.fillRect(groupX, hintY, groupWidth, hintHeight, false);
++  renderer.drawRoundedRect(groupX, hintY, groupWidth, hintHeight, 2, kBottomRadius, true);
++  if (!leftDisabled) {
++    renderer.drawText(kGuideFontId, groupX + innerEdgePadding, textY, leftLabel.c_str(), true, EpdFontFamily::REGULAR);
++  }
++  renderer.drawText(kGuideFontId, groupX + groupWidth - innerEdgePadding - rightWidth, textY, rightLabel.c_str(), true,
++                    EpdFontFamily::REGULAR);
++
++  renderer.setOrientation(origOrientation);
++}
+diff --git a/src/components/themes/roundedraff/RoundedRaffTheme.h b/src/components/themes/roundedraff/RoundedRaffTheme.h
+index f86634d3bf21e966f69f0b8cde37b52161e0cefb..216b3579ff82904f812359d9affd885fbb393112 100644
+--- a/src/components/themes/roundedraff/RoundedRaffTheme.h
++++ b/src/components/themes/roundedraff/RoundedRaffTheme.h
+@@ -104,5 +104,6 @@ class RoundedRaffTheme : public BaseTheme {
+                      int contentStartX = 0, int contentWidth = 0) const override;
+   void drawButtonHints(GfxRenderer& renderer, const char* btn1, const char* btn2, const char* btn3,
+                        const char* btn4) const override;
++  void drawButtonHintsTwo(GfxRenderer& renderer, const char* btn1, const char* btn2) const override;
+   bool homeMenuShowsContinueReading() const { return true; }
+ };

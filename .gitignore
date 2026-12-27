@@ -1,0 +1,17 @@
+/build/
+**/.pio/
+**/.build/
+**/.swiftpm/
+**/DerivedData/
+**/xcuserdata/
+**/__pycache__/
+.venv/
+.DS_Store
+*.local*
+*.xcuserstate
+*.mobileprovision
+*.p12
+*.p8
+*.pem
+*.generated.h
+compile_commands.json

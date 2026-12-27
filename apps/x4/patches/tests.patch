@@ -1,0 +1,69 @@
+diff --git a/test/CMakeLists.txt b/test/CMakeLists.txt
+index e1fe1b37ddd6796ccf03be278c463ea84b7a3d72..4f795c7a4a7488df4eb8c3107f88e5219bdc26f6 100644
+--- a/test/CMakeLists.txt
++++ b/test/CMakeLists.txt
+@@ -60,6 +60,43 @@ add_subdirectory(koreader_xpath_resolver)
+ add_subdirectory(progress_comparison)
+ add_subdirectory(font_cache_manager)
+ add_subdirectory(css_parser)
++# --- golf (fork) ---
++add_subdirectory(golf_rules)
++add_subdirectory(golf_stats)
++add_subdirectory(golf_career_stats)
++add_subdirectory(golf_games)
++add_subdirectory(golf_validate)
++add_subdirectory(golf_paths)
++add_subdirectory(golf_csv)
++FetchContent_Declare(ArduinoJson GIT_REPOSITORY https://github.com/bblanchon/ArduinoJson.git GIT_TAG v7.4.2 GIT_SHALLOW TRUE)
++FetchContent_MakeAvailable(ArduinoJson)
++add_subdirectory(golf_course_validate)
++add_subdirectory(golf_course_order)
++add_subdirectory(golf_round_players)
++add_subdirectory(golf_glance_tees)
++add_subdirectory(golf_history)
++add_subdirectory(golf_confirm)
++add_subdirectory(golf_round_file)
++add_subdirectory(golf_round_json)
++add_subdirectory(golf_trends)
++add_subdirectory(golf_review_format)
++add_subdirectory(golf_layout)
++add_subdirectory(golf_player_select)
++add_subdirectory(golf_penalty)
++add_subdirectory(golf_index_migrate)
++add_subdirectory(golf_tips)
++add_subdirectory(golf_directory_scan)
++add_subdirectory(golf_quotes)
++add_subdirectory(golf_export)
++
++add_subdirectory(golf_nine_picker)
++add_subdirectory(golf_catalog_check)
++
++add_subdirectory(golf_catalog)
++
++add_subdirectory(golf_archive)
++add_subdirectory(golf_edit)
++add_subdirectory(golf_qr)
+ add_subdirectory(chapter_html_slim_parser)
+ add_subdirectory(korean_line_breaking)
+ add_subdirectory(em_dash_line_breaking)
+@@ -89,6 +126,7 @@ add_subdirectory(sd_font_registry)
+ add_subdirectory(clipping_preview)
+ add_subdirectory(glyph_bitmap)
+ 
++add_subdirectory(hal_clock)
+ add_subdirectory(clipping_store)
+ add_subdirectory(reader_session)
+ add_subdirectory(plugin_catalog_paging)
+diff --git a/test/test_remote_button_input.py b/test/test_remote_button_input.py
+index dc0714973b0056476898844ce673f24f4c3d5ce6..8fec63042f6152bf45fd9efcb7ccfce6cb93923d 100644
+--- a/test/test_remote_button_input.py
++++ b/test/test_remote_button_input.py
+@@ -57,6 +57,8 @@ bool MappedInputManager::mapButton(Button b, bool (HalGPIO::*fn)(uint8_t) const)
+ }
+ bool MappedInputManager::wasBackGesture() const { return false; }
+ MappedInputManager::SwipeDir MappedInputManager::wasSwipe(int*, int*) const { return SwipeDir::None; }
++// The harness exercises remote clicks with the Power-as-Confirm setting off.
++bool powerConfirmClick(const HalGPIO&, bool) { return false; }
+ """ + "\n".join(methods) + r"""
+ int main() {
+   HalGPIO gpio;

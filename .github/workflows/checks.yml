@@ -1,0 +1,26 @@
+name: Golf Dept. checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  clubhouse:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v6
+      - run: make test-ios ios
+  reports-and-tools:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: python3 -m pip install 'pillow>=12.2.0'
+      - run: make test-web test-tools

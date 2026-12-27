@@ -1,0 +1,8 @@
+* text=auto eol=lf
+*.jpg binary
+*.png binary
+*.bmp binary
+
+# A space is the context prefix in a unified diff, including on an empty line.
+apps/x4/patches/*.patch text eol=lf whitespace=-blank-at-eol,-blank-at-eof
+shared/fixtures/index-legacy-mixed-schema.csv -text whitespace=cr-at-eol

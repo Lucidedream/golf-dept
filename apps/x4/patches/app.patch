@@ -1,0 +1,225 @@
+diff --git a/src/CrossPointSettings.h b/src/CrossPointSettings.h
+index f7a9d49ebabd0e4cdaa3112f26b722bed94db429..de6e53feddce42cf8309e3a43d18a1c96660c2ba 100644
+--- a/src/CrossPointSettings.h
++++ b/src/CrossPointSettings.h
+@@ -259,6 +259,9 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
+   uint8_t sleepScreenCoverMode = FIT;
+   // Sleep screen cover filter
+   uint8_t sleepScreenCoverFilter = NO_FILTER;
++#if defined(CROSSPOINT_GOLF) && FREEINK_DEVICE_X4PRO
++  uint8_t golfMajorTheme = 0;  // Automatic, four fixed majors, rotation.
++#endif
+   // Status bar settings
+   uint8_t statusBarChapterPageCount = 1;
+   uint8_t statusBarBookProgressPercentage = 1;
+diff --git a/src/SettingsList.cpp b/src/SettingsList.cpp
+index e5dde55a830d6369eb6027376f2d463b56dac26e..276fa7885bb436185df8a1ca767ad22ef72df024 100644
+--- a/src/SettingsList.cpp
++++ b/src/SettingsList.cpp
+@@ -3,6 +3,10 @@
+ #include <array>
+ #include <utility>
+ 
++#if defined(CROSSPOINT_GOLF) && FREEINK_DEVICE_X4PRO
++#include "activities/golf/GolfStrings.h"
++#endif
++
+ void forEachBaseSetting(SettingVisitor visit, void* context) {
+   // Load and save walk this list, so every condition here must be fixed before
+   // settings load. Runtime probes belong in getSettingsList().
+@@ -51,6 +55,10 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
+                          "refreshFrequency", StrId::STR_CAT_DISPLAY));
+   emit(SettingInfo::Enum(StrId::STR_UI_THEME, &CrossPointSettings::uiTheme, homeThemeValues(), "uiTheme",
+                          StrId::STR_CAT_DISPLAY));
++#if defined(CROSSPOINT_GOLF) && FREEINK_DEVICE_X4PRO
++  emit(SettingInfo::StaticEnum(StrId::STR_GOLF_ARTWORK, &CrossPointSettings::golfMajorTheme, golfseason::THEME_LABELS,
++                               "golfMajorTheme", StrId::STR_CAT_DISPLAY));
++#endif
+   if (!BoardConfig::hasTouch())
+     emit(SettingInfo::Toggle(StrId::STR_SUNLIGHT_FADING_FIX, &CrossPointSettings::fadingFix, "fadingFix",
+                              StrId::STR_CAT_DISPLAY));
+diff --git a/src/activities/settings/OtaUpdateActivity.cpp b/src/activities/settings/OtaUpdateActivity.cpp
+index b3e54ada42b2ebc94f97564a6c500858957d93e5..4644798316892e5573416539c3d0744064cbf8c5 100644
+--- a/src/activities/settings/OtaUpdateActivity.cpp
++++ b/src/activities/settings/OtaUpdateActivity.cpp
+@@ -1,3 +1,4 @@
++#if !CROSSPOINT_GOLF
+ #include "OtaUpdateActivity.h"
+ 
+ #include <GfxRenderer.h>
+@@ -242,3 +243,5 @@ void OtaUpdateActivity::loop() {
+     ESP.restart();
+   }
+ }
++
++#endif  // !CROSSPOINT_GOLF
+diff --git a/src/activities/settings/SettingsActivity.cpp b/src/activities/settings/SettingsActivity.cpp
+index 8938844bfd3d21046fc0f388d645e2c4895a3c72..7d5a623a0038a578b5ed610601cc104633417708 100644
+--- a/src/activities/settings/SettingsActivity.cpp
++++ b/src/activities/settings/SettingsActivity.cpp
+@@ -26,7 +26,9 @@
+ #include "LanguageSelectActivity.h"
+ #include "MappedInputManager.h"
+ #include "OpdsServerListActivity.h"
++#if !CROSSPOINT_GOLF
+ #include "OtaUpdateActivity.h"
++#endif
+ #include "SdCardFontSystem.h"
+ #include "SdFirmwareUpdateActivity.h"
+ #include "SettingsList.h"
+@@ -143,7 +145,9 @@ void SettingsActivity::rebuildSettings() {
+   // stock layout has one app slot (partitions_picco.csv), so it cannot update
+   // itself either way.
+   if (!BoardConfig::isPicco()) {
++#if !CROSSPOINT_GOLF
+     addAction(SettingsSection::General, StrId::STR_CHECK_UPDATES, SettingAction::CheckForUpdates);
++#endif
+     addAction(SettingsSection::General, StrId::STR_SD_FIRMWARE_UPDATE, SettingAction::SdFirmwareUpdate);
+   }
+   addAction(SettingsSection::General, StrId::STR_ABOUT, SettingAction::About);
+@@ -347,7 +351,9 @@ void SettingsActivity::toggleSelectedSetting() {
+         startActivityForResult(std::make_unique<ClearCacheActivity>(renderer, mappedInput), resultHandler);
+         break;
+       case SettingAction::CheckForUpdates:
++#if !CROSSPOINT_GOLF
+         startActivityForResult(std::make_unique<OtaUpdateActivity>(renderer, mappedInput), resultHandler);
++#endif
+         break;
+       case SettingAction::SdFirmwareUpdate:
+         startActivityForResult(std::make_unique<SdFirmwareUpdateActivity>(renderer, mappedInput), resultHandler);
+diff --git a/src/main.cpp b/src/main.cpp
+index 65b4aed3cf1a0d1f431844644d25eb55466b5005..112563959ebac3fb3d33c7280780b5baf929f1e1 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -20,6 +20,9 @@
+ #include <TrustedTime.h>
+ #include <VectorFontSupport.h>
+ #include <WiFi.h>
++#if CROSSPOINT_GOLF && FREEINK_CAP_TOUCH
++#include <esp_sntp.h>
++#endif
+ #include <XteinkDetect.h>
+ #include <builtinFonts/all.h>
+ #include <esp_heap_caps.h>
+@@ -62,6 +65,11 @@
+ SET_LOOP_TASK_STACK_SIZE(24 * 1024)
+ #endif
+ 
++#if CROSSPOINT_GOLF
++#include "activities/golf/GolfNavigation.h"
++#include "golf/GolfClock.h"
++#endif
++
+ GfxRenderer renderer(display);
+ MappedInputManager mappedInputManager(gpio, renderer);
+ ActivityManager activityManager(renderer, mappedInputManager);
+@@ -69,6 +77,7 @@ FontDecompressor fontDecompressor;
+ SdCardFontSystem sdFontSystem;
+ FontCacheManager fontCacheManager(renderer.getFontMap(), renderer.getSdCardFonts(), renderer.getTtfFonts());
+ static unsigned long allowSleepAt = 0;
++static unsigned long lastActivityTime = 0;
+ static unsigned long lastX4ProPowerClickAt = 0;
+ 
+ namespace {
+@@ -165,6 +174,16 @@ static void armSilentReboot(const uint32_t target) {
+ // running in that case.
+ static void silentRestartTo(const uint32_t target, const char* targetName) {
+   if (deepSleepInProgress) return;  // sleeping supersedes the heap-defrag reboot
++#if CROSSPOINT_GOLF && FREEINK_CAP_TOUCH
++  if (BoardConfig::hasTouch() && target != SILENT_REBOOT_TARGET_SETTINGS) {
++    // Golf transfers leave the externally powered touch and light rails running.
++    if (esp_sntp_enabled()) esp_sntp_stop();
++    WiFi.mode(WIFI_OFF);
++    delay(100);
++    LOG_DBG("MAIN", "WiFi stopped without restart on golf touch device");
++    return;
++  }
++#endif
+   armSilentReboot(target);
+   LOG_DBG("MAIN", "Silent restart (target=%s)", targetName);
+   // E-ink retains the previous frame until the target's first paint lands
+@@ -467,6 +486,18 @@ static bool holdSleepWhileUsbPowered() {
+ // Enter deep sleep mode
+ void enterDeepSleep(bool fromTimeout = false) {
+   HalPowerManager::Lock powerLock;  // Ensure we are at normal CPU frequency for sleep preparation
++#if CROSSPOINT_GOLF
++  // Persistence happens before any activity teardown and without a RenderLock.
++  // On failure, keep the live scoring surface and retry only after a fresh idle
++  // interval rather than spinning on every main-loop iteration.
++  if (!flushGolfRoundForSleep()) {
++    LOG_ERR("MAIN", "Golf round flush before sleep failed; sleep aborted");
++    lastActivityTime = millis();
++    allowSleepAt = lastActivityTime + 2000;
++    activityManager.requestUpdate();
++    return;
++  }
++#endif
+   APP_STATE.lastSleepFromReader = activityManager.isReaderActivity();
+ 
+   // Sleep may end in a power-off (battery death, latch); persist the clock
+@@ -664,6 +695,7 @@ void setup() {
+   // Push the saved timezone's POSIX rule into the clock (migrating the legacy
+   // UTC-offset setting on first boot after the update).
+   timezones::applyToClock();
++  halClock.seedSystemTime(SETTINGS.clockHasBeenSynced != 0);
+   RECENT_BOOKS.loadFromFile();
+   I18N.setLanguage(static_cast<Language>(SETTINGS.language));
+   KOREADER_STORE.loadFromFile();
+@@ -797,6 +829,13 @@ void setup() {
+   } else if (rebootedFromPanic) {
+     // If we rebooted from a panic, go to crash report screen to show the panic info
+     activityManager.goToCrashReport();
++#if CROSSPOINT_GOLF
++  } else if (resumeGolfRound(activityManager, renderer, mappedInputManager)) {
++    // An open round in /golf/state.json resumes straight into the scoring
++    // screen at currentHole (CONTRACTS.md §7). A file marked archivedAs is
++    // a completed round: resumeGolfRound() deletes it and returns false,
++    // falling through to ordinary routing below rather than resuming it.
++#endif
+   } else if (resume == BootResume::Silent && snapshotTarget == SILENT_REBOOT_TARGET_READER &&
+              !APP_STATE.openEpubPath.empty()) {
+     activityManager.goToReader(APP_STATE.openEpubPath);
+@@ -843,7 +882,8 @@ void setup() {
+     gpio.update();
+   }
+ 
+-  allowSleepAt = millis() + 2000;
++  lastActivityTime = millis();
++  allowSleepAt = lastActivityTime + 2000;
+ }
+ 
+ void loop() {
+@@ -851,6 +891,10 @@ void loop() {
+   const unsigned long loopStartTime = millis();
+   static unsigned long lastMemPrint = 0;
+ 
++#if CROSSPOINT_GOLF
++  golfSystemClockWifiTick(WiFi.status() == WL_CONNECTED);
++#endif
++
+   gpio.setSharedConfirmPowerShortPressEmitsPower(SETTINGS.shortPwrBtn == CrossPointSettings::SHORT_PWRBTN::SLEEP);
+   mappedInputManager.update();
+ 
+@@ -929,7 +973,6 @@ void loop() {
+   }
+ 
+   // Check for any user activity (button press or release) or active background work
+-  static unsigned long lastActivityTime = millis();
+   if (gpio.wasAnyPressed() || gpio.wasAnyReleased() || gpio.wasTouchActivity() || halTiltSensor.hadActivity() ||
+       remoteActed || activityManager.preventAutoSleep()) {
+     lastActivityTime = millis();         // Reset inactivity timer
+diff --git a/src/network/OtaUpdater.cpp b/src/network/OtaUpdater.cpp
+index 1f64b229ca954fd30d9e7aa883898257d3fd163c..058378e62baff1e99f1b56e306e9c75ea848aa70 100644
+--- a/src/network/OtaUpdater.cpp
++++ b/src/network/OtaUpdater.cpp
+@@ -1,3 +1,4 @@
++#if !CROSSPOINT_GOLF
+ #include "OtaUpdater.h"
+ 
+ // clang-format off
+@@ -241,3 +242,5 @@ OtaUpdater::OtaUpdaterError OtaUpdater::installUpdate(ProgressCallback onProgres
+   LOG_INF("OTA", "Update completed");
+   return OK;
+ }
++
++#endif  // !CROSSPOINT_GOLF
