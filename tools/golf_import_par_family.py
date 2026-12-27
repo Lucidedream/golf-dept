@@ -1,4 +1,4 @@
-"""Import the approved Par 4 and Par 5 PNGs from local Git objects with Pillow."""
+"""Import Par or the Score family from local Git objects with Pillow."""
 
 import argparse
 import io
@@ -14,6 +14,7 @@ from golf_major_icons import CATALOG, LANCZOS, save_image
 
 ROOT = Path(__file__).resolve().parents[1]
 REVISION = "585d972bf0ba065acb48e564dd3bd343aa56967b"
+SCORE_REVISION = "390ac689c5bf371f02bbef4bd61f56b6d19f4493"
 THEMES = {
     "00-classic": "",
     "01-fresh-start": "Frost",
@@ -43,6 +44,24 @@ def save_icon(name, image, data):
     }, indent=2) + "\n")
 
 
+def artwork(revision, path):
+    return subprocess.check_output(
+        ["git", "--no-pager", "show", f"{revision}:{path}"],
+        cwd=ROOT, env={**os.environ, "GIT_NO_LAZY_FETCH": "1"},
+    )
+
+
+def score_figures():
+    for folder, suffix in THEMES.items():
+        for name in ("albatross", "eagle", "birdie", "bogey", "double-bogey", "triple-bogey", "double-par"):
+            path = f"shared/artwork/score-family/{folder}/{name}-figure.png"
+            with Image.open(io.BytesIO(artwork(SCORE_REVISION, path))) as image:
+                figure = image.convert("RGBA")
+                figure = figure.crop(figure.getbbox())
+                figure.thumbnail((384, 384), LANCZOS)
+                save_image(name.title().replace("-", "") + "Figure" + suffix, figure)
+
+
 def generate(*, icons_only=False):
     for folder, suffix in THEMES.items():
         for number in (4, 5):
@@ -50,10 +69,7 @@ def generate(*, icons_only=False):
                 if icons_only and kind != "portrait":
                     continue
                 path = f"shared/artwork/par-family/{folder}/par{number}-{kind}.png"
-                data = subprocess.check_output(
-                    ["git", "--no-pager", "show", f"{REVISION}:{path}"],
-                    cwd=ROOT, env={**os.environ, "GIT_NO_LAZY_FETCH": "1"},
-                )
+                data = artwork(REVISION, path)
                 with Image.open(io.BytesIO(data)) as image:
                     if image.format != "PNG" or image.width * size[1] != image.height * size[0]:
                         raise ValueError(f"Unexpected source format or proportions: {path}")
@@ -66,5 +82,11 @@ def generate(*, icons_only=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--icons-only", action="store_true", help="Leave the in-app figures and portraits unchanged.")
-    generate(icons_only=parser.parse_args().icons_only)
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--icons-only", action="store_true", help="Leave the in-app figures and portraits unchanged.")
+    group.add_argument("--score-family", action="store_true", help="Import only the seven score reaction characters.")
+    args = parser.parse_args()
+    if args.score_family:
+        score_figures()
+    else:
+        generate(icons_only=args.icons_only)

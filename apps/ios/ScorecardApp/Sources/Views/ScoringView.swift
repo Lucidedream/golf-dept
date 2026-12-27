@@ -24,12 +24,15 @@ struct ScoringView: View {
     @State private var speakingFinal = false
     @State private var pendingRecap: Int?
     @State private var editHole: Int?
+    @State private var reaction: ScoreReaction?
+    @State private var sheetReaction: ScoreReaction?
 
     var body: some View {
         ZStack {
             palette.paper
             if let round = appState.activeRound {
                 scoringContent(round)
+                    .scoreReaction($reaction)
                     .navigationTitle(round.courseName)
                     .toolbar {
                         ToolbarItem(placement: .primaryAction) { roundMenu.tint(palette.scoringBarInk) }
@@ -59,7 +62,13 @@ struct ScoringView: View {
                     appState.voice.speak(finalNote)
                 }
                 appState.hapticSuccess()
-                if editing { onExitToHome() } else { finishedEntry = entry }
+                if editing {
+                    onExitToHome()
+                } else {
+                    let slot = par?.options.slot ?? entry.round.currentPlayer
+                    sheetReaction = appState.scoreReactions.leaving(entry.round, slot: slot)
+                    finishedEntry = entry
+                }
             }
         }
         .sheet(isPresented: $confirmAbandon) {
@@ -77,6 +86,7 @@ struct ScoringView: View {
             let colors = entry.cardPalette(fallback: palette)
             NavigationStack {
                 RoundSummaryView(entry: entry, parMessage: finalNote, speaking: $speakingFinal) { finishedEntry = nil }
+                    .scoreReaction($sheetReaction)
             }
             .environment(\.clubPalette, colors)
             .tint(colors.accent)
@@ -132,6 +142,7 @@ struct ScoringView: View {
                 case .recap(let hole):
                     if let par = appState.par {
                         ParRecap(round: round, slot: par.options.slot, hole: hole) { editHole = hole }
+                            .scoreReaction($sheetReaction)
                     }
                 default:
                     EmptyView()
@@ -528,10 +539,20 @@ struct ScoringView: View {
             appState.voice.stopSpeaking()
             panel = .fairway(target)
         case .move:
-            pendingRecap = appState.moveHole(to: target)
-            appState.hapticLight()
+            move(from: round, to: target)
             panelDismissed()
         }
+    }
+
+    private func move(from round: GolfRound, to target: Int, fairway: GolfFairwayState? = nil) {
+        pendingRecap = appState.moveHole(to: target, fairway: fairway)
+        appState.hapticLight()
+        guard !appState.isEditingArchivedRound, appState.activeRound?.currentHole == target else { return }
+        let slot = appState.par?.options.slot ?? round.currentPlayer
+        let result = appState.scoreReactions.leaving(round, slot: slot)
+        // A presented recap covers the scoring view, so animate on that sheet instead.
+        reaction = pendingRecap == nil ? result : nil
+        sheetReaction = pendingRecap == nil ? nil : result
     }
 
     private func panelDismissed() {
@@ -557,9 +578,8 @@ struct ScoringView: View {
             HStack {
                 ForEach([GolfFairwayState.hit, .missed, .none], id: \.rawValue) { answer in
                     Button {
-                        pendingRecap = appState.moveHole(to: target, fairway: answer)
+                        move(from: round, to: target, fairway: answer)
                         panel = nil
-                        appState.hapticLight()
                     } label: {
                         Text(answer == .hit ? "Hit" : answer == .missed ? "Missed" : "Skip")
                             .font(.headline).frame(maxWidth: .infinity, minHeight: 54)

@@ -18,6 +18,7 @@ final class AppState {
     private var pendingBriefing = false
 
     var activeRound: GolfRound?
+    @ObservationIgnored var scoreReactions = ScoreReaction.History()
     var promptedFairways: Set<Int> = []
     var editingFilename: String?
     var archivedRounds: [ArchivedRoundEntry] = []
@@ -47,6 +48,7 @@ final class AppState {
     }
 
     func startNewRound(_ round: GolfRound, caddie: ParOptions? = nil) {
+        scoreReactions = ScoreReaction.History()
         promptedFairways.removeAll()
         editingFilename = nil
         resetPar(clear: true)

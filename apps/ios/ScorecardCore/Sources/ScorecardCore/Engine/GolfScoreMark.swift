@@ -27,7 +27,7 @@ public struct GolfScoreMark: Equatable, Sendable {
         return gross - par
     }
 
-    private static func name(for difference: Int) -> String {
+    static func name(for difference: Int) -> String {
         switch difference {
         case ...(-5): return "\(-difference) under par"
         case -4: return "condor"

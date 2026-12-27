@@ -248,6 +248,24 @@ Pillow and `rsvg-convert`) to rebuild the five opaque icons, portraits and
 four uniforms from `ParFigure.imageset/ParFigure.png` in the iOS asset
 catalog. The generator leaves the source figure and Preview icon untouched.
 
+## Hole reactions
+
+Leave a scored hole or confirm **Finish Round** to see a two-second character
+pose in the selected theme. The reaction uses the active player’s gross score
+including penalties, or Par’s designated golfer when playing with the caddie.
+It appears on the recap or summary if one opens. The banner doesn’t block taps.
+Changing counters, reviewing an unchanged score and editing an archive don’t
+trigger it. Holes without a known par are skipped.
+
+Par uses the hole’s Par character. Under par brings out Birdie, Eagle or
+Albatross; over par brings out Bogey, Double Bogey or Triple Bogey. Exactly
+twice par always gets the Double Par tortoise, including a 6 on a par 3.
+Reduce Motion, Low Power Mode or disabling Seasonal Effects shows a still pose.
+
+The seven animal figures come from `art/score-family` at `390ac68`. With that
+commit available locally and Pillow installed, regenerate them from the repo
+root with `python3 tools/golf_import_par_family.py --score-family`.
+
 ## Par, the digital caddie
 
 The Par 4 and Par 5 figures and portraits use the approved artwork from

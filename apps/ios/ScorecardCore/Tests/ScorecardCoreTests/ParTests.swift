@@ -30,6 +30,47 @@ final class ParTests: XCTestCase {
         XCTAssertNil(r.holePar(at: r.holeCount))
     }
 
+    func testScoreReactionsUseGrossAndGiveDoubleParPriority() throws {
+        var r = round()
+        var history = ScoreReaction.History()
+        let cases: [(Int, Int, ScoreReaction.Character, String)] = [
+            (5, 2, .albatross, "Albatross"), (3, 1, .eagle, "Hole in One"), (4, 3, .birdie, "Birdie"),
+            (4, 4, .par, "Par"), (4, 5, .bogey, "Bogey"), (4, 6, .doubleBogey, "Double Bogey"),
+            (4, 7, .tripleBogey, "Triple Bogey"), (3, 6, .doublePar, "Double Par"),
+            (4, 8, .doublePar, "Double Par"), (5, 10, .doublePar, "Double Par"),
+            (5, 9, .tripleBogey, "Quadruple Bogey")
+        ]
+        for (par, gross, character, title) in cases {
+            r.par[0] = par
+            r.players[0].score.in100[0] = gross
+            let reaction = try XCTUnwrap(history.leaving(r, slot: 0))
+            XCTAssertEqual(reaction.character, character)
+            XCTAssertEqual(reaction.title, title)
+            XCTAssertEqual(reaction.par, par)
+        }
+    }
+
+    func testScoreReactionsSkipBlankHolesAndUnchangedReviewsPerPlayer() throws {
+        var r = round()
+        var history = ScoreReaction.History()
+        XCTAssertNil(history.leaving(r, slot: 0))
+        r.players[1].score.in100[0] = 3
+        r.par[0] = 0
+        XCTAssertNil(history.leaving(r, slot: 1))
+        r.par[0] = 4
+        let first = try XCTUnwrap(history.leaving(r, slot: 1))
+        XCTAssertEqual(first.holeNumber, 10)
+        XCTAssertEqual(first.playerName, "Sam")
+        XCTAssertNil(history.leaving(r, slot: 1))
+        r.players[0].score.in100[0] = 3
+        XCTAssertEqual(history.leaving(r, slot: 0)?.character, .birdie)
+        r.players[1].score.penalties[0] = [GolfPenaltyEvent(field: .out100, kind: .ob)]
+        XCTAssertEqual(history.leaving(r, slot: 1)?.character, .bogey)
+        r.currentHole = 8
+        r.players[1].score.in100[8] = 3
+        XCTAssertEqual(history.leaving(r, slot: 1)?.holeNumber, 18)
+    }
+
     func testConfirmedMovesUseDesignatedSlotAndNeverReplay() throws {
         var r = round()
         var options = ParOptions()
