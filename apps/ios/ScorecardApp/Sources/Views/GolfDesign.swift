@@ -2,20 +2,32 @@ import ScorecardCore
 import SwiftUI
 import UIKit
 
-enum ClubTheme: String, CaseIterable {
-    case warmHeritage, monochrome
-    case augusta, pgaChampionship, usOpen, theOpen
-
-    static func closestMajor(on date: Date) -> ClubTheme {
-        forMajor(GolfMajor.closest(to: date))
+extension ClubTheme {
+    struct Season {
+        let greeting: String
+        let signoff: String
+        let texture: String
     }
 
-    static func forMajor(_ major: GolfMajor) -> ClubTheme {
-        switch major {
-        case .masters: .augusta
-        case .pgaChampionship: .pgaChampionship
-        case .usOpen: .usOpen
-        case .theOpen: .theOpen
+    var season: Season? {
+        switch self {
+        case .frost: Season(greeting: "New year, clean card.",
+                            signoff: "One round closer to your goals.", texture: "UsStock")
+        case .heart: Season(greeting: "Here’s to playing for fun.",
+                            signoff: "Keep the shot you loved.", texture: "PgaStock")
+        case .clover: Season(greeting: "May the bounces go your way.",
+                             signoff: "Here’s to the next lucky bounce.", texture: "MastersStock")
+        case .summer: Season(greeting: "Long days, late tee times.",
+                             signoff: "Time for a cold drink in the shade.", texture: "LinksStock")
+        case .club: Season(greeting: "Play your own game today.",
+                           signoff: "The clubhouse awaits.", texture: "PgaStock")
+        case .spooky: Season(greeting: "No fear of the rough.",
+                             signoff: "Leave the ghosts on the course.", texture: "LinksStock")
+        case .harvest: Season(greeting: "Grateful for another round.",
+                              signoff: "Here’s to good company on the course.", texture: "MastersStock")
+        case .christmas: Season(greeting: "Merry Christmas, golfer.",
+                                signoff: "Happy holidays from Par.", texture: "UsStock")
+        default: nil
         }
     }
 
@@ -23,42 +35,39 @@ enum ClubTheme: String, CaseIterable {
         switch self {
         case .warmHeritage: "Warm Heritage"
         case .monochrome: "Monochrome"
+        case .frost: "Fresh Start"
+        case .heart: "Love of the Game"
+        case .clover: "Lucky Links"
         case .augusta: "The Masters"
         case .pgaChampionship: "PGA Championship"
         case .usOpen: "U.S. Open"
         case .theOpen: "The Open"
-        }
-    }
-
-    var major: GolfMajor? {
-        switch self {
-        case .warmHeritage, .monochrome: nil
-        case .augusta: .masters
-        case .pgaChampionship: .pgaChampionship
-        case .usOpen: .usOpen
-        case .theOpen: .theOpen
+        case .summer: "Endless Summer"
+        case .club: "The Club Championship"
+        case .spooky: "Spooky Links"
+        case .harvest: "Thanksgiving"
+        case .christmas: "Christmas"
         }
     }
 
     var isMajor: Bool { major != nil }
-
-    var artwork: String? {
-        switch self {
-        case .warmHeritage, .monochrome: nil
-        case .augusta: "Masters"
-        case .pgaChampionship: "Pga"
-        case .usOpen: "Us"
-        case .theOpen: "Links"
-        }
-    }
+    var isAlmanac: Bool { self != .warmHeritage && self != .monochrome }
 
     var emblem: ImageResource? {
         switch self {
         case .warmHeritage, .monochrome: nil
-        case .augusta: .azaleaFlag
+        case .frost: .frostCrystal
+        case .heart: .heartGreen
+        case .clover: .luckyClover
+        case .augusta: .mastersTrophy
         case .pgaChampionship: .championshipCup
         case .usOpen: .openTrophy
         case .theOpen: .linksJug
+        case .summer: .summerSunset
+        case .club: .clubCrest
+        case .spooky: .spookyPumpkin
+        case .harvest: .harvestMaple
+        case .christmas: .christmasTree
         }
     }
 
@@ -70,6 +79,22 @@ enum ClubTheme: String, CaseIterable {
         case .pgaChampionship: .pgaChampionship
         case .usOpen: .usOpen
         case .theOpen: .theOpen
+        case .frost: .seasonal(self, cover: 0x142B48, trim: 0xC5D9EA, accent: (0x214F78, 0xA6D5FF),
+                               paper: (0xEDF4FA, 0x0A192B), stock: (0xFCFEFF, 0x182F46), detail: (0x465B76, 0xC0D6EA))
+        case .heart: .seasonal(self, cover: 0x651D35, trim: 0xFBE0AE, accent: (0x892E49, 0xFFABC2),
+                               paper: (0xFAEEE9, 0x2A101B), stock: (0xFFF9F3, 0x442231), detail: (0x904259, 0xEAB0B6))
+        case .clover: .seasonal(self, cover: 0x024B39, trim: 0xFBD062, accent: (0x006248, 0x70DEAE),
+                                paper: (0xF5F3DF, 0x071F18), stock: (0xFFFDF0, 0x103C2D), detail: (0x805A12, 0xFFDA7C))
+        case .summer: .seasonal(self, cover: 0x005C64, trim: 0xFFE468, accent: (0x006770, 0x59E4DA),
+                                paper: (0xE5F7F5, 0x00252D), stock: (0xFFFCF0, 0x0D4048), detail: (0xAD3827, 0xFF9F87))
+        case .club: .seasonal(self, cover: 0x163C31, trim: 0xE4BD78, accent: (0x214F3A, 0xA7DABC),
+                              paper: (0xF1EDDF, 0x10241D), stock: (0xFFFAEF, 0x233B32), detail: (0x712739, 0xF2AAA9))
+        case .spooky: .seasonal(self, cover: 0x282334, trim: 0xFFAD54, accent: (0xA24008, 0xFFAB64),
+                                paper: (0xF6EEE7, 0x19161F), stock: (0xFFF9F2, 0x30273A), detail: (0x673779, 0xDAACFF))
+        case .harvest: .seasonal(self, cover: 0x542D1D, trim: 0xF8C764, accent: (0x9D400E, 0xFFAD70),
+                                 paper: (0xF8EBD4, 0x2D1B10), stock: (0xFFFAEB, 0x442C20), detail: (0x78501E, 0xFFDA89))
+        case .christmas: .seasonal(self, cover: 0x103D32, trim: 0xFFE8B5, accent: (0x9D1938, 0xFFA2B5),
+                                   paper: (0xFBF2E0, 0x0A231D), stock: (0xFFFBF0, 0x173B31), detail: (0x126048, 0x92D9BA))
         }
     }
 
@@ -119,21 +144,21 @@ struct ClubPalette {
     var rule: Color { ink.opacity(0.22) }
     var currentHoleFill: Color {
         if theme == .usOpen && !finalSunday { return accent }
-        return theme.isMajor ? coverAccent : accent
+        return theme.isAlmanac ? coverAccent : accent
     }
     var currentHoleInk: Color {
         if theme == .usOpen && !finalSunday { return paper }
-        return theme.isMajor ? fairway : paper
+        return theme.isAlmanac ? fairway : paper
     }
     var coverAccent: Color {
         if finalSunday { return Color(red: 1, green: 0.83, blue: 0.42) }
-        return theme.isMajor ? brass : linen
+        return theme.isAlmanac ? brass : linen
     }
     var headerStatus: Color {
         if theme == .usOpen && !finalSunday { return Color(red: 0.70, green: 0.84, blue: 1) }
         return coverAccent
     }
-    var scoringBarInk: Color { theme.isMajor ? linen : accent }
+    var scoringBarInk: Color { theme.isAlmanac ? linen : accent }
 
     func displayFont(_ style: Font.TextStyle) -> Font {
         let size: CGFloat = switch style {
@@ -147,14 +172,14 @@ struct ClubPalette {
         case .pgaChampionship: return .custom("Georgia-Bold", size: size, relativeTo: style)
         case .usOpen: return .custom("AvenirNextCondensed-Bold", size: size + 1, relativeTo: style)
         case .theOpen: return .custom("HoeflerText-Regular", size: size + 2, relativeTo: style)
-        case .warmHeritage, .monochrome: return .club(style)
+        default: return .club(style)
         }
     }
 
     @ViewBuilder
     var printTexture: some View {
-        if let artwork = theme.artwork {
-            Image(artwork + "Stock")
+        if let texture = theme.season?.texture ?? theme.artwork.map({ $0 + "Stock" }) {
+            Image(texture)
                 .resizable(resizingMode: .tile)
                 .opacity(theme == .theOpen ? 0.24 : 0.14)
                 .accessibilityHidden(true)
@@ -230,6 +255,18 @@ struct ClubPalette {
         wash: clubTone(0xDCEAF0, 0x1F4050)
     )
 
+    static func seasonal(_ theme: ClubTheme, cover: UInt32, trim: UInt32, accent: (UInt32, UInt32),
+                         paper: (UInt32, UInt32), stock: (UInt32, UInt32), detail: (UInt32, UInt32)) -> ClubPalette {
+        let highlight = clubTone(accent.0, accent.1)
+        let secondary = clubTone(detail.0, detail.1)
+        return ClubPalette(theme: theme, accent: highlight, fairway: clubTone(cover, cover),
+                           linen: clubTone(stock.0, stock.0), brass: clubTone(trim, trim),
+                           paper: clubTone(paper.0, paper.1), stock: clubTone(stock.0, stock.1),
+                           ink: clubTone(paper.1, stock.0), graphite: clubTone(0x545154, 0xD1CED0),
+                           saddle: secondary, claret: clubTone(0x9C243B, 0xFFABBA), sage: highlight,
+                           ochre: secondary, wash: highlight.opacity(0.12))
+    }
+
     private static func clubTone(_ light: UInt32, _ dark: UInt32) -> Color {
         Color(uiColor: UIColor { traits in
             let rgb = traits.userInterfaceStyle == .dark ? dark : light
@@ -251,7 +288,7 @@ struct ClubPalette {
     }
 
     private var coverEmblemInk: Color {
-        if !finalSunday && (theme == .usOpen || theme == .theOpen) {
+        if !finalSunday && (theme == .augusta || theme == .usOpen || theme == .theOpen) {
             return Color(red: 0.86, green: 0.91, blue: 0.96)
         }
         return coverAccent
@@ -261,7 +298,7 @@ struct ClubPalette {
     func emblem(size: CGFloat, onCover: Bool = false) -> some View {
         if let image = theme.emblem {
             Image(image)
-                .renderingMode(onCover && theme == .augusta && !finalSunday ? .original : .template)
+                .renderingMode(.template)
                 .resizable()
                 .scaledToFit()
                 .frame(width: size, height: size)
@@ -291,13 +328,31 @@ extension Font {
     }
 }
 
+private struct ClubPage: ViewModifier {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    let palette: ClubPalette
+    let championshipBar: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .background(palette.paper)
+            .toolbar(.visible, for: .navigationBar)
+            .toolbarBackground(barStyle, for: .navigationBar)
+            .toolbarBackground(championshipBar || reduceTransparency ? .visible : .automatic, for: .navigationBar)
+            .toolbarColorScheme(championshipBar ? .dark : nil, for: .navigationBar)
+    }
+
+    private var barStyle: AnyShapeStyle {
+        if championshipBar {
+            return AnyShapeStyle(palette.fairway.opacity(reduceTransparency ? 1 : 0.9))
+        }
+        return reduceTransparency ? AnyShapeStyle(palette.paper) : AnyShapeStyle(.thinMaterial)
+    }
+}
+
 extension View {
     func clubPage(_ palette: ClubPalette, championshipBar: Bool = false) -> some View {
-        background(palette.paper)
-            .toolbar(.visible, for: .navigationBar)
-            .toolbarBackground(championshipBar ? palette.fairway : palette.paper, for: .navigationBar)
-            .toolbarBackground(.visible, for: .navigationBar)
-            .toolbarColorScheme(championshipBar ? .dark : nil, for: .navigationBar)
+        modifier(ClubPage(palette: palette, championshipBar: championshipBar))
     }
 
     func clubList(_ palette: ClubPalette) -> some View {
@@ -392,7 +447,7 @@ struct ScoreMark: View {
     }
 
     private var markInk: Color {
-        guard palette.theme.isMajor, let par, (3...6).contains(par) else { return palette.ink }
+        guard palette.theme.isAlmanac, let par, (3...6).contains(par) else { return palette.ink }
         return palette.scoreInk(gross - par)
     }
 

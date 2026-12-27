@@ -7,11 +7,18 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		FB11AC8EEA1749A5AA0BFE01 /* ParVoice.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB11AC8EEA1749A5AA0BFF01 /* ParVoice.swift */; };
+		FB11AC8EEA1749A5AA0BFE02 /* ParViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB11AC8EEA1749A5AA0BFF02 /* ParViews.swift */; };
+		FB11AC8EEA1749A5AA0BFE03 /* ParChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB11AC8EEA1749A5AA0BFF03 /* ParChatView.swift */; };
+		FB11AC8EEA1749A5AA0BFE04 /* ParSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB11AC8EEA1749A5AA0BFF04 /* ParSettings.swift */; };
 		B87A1F6E57A64C758C7E820A /* Golf.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 86613FAF0B1F4FC0A95D760B /* Golf.xcassets */; };
 		14206CC4EC6643B38987387A /* ClubhouseTabs.swift in Sources */ = {isa = PBXBuildFile; fileRef = E50838A838C8440282A3DC1F /* ClubhouseTabs.swift */; };
 		4F4D40C853834BB9BD89DF21 /* ClubhouseView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46633BA550074D9E904CA0A3 /* ClubhouseView.swift */; };
 		7B2D94E16C0A4F5E9A31D801 /* GolfDesign.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B2D94E16C0A4F5E9A31D802 /* GolfDesign.swift */; };
 		3767E7AF1E6845178671D7C1 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61E2E417022B4878A940B41B /* HomeView.swift */; };
+		F1B867E302D443BEB879B820 /* HomeAtmosphere.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1B867E302D443BEB879B821 /* HomeAtmosphere.swift */; };
+		F1B867E302D443BEB879B822 /* PosterFlags.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1B867E302D443BEB879B823 /* PosterFlags.swift */; };
+		F1B867E302D443BEB879B824 /* PosterDetails.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1B867E302D443BEB879B825 /* PosterDetails.swift */; };
 		56BEBB72C4674430A12226C5 /* ScoringView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50E2AE4E1C824F53B0671489 /* ScoringView.swift */; };
 		5821E6E224F448419F3767A3 /* HistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07410A20581747D4A7106827 /* HistoryView.swift */; };
 		62991090AECC46E186F14A0C /* CoursesAndImportViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00740000898C49CEB57C1875 /* CoursesAndImportViews.swift */; };
@@ -25,6 +32,10 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		FB11AC8EEA1749A5AA0BFF01 /* ParVoice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParVoice.swift; sourceTree = "<group>"; };
+		FB11AC8EEA1749A5AA0BFF02 /* ParViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParViews.swift; sourceTree = "<group>"; };
+		FB11AC8EEA1749A5AA0BFF03 /* ParChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParChatView.swift; sourceTree = "<group>"; };
+		FB11AC8EEA1749A5AA0BFF04 /* ParSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParSettings.swift; sourceTree = "<group>"; };
 		86613FAF0B1F4FC0A95D760B /* Golf.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = ../../../shared/artwork/Golf.xcassets; sourceTree = SOURCE_ROOT; };
 		E50838A838C8440282A3DC1F /* ClubhouseTabs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClubhouseTabs.swift; sourceTree = "<group>"; };
 		46633BA550074D9E904CA0A3 /* ClubhouseView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClubhouseView.swift; sourceTree = "<group>"; };
@@ -37,6 +48,9 @@
 		50E2AE4E1C824F53B0671489 /* ScoringView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScoringView.swift; sourceTree = "<group>"; };
 		555C54AA61844B2A880E273E /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		61E2E417022B4878A940B41B /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
+		F1B867E302D443BEB879B821 /* HomeAtmosphere.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeAtmosphere.swift; sourceTree = "<group>"; };
+		F1B867E302D443BEB879B823 /* PosterFlags.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PosterFlags.swift; sourceTree = "<group>"; };
+		F1B867E302D443BEB879B825 /* PosterDetails.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PosterDetails.swift; sourceTree = "<group>"; };
 		6A447AB641F643D294C5BB37 /* ScorecardTableView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScorecardTableView.swift; sourceTree = "<group>"; };
 		7B2D94E16C0A4F5E9A31D802 /* GolfDesign.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GolfDesign.swift; sourceTree = "<group>"; };
 		83C20FE84D984AB297BF9040 /* ScorecardApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScorecardApp.swift; sourceTree = "<group>"; };
@@ -67,7 +81,13 @@
 			isa = PBXGroup;
 			children = (
 				7B2D94E16C0A4F5E9A31D802 /* GolfDesign.swift */,
+				FB11AC8EEA1749A5AA0BFF02 /* ParViews.swift */,
+				FB11AC8EEA1749A5AA0BFF03 /* ParChatView.swift */,
+				FB11AC8EEA1749A5AA0BFF04 /* ParSettings.swift */,
 				61E2E417022B4878A940B41B /* HomeView.swift */,
+				F1B867E302D443BEB879B821 /* HomeAtmosphere.swift */,
+				F1B867E302D443BEB879B823 /* PosterFlags.swift */,
+				F1B867E302D443BEB879B825 /* PosterDetails.swift */,
 				E50838A838C8440282A3DC1F /* ClubhouseTabs.swift */,
 				46633BA550074D9E904CA0A3 /* ClubhouseView.swift */,
 				C2F0589465B844889A6F183C /* NewRoundView.swift */,
@@ -95,6 +115,7 @@
 			children = (
 				83C20FE84D984AB297BF9040 /* ScorecardApp.swift */,
 				3F662914368F429E853F598C /* AppState.swift */,
+				FB11AC8EEA1749A5AA0BFF01 /* ParVoice.swift */,
 				4F42BDB4B83A4B2A9FEB2EB2 /* Views */,
 			);
 			path = Sources;
@@ -187,8 +208,15 @@
 			files = (
 				6FE982B5759A499FAB7E1F88 /* ScorecardApp.swift in Sources */,
 				C17B96F1103E45D0A47BF187 /* AppState.swift in Sources */,
+				FB11AC8EEA1749A5AA0BFE01 /* ParVoice.swift in Sources */,
+				FB11AC8EEA1749A5AA0BFE02 /* ParViews.swift in Sources */,
+				FB11AC8EEA1749A5AA0BFE03 /* ParChatView.swift in Sources */,
+				FB11AC8EEA1749A5AA0BFE04 /* ParSettings.swift in Sources */,
 				7B2D94E16C0A4F5E9A31D801 /* GolfDesign.swift in Sources */,
 				3767E7AF1E6845178671D7C1 /* HomeView.swift in Sources */,
+				F1B867E302D443BEB879B820 /* HomeAtmosphere.swift in Sources */,
+				F1B867E302D443BEB879B822 /* PosterFlags.swift in Sources */,
+				F1B867E302D443BEB879B824 /* PosterDetails.swift in Sources */,
 				14206CC4EC6643B38987387A /* ClubhouseTabs.swift in Sources */,
 				4F4D40C853834BB9BD89DF21 /* ClubhouseView.swift in Sources */,
 				7E07D12449FF4A39BD90629B /* NewRoundView.swift in Sources */,
@@ -206,7 +234,7 @@
 		677CE14A108C443B941F5836 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "MastersIcon PgaIcon UsIcon LinksIcon";
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "MastersIcon PgaIcon UsIcon LinksIcon FrostIcon HeartIcon CloverIcon SummerIcon ClubIcon SpookyIcon HarvestIcon ChristmasIcon Par4Icon Par4FrostIcon Par4HeartIcon Par4CloverIcon Par4MastersIcon Par4PgaIcon Par4UsIcon Par4LinksIcon Par4SummerIcon Par4ClubIcon Par4SpookyIcon Par4HarvestIcon Par4ChristmasIcon Par5Icon Par5FrostIcon Par5HeartIcon Par5CloverIcon Par5MastersIcon Par5PgaIcon Par5UsIcon Par5LinksIcon Par5SummerIcon Par5ClubIcon Par5SpookyIcon Par5HarvestIcon Par5ChristmasIcon";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CLANG_ENABLE_OBJC_WEAK = YES;
@@ -324,7 +352,7 @@
 		9E84F5AE60A041979AA280B6 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "MastersIcon PgaIcon UsIcon LinksIcon";
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "MastersIcon PgaIcon UsIcon LinksIcon FrostIcon HeartIcon CloverIcon SummerIcon ClubIcon SpookyIcon HarvestIcon ChristmasIcon Par4Icon Par4FrostIcon Par4HeartIcon Par4CloverIcon Par4MastersIcon Par4PgaIcon Par4UsIcon Par4LinksIcon Par4SummerIcon Par4ClubIcon Par4SpookyIcon Par4HarvestIcon Par4ChristmasIcon Par5Icon Par5FrostIcon Par5HeartIcon Par5CloverIcon Par5MastersIcon Par5PgaIcon Par5UsIcon Par5LinksIcon Par5SummerIcon Par5ClubIcon Par5SpookyIcon Par5HarvestIcon Par5ChristmasIcon";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CLANG_ENABLE_OBJC_WEAK = YES;

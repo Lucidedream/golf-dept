@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 public struct CardEdition: Codable, Equatable, Sendable {
@@ -16,6 +17,11 @@ public struct ArchivedRoundEntry: Equatable, Identifiable, Sendable {
         self.round = round
         self.edition = edition
     }
+}
+
+public struct QrSyncResult: Sendable {
+    public let entry: ArchivedRoundEntry
+    public let alreadySynced: Bool
 }
 
 public struct PlayerHistoryGroup: Equatable, Identifiable, Sendable {
@@ -70,10 +76,17 @@ public final class GolfLocalStore: @unchecked Sendable {
 
     // MARK: - Archived Rounds
 
-    // Keep presentation metadata outside the firmware-compatible rounds directory.
-    private struct Editions: Codable {
+    // v6 omits nine names. Keep them and the original scorecard identity across local edits.
+    private struct QrSource: Codable, Equatable {
+        let original: Data
+        var saved: Data
+        let nineNames: [String]
+    }
+
+    private struct Editions: Codable, Equatable {
         var lastNumber = 0
         var cards: [String: CardEdition] = [:]
+        var qrSources: [String: QrSource]?
     }
 
     private var editionsURL: URL { rootURL.appendingPathComponent("card-editions.json") }
@@ -98,8 +111,12 @@ public final class GolfLocalStore: @unchecked Sendable {
         var entries: [ArchivedRoundEntry] = []
         for url in jsonFiles {
             guard let data = try? Data(contentsOf: url),
-                  let round = try? GolfJsonCodec.decodeRound(data, filename: url.lastPathComponent) else {
+                  var round = try? GolfJsonCodec.decodeRound(data, filename: url.lastPathComponent) else {
                 continue
+            }
+            if let source = editions?.qrSources?[url.lastPathComponent],
+               source.saved == Data(SHA256.hash(data: data)) {
+                round.nineNames = source.nineNames
             }
             entries.append(ArchivedRoundEntry(filename: url.lastPathComponent, round: round,
                                               edition: editions?.cards[url.lastPathComponent]))
@@ -110,27 +127,76 @@ public final class GolfLocalStore: @unchecked Sendable {
     @discardableResult
     public func archiveRound(_ round: GolfRound, replacingFilename: String? = nil,
                              themeID: String? = nil) throws -> ArchivedRoundEntry {
+        // An unreadable sidecar must never prevent a score from being saved or edited.
+        try archiveRound(round, data: GolfJsonCodec.encodeRoundV6(round),
+                         replacingFilename: replacingFilename, themeID: themeID,
+                         editions: try? loadEditions(), source: nil)
+    }
+
+    public func syncFromQR(_ linkOrFragment: String, themeID: String) throws -> QrSyncResult {
+        let round = try GolfQrCodec.decode(linkOrFragment: linkOrFragment)
+        let data = try GolfJsonCodec.encodeRoundV6(round)
+        // Reject payloads that would be unreadable or lose their date on the next launch.
+        let decoded = try GolfJsonCodec.decodeRound(data)
+        guard decoded.dateYmd == round.dateYmd else { throw GolfQrError.invalidData("date") }
+
+        // Sorted v6 JSON excludes the transient UUID, cursor, URL and QR transport flags.
+        let digest = Data(SHA256.hash(data: data))
+        let editions = try loadEditions()
+        for (filename, source) in editions.qrSources ?? [:]
+            where source.original == digest && source.nineNames == round.nineNames {
+            let url = roundsDirectory.appendingPathComponent(filename)
+            guard url.lastPathComponent == filename, fm.fileExists(atPath: url.path) else { continue }
+            let saved = try Data(contentsOf: url)
+            // A file replaced through Files is not necessarily the same card.
+            guard source.saved == Data(SHA256.hash(data: saved)) else { continue }
+            var local = try GolfJsonCodec.decodeRound(saved, filename: filename)
+            local.nineNames = source.nineNames
+            let entry = ArchivedRoundEntry(filename: filename, round: local, edition: editions.cards[filename])
+            return QrSyncResult(entry: entry, alreadySynced: true)
+        }
+
+        let source = QrSource(original: digest, saved: digest, nineNames: round.nineNames)
+        let entry = try archiveRound(round, data: data, replacingFilename: nil, themeID: themeID,
+                                     editions: editions, source: source)
+        return QrSyncResult(entry: entry, alreadySynced: false)
+    }
+
+    private func archiveRound(_ round: GolfRound, data: Data, replacingFilename: String?, themeID: String?,
+                              editions: Editions?, source: QrSource?) throws -> ArchivedRoundEntry {
         try fm.createDirectory(at: roundsDirectory, withIntermediateDirectories: true)
         let existing = replacingFilename.flatMap { $0.isEmpty ? nil : $0 }
         let filename = existing ?? nextRoundFilename(for: round.courseName)
         var copy = round
         copy.filename = filename
-        let data = try GolfJsonCodec.encodeRoundV6(copy, includeCursor: false)
-        // An unreadable sidecar must never prevent a score from being saved or edited.
+        let url = roundsDirectory.appendingPathComponent(filename)
         var edition: CardEdition?
-        if var editions = try? loadEditions() {
+        if var updated = editions {
             if existing != nil {
-                edition = editions.cards[filename]
-            } else if let themeID, editions.lastNumber < Int.max {
-                editions.lastNumber += 1
-                edition = CardEdition(number: editions.lastNumber, themeID: themeID)
-                editions.cards[filename] = edition
-                try JSONEncoder().encode(editions).write(to: editionsURL, options: .atomic)
-            } else if editions.cards.removeValue(forKey: filename) != nil {
-                try JSONEncoder().encode(editions).write(to: editionsURL, options: .atomic)
+                edition = updated.cards[filename]
+                if let previous = updated.qrSources?[filename] {
+                    if let oldData = try? Data(contentsOf: url),
+                       previous.saved == Data(SHA256.hash(data: oldData)) {
+                        updated.qrSources?[filename]?.saved = Data(SHA256.hash(data: data))
+                        copy.nineNames = previous.nineNames
+                    } else {
+                        updated.qrSources?[filename] = nil
+                    }
+                }
+            } else {
+                if let themeID, updated.lastNumber < Int.max {
+                    updated.lastNumber += 1
+                    edition = CardEdition(number: updated.lastNumber, themeID: themeID)
+                }
+                updated.cards[filename] = edition
+                if source != nil, updated.qrSources == nil { updated.qrSources = [:] }
+                updated.qrSources?[filename] = source
+            }
+            if updated != editions {
+                try JSONEncoder().encode(updated).write(to: editionsURL, options: .atomic)
             }
         }
-        try data.write(to: roundsDirectory.appendingPathComponent(filename), options: .atomic)
+        try data.write(to: url, options: .atomic)
         return ArchivedRoundEntry(filename: filename, round: copy, edition: edition)
     }
 
@@ -139,7 +205,10 @@ public final class GolfLocalStore: @unchecked Sendable {
         if fm.fileExists(atPath: url.path) {
             try fm.removeItem(at: url)
         }
-        if var editions = try? loadEditions(), editions.cards.removeValue(forKey: filename) != nil {
+        if var editions = try? loadEditions(),
+           editions.cards[filename] != nil || editions.qrSources?[filename] != nil {
+            editions.cards[filename] = nil
+            editions.qrSources?[filename] = nil
             try JSONEncoder().encode(editions).write(to: editionsURL, options: .atomic)
         }
     }

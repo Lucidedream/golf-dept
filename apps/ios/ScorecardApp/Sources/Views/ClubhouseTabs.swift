@@ -6,11 +6,12 @@ struct ClubhouseTabs: View {
     @Environment(\.clubPalette) private var palette
     let photo: String
     @Binding var theme: ClubTheme?
-    let automaticTheme: ClubTheme
+    let almanac: ClubAlmanac
+    let rotation: MonthlyPar
     let today: Date
 
     private enum Section: Hashable {
-        case home, history, clubhouse, courses, settings
+        case home, clubhouse, settings
     }
 
     @State private var selection = Section.home
@@ -34,6 +35,8 @@ struct ClubhouseTabs: View {
                     }
                 }
                 .modifier(ClubhouseErrors(enabled: true))
+                .environment(appState)
+                .environment(\.clubPalette, palette)
             }
             .modifier(ClubhouseErrors(enabled: !showingScoring))
     }
@@ -60,27 +63,19 @@ struct ClubhouseTabs: View {
 
     private var tabs: some View {
         TabView(selection: $selection) {
-            HomeView(photo: photo, today: today, openScoring: openScoring)
+            HomeView(photo: photo, today: today, openScoring: openScoring,
+                     isForegroundTab: selection == .home && !showingScoring)
                 .modifier(RoundInset(openScoring: openScoring))
                 .tabItem { Label("Home", systemImage: "house") }
                 .tag(Section.home)
 
-            NavigationStack { HistoryView(onStartEdit: openScoring) }
-                .modifier(RoundInset(openScoring: openScoring))
-                .tabItem { Label("History", systemImage: "clock.arrow.circlepath") }
-                .tag(Section.history)
-
-            NavigationStack { ClubhouseView(today: today) }
+            NavigationStack { ClubhouseView(today: today, onStartEdit: openScoring) }
+                .modifier(SeasonalEffects(visible: selection == .clubhouse && !showingScoring && appState.lastError == nil))
                 .modifier(RoundInset(openScoring: openScoring))
                 .tabItem { Label("Clubhouse", systemImage: "building.columns") }
                 .tag(Section.clubhouse)
 
-            NavigationStack { CoursesView() }
-                .modifier(RoundInset(openScoring: openScoring))
-                .tabItem { Label("Courses", systemImage: "map") }
-                .tag(Section.courses)
-
-            NavigationStack { SettingsView(theme: $theme, automaticTheme: automaticTheme) }
+            NavigationStack { SettingsView(theme: $theme, almanac: almanac, rotation: rotation) }
                 .modifier(RoundInset(openScoring: openScoring))
                 .tabItem { Label("Settings", systemImage: "gearshape") }
                 .tag(Section.settings)
@@ -124,7 +119,7 @@ private struct RoundInset: ViewModifier {
         if #available(iOS 26.1, *) {
             content
         } else {
-            content.safeAreaInset(edge: .bottom, spacing: 0) {
+            legacyTabs(content).safeAreaInset(edge: .bottom, spacing: 0) {
                 if appState.activeRound != nil {
                     LiveRoundBar(inline: false, openScoring: openScoring)
                         .padding(.vertical, 6)
@@ -132,6 +127,15 @@ private struct RoundInset: ViewModifier {
                         .overlay(alignment: .top) { Divider() }
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func legacyTabs(_ content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content
+        } else {
+            content.toolbarBackground(.thinMaterial, for: .tabBar)
         }
     }
 }

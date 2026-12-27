@@ -27,6 +27,7 @@ struct ClubhouseView: View {
     @Environment(AppState.self) private var appState
     @State private var playerName: String?
     let today: Date
+    let onStartEdit: () -> Void
 
     private var player: PlayerHistoryGroup? {
         appState.playerGroups.first { $0.name == playerName } ?? appState.playerGroups.first
@@ -36,6 +37,20 @@ struct ClubhouseView: View {
         let day = GolfDateCodec.today(calendar: Calendar(identifier: .gregorian), now: today)
         let passport = MajorPassport(player: player, through: day)
         List {
+            Section {
+                NavigationLink {
+                    HistoryView(onStartEdit: onStartEdit)
+                } label: {
+                    Label("History", systemImage: "clock.arrow.circlepath")
+                }
+                NavigationLink {
+                    CoursesView()
+                } label: {
+                    Label("Courses", systemImage: "map")
+                }
+            }
+            .listRowBackground(palette.stock)
+
             Section {
                 if let player, appState.playerGroups.count > 1 {
                     Picker("Player", selection: Binding(get: { player.name }, set: { playerName = $0 })) {
@@ -72,7 +87,12 @@ struct ClubhouseView: View {
 
             Section {
                 NavigationLink {
-                    TravelPostersView()
+                    WardrobeView(today: today, playerName: $playerName)
+                } label: {
+                    Label("Par’s Wardrobe", systemImage: "tshirt")
+                }
+                NavigationLink {
+                    TravelPostersView(almanac: ClubAlmanac(on: today))
                 } label: {
                     Label("Travel Posters", systemImage: "paintpalette")
                 }
@@ -108,6 +128,110 @@ struct ClubhouseView: View {
         }
         .clubList(palette)
         .navigationTitle("Clubhouse")
+    }
+}
+
+struct WardrobeView: View {
+    @Environment(\.clubPalette) private var palette
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(AppState.self) private var appState
+    let today: Date
+    @Binding var playerName: String?
+    @State private var selectedYear: Int?
+    @State private var preview: ParCharacter = .three
+
+    var body: some View {
+        ScrollView { collection.padding() }
+            .clubPage(palette)
+            .navigationTitle("Par’s Wardrobe")
+            .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var collection: some View {
+        let player = appState.playerGroups.first { $0.name == playerName } ?? appState.playerGroups.first
+        let calendar = Calendar(identifier: .gregorian)
+        let current = calendar.component(.year, from: today)
+        let wardrobe = ParWardrobe(player: player, through: GolfDateCodec.today(calendar: calendar, now: today))
+        let years = wardrobe.years.union([current]).sorted(by: >)
+        let year = selectedYear.flatMap { years.contains($0) ? $0 : nil } ?? current
+        let earned = wardrobe.earned(in: year)
+        let themes = ClubAlmanac.themes(in: year)
+        let columns = [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 270 : 144), spacing: 12)]
+        let selectors = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
+        return VStack(alignment: .leading, spacing: 14) {
+            selectors {
+                if let player {
+                    Picker("Golfer", selection: Binding(get: { player.name }, set: { playerName = $0 })) {
+                        ForEach(appState.playerGroups) { group in Text(group.name).tag(group.name) }
+                    }
+                }
+                if !typeSize.isAccessibilitySize { Spacer() }
+                Picker("Year", selection: Binding(get: { year }, set: { selectedYear = $0 })) {
+                    ForEach(years, id: \.self) { Text(String($0)).tag($0) }
+                }
+            }
+            .pickerStyle(.menu)
+            if wardrobe.hasGrandSlam(in: year) {
+                Label("Clubhouse Year Grand Slam", systemImage: "trophy.fill")
+                    .font(palette.displayFont(.title3)).foregroundStyle(palette.accent)
+            }
+            ProgressView(value: Double(earned.count), total: 12) {
+                Text("\(earned.count) of 12 stamps").font(.headline)
+            }
+            Text("Finish 9 or 18 holes in each month for a Clubhouse Year Grand Slam. Stamps follow the round date, not your theme.")
+                .font(.footnote).foregroundStyle(palette.graphite)
+            previewSelector
+            LazyVGrid(columns: columns, spacing: 12) {
+                ForEach(themes.indices, id: \.self) { index in
+                    outfit(themes[index], month: ClubAlmanac.monthNames[index], earned: earned.contains(index + 1))
+                }
+            }
+        }
+        .foregroundStyle(palette.ink)
+        .frame(maxWidth: 720)
+    }
+
+    private var previewSelector: some View {
+        HStack(spacing: 4) {
+            ForEach(ParCharacter.allCases, id: \.self) { character in
+                let selected = preview == character
+                Button {
+                    preview = character
+                } label: {
+                    HStack(spacing: 6) {
+                        if typeSize <= .xLarge {
+                            ParPortrait(size: 26, par: character.rawValue)
+                        }
+                        Text("Par \(character.rawValue)").font(.subheadline.weight(.semibold))
+                    }
+                    .frame(maxWidth: .infinity, minHeight: GolfSpace.target)
+                    .foregroundStyle(selected ? palette.paper : palette.ink)
+                    .background(selected ? palette.accent : palette.stock, in: RoundedRectangle(cornerRadius: 5))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Preview Par \(character.rawValue)")
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .padding(3).golfSurface(palette)
+    }
+
+    private func outfit(_ theme: ClubTheme, month: String, earned: Bool) -> some View {
+        let colors = theme.palette
+        return VStack(spacing: 6) {
+            Text(month).clubLabel().foregroundStyle(colors.saddle)
+            preview.figure(in: theme).resizable().scaledToFit()
+                .frame(height: 115).accessibilityHidden(true)
+            Text(theme.title).font(.club(.subheadline)).foregroundStyle(colors.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            Label(earned ? "Earned" : "Locked", systemImage: earned ? "checkmark.seal.fill" : "lock")
+                .font(.caption.bold()).foregroundStyle(earned ? colors.accent : colors.graphite)
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity).padding(10)
+        .golfSurface(colors, textured: true)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -155,28 +279,59 @@ private struct MajorScoresView: View {
 
 private struct TravelPostersView: View {
     @Environment(\.clubPalette) private var palette
+    let almanac: ClubAlmanac
 
     var body: some View {
-        ScrollView {
-            LazyVStack(spacing: 22) {
-                ForEach(GolfMajor.allCases, id: \.self) { major in
-                    let theme = ClubTheme.forMajor(major)
-                    if let art = theme.artwork {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Image(art + "Poster").resizable().scaledToFit().accessibilityHidden(true)
-                            HStack {
-                                theme.palette.emblem(size: 22)
-                                Text(theme.title).font(theme.palette.displayFont(.headline))
-                            }
+        ScrollViewReader { scroll in
+            ScrollView {
+                LazyVStack(spacing: 22) {
+                    ForEach(almanac.themes, id: \.self) { theme in
+                        series(theme).id(theme)
+                    }
+                }
+                .padding()
+            }
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu("Jump to Theme", systemImage: "list.bullet") {
+                        ForEach(almanac.themes, id: \.self) { theme in
+                            Button(theme.title) { scroll.scrollTo(theme, anchor: .top) }
                         }
                     }
                 }
             }
-            .foregroundStyle(palette.ink)
-            .padding()
         }
         .clubPage(palette)
         .navigationTitle("Travel Posters")
+    }
+
+    private func series(_ theme: ClubTheme) -> some View {
+        let posters = theme.posters
+        return VStack(alignment: .leading, spacing: 22) {
+            ForEach(posters.indices, id: \.self) { index in
+                VStack(alignment: .leading, spacing: 8) {
+                    Image(posters[index]).resizable().scaledToFit()
+                        .overlay { HomeAtmosphere(theme: theme, photo: posters[index]) }
+                        .accessibilityHidden(true)
+                    HStack {
+                        theme.palette.emblem(size: 22)
+                        Text(theme.title).font(theme.palette.displayFont(.headline))
+                        if posters.count > 1 {
+                            Spacer()
+                            Text("Scene \(index + 1) of \(posters.count)")
+                                .font(.caption).foregroundStyle(palette.graphite)
+                        }
+                    }
+                    if let club = ClubAlmanac.clubhouse(in: posters[index]) {
+                        Text("\(club.name) · \(club.location)")
+                            .font(.subheadline).foregroundStyle(palette.graphite)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .foregroundStyle(palette.ink)
     }
 }
 

@@ -115,6 +115,8 @@ struct RoundSetupView: View {
     @State private var frontNine = 0
     @State private var backNine: Int?
     @State private var playerCount = 1
+    @State private var bringPar = false
+    @State private var parOptions = ParOptions()
     @State private var names: [String] = GolfLimits.defaultPlayerNames
     @State private var tees: [String]
 
@@ -194,6 +196,7 @@ struct RoundSetupView: View {
                     }
                     .padding().golfSurface(palette)
                 }
+                ParSetup(enabled: $bringPar, options: $parOptions, names: Array(names.prefix(playerCount)))
             }
             .padding()
         }
@@ -207,7 +210,7 @@ struct RoundSetupView: View {
                 let configs = (0..<playerCount).map { (name: names[$0], tee: tees[$0]) }
                 let round = GolfRules.makeRound(course: course, frontNineIndex: frontNine,
                                                 backNineIndex: backNine, playerConfigs: configs)
-                appState.startNewRound(round)
+                appState.startNewRound(round, caddie: bringPar ? parOptions : nil)
                 appState.hapticSuccess()
                 onStart()
             } label: {

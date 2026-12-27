@@ -178,7 +178,7 @@ public enum GolfMajor: CaseIterable, Sendable {
     }
 
     // Project the usual final Sunday on or after each anchor, with published exceptions.
-    private func finalRound(year: Int, calendar: Calendar) -> Date? {
+    func finalRound(year: Int, calendar: Calendar) -> Date? {
         if self == .theOpen && year == 2020 { return nil }
         guard let anchor = calendar.date(from: finalRoundAnchor(year: year)) else { return nil }
         let offset = (8 - calendar.component(.weekday, from: anchor)) % 7
