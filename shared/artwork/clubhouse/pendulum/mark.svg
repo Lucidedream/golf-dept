@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="240" height="180" viewBox="0 0 240 180" role="img">
+<title>The Swing</title>
+<desc>A golf ball swings on a pendulum above an engraved arc.</desc>
+<g id="swing" transform="translate(120 94)">
+<g id="pendulum-mark" transform="">
+<path d="M-90 23A122 122 0 0 0 89 24" fill="none" stroke="#103f35" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M-72 14A101 101 0 0 0-12 43" fill="none" stroke="#103f35" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M-80 5L-91 15M83 4L95 14" fill="none" stroke="#103f35" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M0-56L35 7" fill="none" stroke="#103f35" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" />
+<circle cx="0" cy="-54" r="11.5" fill="#103f35" />
+<path d="M43-1a21 21 0 1 0 .01 0Z M29 17a3.25 3.25 0 1 0 6.5 0a3.25 3.25 0 1 0-6.5 0Z M39 22a3.25 3.25 0 1 0 6.5 0a3.25 3.25 0 1 0-6.5 0Z M31 28a3.25 3.25 0 1 0 6.5 0a3.25 3.25 0 1 0-6.5 0Z" fill="#103f35" fill-rule="evenodd"/>
+</g>
+</g>
+</svg>

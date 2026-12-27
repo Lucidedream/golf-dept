@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420" height="270" viewBox="0 0 420 270" role="img">
+<title>The Turn / Three forty-five</title>
+<g transform="translate(210 162) rotate(0) scale(1)" >
+<path d="M-2.3-148H2.3L3-95H-3Z" fill="#FBF3DF" /><circle cx="0" cy="-149" r="3.8" fill="#FBF3DF" /><path d="M2-146C22-152 34-134 65-139C44-124 22-136 2-125Z" fill="#FBF3DF" /><path d="M0-107L74-48H56V76H21V61A21 21 0 0 0-21 61V76H-56V-48H-74ZM-39-6A39 39 0 1 0 39-6A39 39 0 1 0-39-6Z" fill="#FBF3DF" fill-rule="evenodd"/><g transform="translate(0 -6) rotate(0) scale(1.04)" >
+<g transform="scale(1)" >
+<path d="M-26 0H0" fill="none" stroke="#FBF3DF" stroke-width="5.5" stroke-linecap="round"/><g transform="rotate(22.5)" >
+<path d="M0 0H17.5" fill="none" stroke="#FBF3DF" stroke-width="6" stroke-linecap="round"/>
+</g>
+<circle cx="0" cy="0" r="4.65" fill="#FBF3DF" />
+</g>
+
+</g>
+<g transform="translate(7 0) scale(.97 1)" >
+<path d="M58-32H151L201 2H188V76H58ZM68 76V34a14 14 0 0 1 28 0V76ZM109 76V34a14 14 0 0 1 28 0V76ZM150 76V34a14 14 0 0 1 28 0V76Z" fill="#FBF3DF" fill-rule="evenodd"/>
+</g>
+<g transform="translate(-7 0) scale(-.97 1)" >
+<path d="M58-32H151L201 2H188V76H58ZM68 76V34a14 14 0 0 1 28 0V76ZM109 76V34a14 14 0 0 1 28 0V76ZM150 76V34a14 14 0 0 1 28 0V76Z" fill="#FBF3DF" fill-rule="evenodd"/>
+</g>
+<path d="M-198 84H198V94H-198Z" fill="#FBF3DF" />
+</g>
+
+</svg>

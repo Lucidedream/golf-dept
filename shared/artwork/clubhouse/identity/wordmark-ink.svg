@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="700" height="220" viewBox="0 0 700 220" role="img">
+<title>Golf Dept. Country Club</title>
+<g transform="translate(350 12) rotate(0) scale(1)" >
+<g transform="translate(-340 0)" >
+<g transform="translate(0 0)" >
+<path d="M96 3L97 39H91C85 19 74 8 60 8C38 8 27 29 27 57C27 84 39 105 58 105C75 105 78 97 78 87V75C78 67 74 65 61 64V58H112V64C102 65 100 67 100 75V104C89 104 78 113 55 113C22 113 1 91 1 59C1 24 25 0 57 0C77 0 84 11 90 3Z" fill="#103E34" fill-rule="evenodd"/>
+</g>
+<g transform="translate(113 0)" >
+<path d="M38 35C60 35 75 50 75 73C75 96 59 113 37 113C14 113 0 97 0 75C0 52 16 35 38 35ZM36 42C13 42 18 106 39 106C62 106 57 42 36 42Z" fill="#103E34" fill-rule="evenodd"/>
+</g>
+<g transform="translate(192 0)" >
+<path d="M0 7L31 0V94Q31 104 41 105V111H0V105Q10 104 10 94V23Q10 13 0 13Z" fill="#103E34" fill-rule="evenodd"/>
+</g>
+<g transform="translate(237 0)" >
+<path d="M1 40L12 36C12 12 26-2 47-2C64-2 72 6 72 15A10.8 10.8 0 1 1 51 12Q53 5 46 5C35 5 32 18 33 37H53L51 46H33V91Q33 104 50 105V111H1V105Q12 104 12 94V46H1Z" fill="#103E34" fill-rule="evenodd"/>
+</g>
+<g transform="translate(319 0)" >
+<path d="M0 3H50C90 3 111 23 111 55C111 91 87 111 51 111H0V105C12 104 14 102 14 92V22Q14 10 0 9ZM38 12V92Q38 103 51 103C75 103 85 84 85 57C85 28 73 11 49 11Z" fill="#103E34" fill-rule="evenodd"/>
+</g>
+<g transform="translate(435 0)" >
+<path d="M21 77C24 105 51 107 65 87L70 91C62 106 52 113 35 113C14 113 0 97 0 76C0 52 16 35 37 35C58 35 68 48 69 66ZM20 70L47 63Q47 41 35 42C25 42 20 55 20 70Z" fill="#103E34" fill-rule="evenodd"/>
+</g>
+<g transform="translate(507 0)" >
+<path d="M0 42L31 35V46Q40 35 54 35C73 35 84 50 84 72C84 96 69 113 49 113Q38 113 31 108V125Q31 137 49 138V144H0V138Q10 137 10 126V58Q10 48 0 48ZM31 56V90C31 110 61 117 61 74C61 45 45 39 31 56Z" fill="#103E34" fill-rule="evenodd"/>
+</g>
+<g transform="translate(593 0)" >
+<path d="M0 40Q17 32 26 14H31V37H52L50 46H31V87Q31 110 51 94L55 99C39 121 10 116 10 92V46H0Z" fill="#103E34" fill-rule="evenodd"/>
+</g>
+<circle cx="666" cy="99" r="13.1" fill="#103E34" /><g transform="translate(340 179) rotate(0) scale(1.34)" >
+<g transform="translate(-140.25 -10)" >
+<path d="M16 1V7L14.5 6.8C10-3 4.1 2.5 4.7 10.3C5 18.6 11.4 21.6 15.2 13.4H16.6L16 18.8C-4.4 27-6.5-6.1 16 1" fill="#103E34" fill-rule="evenodd"/>
+</g>
+<g transform="translate(-115.75 -10)" >
+<path d="M9-.4C21.4-.4 21.4 20.4 9 20.4C-3.4 20.4-3.4-.4 9-.4M8.5 1.8C2.2 1.8 3.2 18.2 9.5 18.2C15.8 18.2 14.8 1.8 8.5 1.8" fill="#103E34" fill-rule="evenodd"/>
+</g>
+<g transform="translate(-90.25 -10)" >
+<path d="M0 0H6L5 2V12C5 20 14 19.4 14 12V2L13 0H18L17 2V12C17 23 1 23.3 1 12V2Z" fill="#103E34" fill-rule="evenodd"/>
+</g>
+<g transform="translate(-64.75 -10)" >
+<path d="M0 0H5L14 12.5V2L13 0H18L17 2V20H14L4 6V18L5 20H0L1 18V2Z" fill="#103E34" fill-rule="evenodd"/>
+</g>
+<g transform="translate(-39.25 -10)" >
+<path d="M0 0H17V6L13 2.4H10.5V18L11.5 20H5.5L6.5 18V2.4H4L0 6Z" fill="#103E34" fill-rule="evenodd"/>
+</g>
+<g transform="translate(-14.75 -10)" >
+<path d="M0 0H8C17.5 0 18 9.4 11 11.4L15.7 18L18 20H12L6.8 12H5V18L6 20H0L1 18V2ZM5 2.2V9.8H7C12.5 9.8 12.4 2.2 7 2.2Z" fill="#103E34" fill-rule="evenodd"/>
+</g>
+<g transform="translate(9.75 -10)" >
+<path d="M0 0H6L5.6 1.4L10 9.1L14 1.4L13.5 0H18L11.3 12V18L12.4 20H6.1L7.1 18V12Z" fill="#103E34" fill-rule="evenodd"/>
+</g>
+<g transform="translate(52.75 -10)" >
+<path d="M16 1V7L14.5 6.8C10-3 4.1 2.5 4.7 10.3C5 18.6 11.4 21.6 15.2 13.4H16.6L16 18.8C-4.4 27-6.5-6.1 16 1" fill="#103E34" fill-rule="evenodd"/>
+</g>
+<g transform="translate(77.25 -10)" >
+<path d="M0 0H6L5 2V17.6H10L14 14V20H0L1 18V2Z" fill="#103E34" fill-rule="evenodd"/>
+</g>
+<g transform="translate(98.75 -10)" >
+<path d="M0 0H6L5 2V12C5 20 14 19.4 14 12V2L13 0H18L17 2V12C17 23 1 23.3 1 12V2Z" fill="#103E34" fill-rule="evenodd"/>
+</g>
+<g transform="translate(124.25 -10)" >
+<path d="M0 0H8C16.2 0 17.5 7.4 11 9.4C19.5 10.5 17 20 8 20H0L1 18V2ZM5 2V8.5H7C11.8 8.5 11.8 2 7 2ZM5 10.7V18H7.5C13.3 18 13.2 10.7 7.5 10.7Z" fill="#103E34" fill-rule="evenodd"/>
+</g>
+
+</g>
+<path d="M38 179L126 177L132 179L126 181ZM642 179L554 177L548 179L554 181Z" fill="#103E34" />
+</g>
+
+</g>
+
+</svg>

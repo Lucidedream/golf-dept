@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1230" viewBox="0 0 1500 1230">
+  <title>Golf Dept. Country Club — The Turn. First clubhouse elevation and identity studies.</title>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#87bdbb"/><stop offset="1" stop-color="#f5dfb5"/></linearGradient>
+    <pattern id="sash" width="52" height="66" patternUnits="userSpaceOnUse">
+      <rect width="52" height="66" fill="#eecb8f"/><path fill="#1b5047" d="M5 3h42v60H5z"/>
+      <path stroke="#ffefc8" stroke-width="3" d="M26 0v66M4 23h44"/>
+    </pattern>
+    <pattern id="rail" width="39" height="28" y="39" patternUnits="userSpaceOnUse"><rect width="39" height="28" fill="#ffefcf"/><path fill="#32594b" d="M4 28V13Q5 3 19.5 3T35 13V28Z"/></pattern>
+    <g id="pine" fill="#124439"><path d="M-3 0l1-83h4L4 0zM0-174Q-14-138-38-118L-18-122Q-35-93-53-86L-25-90Q-48-61-66-49L-35-55L-78-18Q-5-39 67-18L35-50L63-46L24-93L47-84Q25-107 20-126L36-117Z"/></g>
+    <g id="wing">
+      <path fill="#ffeac0" d="M0 0h429v141H0z"/>
+      <path fill="url(#sash)" d="M12 5h405v124H12z"/>
+      <path fill="#0a382e" d="M-28 0L67-62H442V0Z"/>
+      <path fill="#286050" d="M-28 0L67-62H420L404-11Z"/>
+      <path stroke="#bd8d47" stroke-width="5" d="M-26-1H428"/>
+      <path fill="#d7b176" d="M-6 66h435v9H-6z"/>
+      <path fill="url(#rail)" d="M0 39h415v26H0z"/>
+      <path d="M0 39h423M0 64h423" stroke="#fff0cd" stroke-width="5"/>
+      <path stroke="#fff0cd" stroke-width="11" d="M4 2v138M104 2v138M208 2v138M312 2v138M412 2v138"/>
+      <path d="M-16 138h448v8H-16z" fill="#12382f"/>
+    </g>
+    <g id="hands" fill="none" stroke-linecap="round" stroke-width="5"><path d="M-20 0H0L13 5.4"/></g>
+    <g id="tower">
+      <path d="M-79 0V-163H79V0Z" fill="#fff1d1"/>
+      <path d="M-88-164L0-221L88-164Z" fill="#184d3e"/>
+      <path d="M0-221L88-164H47Z" fill="#103c33"/>
+      <path d="M-89-163H89M-81-80H81" stroke="#bd8d47" stroke-width="5"/>
+      <circle cy="-122" r="33" fill="#103c33" stroke="#cb9b52" stroke-width="4"/>
+      <use href="#hands" transform="translate(0 -122)" stroke="#fff1d1"/>
+      <circle cy="-122" r="4" fill="#ffd28e"/>
+      <path d="M-59 0v-63h27V0M-22 0v-42a22 22 0 0 1 44 0V0M32 0v-63h27V0" fill="#164739"/>
+      <path d="M0-61V0M-59-40h27m64 0h27" stroke="#ffc875" stroke-width="3"/>
+      <path d="M0-220v-58" stroke="#143e34" stroke-width="4"/>
+      <path d="M2-278l57 14-57 11z" fill="#b83d27"/>
+    </g>
+    <clipPath id="frame"><path d="M45 145h1410v545H45z"/></clipPath>
+  </defs>
+  <rect width="1500" height="1230" fill="#fbf3df"/>
+  <g font-family="Georgia,serif" fill="#123e34">
+    <text x="49" y="97" font-size="68">Golf Dept. Country Club</text>
+    <g font-family="Helvetica,sans-serif" font-size="18" font-weight="bold" letter-spacing="3.5">
+      <text x="1450" y="62" text-anchor="end">DESIGN STUDY   /   01</text>
+      <text x="1450" y="96" text-anchor="end" fill="#a33b29">THE VIEW FROM EIGHTEEN</text>
+    </g>
+    <g clip-path="url(#frame)">
+      <rect x="45" y="145" width="1410" height="545" fill="url(#sky)"/>
+      <circle cx="1123" cy="291" r="98" fill="#ffecad"/>
+      <path d="M45 398L185 331L246 347L405 231L485 291L533 278L681 378L824 343L906 380L1040 354L1120 379L1367 298L1460 326V530H45Z" fill="#689c8e"/>
+      <path d="M45 393L211 379L405 231L368 308L452 288L484 292L518 340L686 383L45 524Z" fill="#548976"/>
+      <path d="M337 281L405 231L472 282L423 261L414 274L396 256L382 266L385 255Z" fill="#fff0cf"/>
+      <path d="M40 415Q215 322 490 391Q705 441 910 395Q1260 291 1460 417V560H40Z" fill="#336852"/>
+      <use href="#pine" transform="translate(85 519) scale(1.98)"/><use href="#pine" transform="translate(188 508) scale(1.5)"/>
+      <use href="#pine" transform="translate(260 508) scale(1.25)"/><use href="#pine" transform="translate(1402 519) scale(2)"/>
+      <use href="#pine" transform="translate(1298 520) scale(1.3)"/><use href="#pine" transform="translate(1202 503) scale(1.18)"/>
+      <path d="M0 499Q412 462 752 481T1500 481V710H0Z" fill="#7e9f53"/>
+      <use href="#wing" transform="translate(276 347)"/><use href="#wing" transform="translate(1224 347) scale(-1 1)"/>
+      <use href="#tower" transform="translate(750 491)"/>
+      <path d="M685 491h130l76 20H609Z" fill="#d6bc83"/>
+      <path d="M40 518Q251 470 498 504L757 528Q1112 546 1470 486V702H35Z" fill="#4d834d"/>
+      <path d="M30 594Q307 544 629 566T1060 554T1468 570V697H30Z" fill="#a8bb63"/>
+      <path d="M304 604C337 563 821 563 907 580C986 597 1232 591 1183 622C1104 664 434 673 304 604" fill="#d7d987"/>
+      <path d="M1034 578Q1327 514 1439 560Q1338 537 1306 580Q1251 604 1034 578" fill="#ffebbc"/>
+      <ellipse cx="716" cy="606" rx="10" ry="2.5" fill="#103c33"/>
+      <path d="M716 606V451" stroke="#103c33" stroke-width="3.2"/>
+      <path d="M718 451l39 10-39 8Z" fill="#c64329"/>
+      <path d="M34 648Q140 620 302 659T873 680T1470 631V710H34Z" fill="#336c43"/>
+      <g stroke="#163d32" fill="none" stroke-width="3"><path d="M905 210l16 5 16-7m7-11 12 4 14-7m-24 36 11 3 11-5"/></g>
+    </g>
+    <text x="49" y="745" font-size="31" font-style="italic">One building, three ways to remember it.</text>
+    <path d="M45 771H1455M515 790V1164M985 790V1164M45 1180H1455" stroke="#c3a974" stroke-width="2"/>
+    <g transform="translate(280 920)" fill="#103e34">
+      <path d="M-87-42L0-92L87-42H67V65H-67V-42Z"/>
+      <path d="M-87 75H87V88H-87Z"/>
+      <circle r="42" fill="#fbf3df"/>
+      <use href="#hands" stroke="#103e34" transform="scale(1.52)"/>
+      <circle r="6" fill="#b83d27"/>
+      <path d="M-3-88v-40h6v40" fill="#103e34"/><path d="M2-128l46 11-46 10z" fill="#b83d27"/>
+    </g>
+    <g transform="translate(750 907)">
+      <path id="tree" d="M0-104L37-49H22L55 0H34L67 46L7 38V75H-7V38L-67 46L-34 0H-55L-22-49H-37Z"/>
+      <use href="#tree" transform="translate(-76 15) scale(.73)"/>
+      <use href="#tree" transform="translate(76 18) scale(.61)"/>
+      <path d="M-110 96Q0 43 111 90Q-8 78-110 96" fill="#113f34"/>
+      <circle cx="40" cy="55" r="10" fill="#b83d27"/>
+    </g>
+    <g transform="translate(1220 910)">
+      <path d="M-115 31Q-105-15-41-12Q15-7 49-20Q105-24 115 22Q115 66 36 76L19 111H-10L11 69Q-117 83-115 31" fill="#113f34"/>
+      <path d="M-92 87Q-49 99-17 91M46 95Q96 90 113 68" fill="none" stroke="#113f34" stroke-width="8" stroke-linecap="round"/>
+      <path d="M-14 22V-92" stroke="#113f34" stroke-width="8"/>
+      <path d="M-14 9v30" stroke="#fbf3df" stroke-width="8"/>
+      <path d="M-10-92l67 17-67 18Z" fill="#b83d27"/>
+      <ellipse cx="-14" cy="39" rx="19" ry="6" fill="#fbf3df"/>
+      <circle cx="54" cy="18" r="9" fill="#fbf3df"/>
+    </g>
+    <g font-size="32" font-weight="bold" text-anchor="middle">
+      <text x="280" y="1073">01   The Turn</text><text x="750" y="1073">02   Three Pines</text><text x="1220" y="1073">03   Par’s Island</text>
+    </g>
+    <g font-family="Helvetica,sans-serif" font-size="21" text-anchor="middle">
+      <text x="280" y="1116">Clubhouse clock · 3:45</text><text x="280" y="1148">Club crest and bag tag</text>
+      <text x="750" y="1116">A grove on the home ridge</text><text x="750" y="1148">Course and trail marker</text>
+      <text x="1220" y="1116">The carry across No. 17</text><text x="1220" y="1148">Signature hole and souvenir ball</text>
+    </g>
+  </g>
+</svg>
