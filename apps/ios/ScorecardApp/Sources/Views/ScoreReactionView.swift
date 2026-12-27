@@ -17,6 +17,13 @@ extension View {
     }
 }
 
+extension ScoreReaction.Character {
+    func figure(in theme: ClubTheme, par: Int) -> Image {
+        if self == .par { return ParCharacter(par: par).figure(in: theme) }
+        return Image(rawValue + "Figure" + (theme.artwork ?? ""))
+    }
+}
+
 struct ScoreReactionView: View {
     @Environment(\.clubPalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -40,13 +47,6 @@ struct ScoreReactionView: View {
         .accessibilityLabel("\(score.playerName), hole \(score.holeNumber), \(score.gross) on a par \(score.par), \(score.title)")
     }
 
-    private var figure: Image {
-        if score.character == .par {
-            return ParCharacter(par: score.par).figure(in: palette.theme)
-        }
-        return Image(score.character.rawValue + "Figure" + (palette.theme.artwork ?? ""))
-    }
-
     private func card(at time: Double) -> some View {
         let entrance = 1 - pow(max(0, 1 - time / 0.26), 3)
         let exit = pow(max(0, (time - 1.7) / 0.3), 2)
@@ -55,8 +55,8 @@ struct ScoreReactionView: View {
             ZStack(alignment: .bottom) {
                 Ellipse().fill(palette.fairway.opacity(0.22))
                     .frame(width: 62 - pose.lift, height: 7)
-                figure.resizable().scaledToFit()
-                    .frame(width: 112, height: 100, alignment: .bottom)
+                score.character.figure(in: palette.theme, par: score.par).resizable().scaledToFit()
+                    .frame(width: score.character == .albatross ? 94 : 108, height: 100, alignment: .bottom)
                     .grayscale(palette.isMonochrome ? 1 : 0)
                     .scaleEffect(x: 1 + pose.squash, y: 1 - pose.squash, anchor: .bottom)
                     .rotationEffect(.degrees(pose.tilt), anchor: .bottom)

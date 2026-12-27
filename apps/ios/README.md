@@ -248,6 +248,25 @@ Pillow and `rsvg-convert`) to rebuild the five opaque icons, portraits and
 four uniforms from `ParFigure.imageset/ParFigure.png` in the iOS asset
 catalog. The generator leaves the source figure and Preview icon untouched.
 
+## Golf Dept. Country Club
+
+Open **Clubhouse → Explore Golf Dept.** for the fictional par-72 course.
+Tap the map or use the numbered directory. Pinch to zoom and drag the enlarged
+map. Each green opens its hole guide. No. 17, The Pendulum, also includes
+the yardage plan. **Meet the members** takes you to each character’s home hole.
+
+The clubhouse library opens History, the locker room opens Par’s Wardrobe,
+and the lounge opens Ask Par. Explore the cart barn or try distance drills at
+the putting green and range without starting a round. **Tee Off at Golf Dept.**
+uses normal round setup, scoring and history. An existing round takes priority.
+The course isn’t added to My Courses. The map follows the seasonal opening
+calendar, with weather and cart motion controlled by Seasonal Effects.
+
+`CountryClub.dataset/CountryClub.json` supplies both the map coordinates and
+the playable card. With `art/clubhouse-identity` commit `1a5bcf1` available
+locally, run `python3 tools/golf_country_club.py` with Pillow and `rsvg-convert`
+to regenerate the iOS artwork after changing the routing or illustrations.
+
 ## Hole reactions
 
 Leave a scored hole or confirm **Finish Round** to see a two-second character

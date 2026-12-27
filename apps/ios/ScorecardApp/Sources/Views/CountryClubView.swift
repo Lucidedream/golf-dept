@@ -1,0 +1,402 @@
+import ScorecardCore
+import SwiftUI
+import UIKit
+
+struct CountryClubView: View {
+    static let club = NSDataAsset(name: "CountryClub").flatMap { CountryClub(data: $0.data) }
+    let club: CountryClub
+    let today: Date
+    @Binding var playerName: String?
+    let openScoring: () -> Void
+    @Environment(AppState.self) private var appState
+    @Environment(\.clubPalette) private var palette
+    @State private var stop: ClubStop?
+    @State private var setup = false
+
+    private var season: ClubTheme {
+        ClubAlmanac(on: today).openingSeason(for: palette.theme)
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                HStack(spacing: 16) {
+                    Image("ClubTurn").resizable().scaledToFit().frame(width: 56)
+                    Image("ClubWordmark").resizable().scaledToFit().frame(maxWidth: 202)
+                }
+                .frame(maxWidth: .infinity).padding(.vertical, 12)
+                .background(Color(red: 0.99, green: 0.96, blue: 0.89), in: RoundedRectangle(cornerRadius: 10))
+                .accessibilityElement(children: .ignore).accessibilityLabel(club.course.name)
+                EstateMap(club: club, season: season, stop: $stop)
+                Text("Tap a green or building. Pinch to zoom, then drag to explore.")
+                    .font(.footnote).foregroundStyle(palette.graphite)
+                HStack {
+                    GolfMetric("Holes", "\(club.course.holeCount)")
+                    GolfMetric("Par", "\(club.course.defaultPar)")
+                    GolfMetric("Yards", "\(club.course.tees[0].totalYards(for: [0, 1]))")
+                }
+                if appState.activeRound == nil {
+                    Button { setup = true } label: {
+                        Label("Tee Off at Golf Dept.", systemImage: "flag.fill")
+                            .foregroundStyle(palette.linen)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.borderedProminent).tint(palette.fairway)
+                } else {
+                    Button(appState.isEditingArchivedRound ? "Resume Editing" : "Resume Round", action: openScoring)
+                        .foregroundStyle(palette.linen)
+                        .buttonStyle(.borderedProminent).tint(palette.fairway)
+                }
+                Text("A fictional course. Rounds played here count in your history.")
+                    .font(.footnote).foregroundStyle(palette.graphite)
+                destinations
+                residents
+            }
+            .foregroundStyle(palette.ink)
+            .padding(16).frame(maxWidth: 650)
+        }
+        .clubPage(palette)
+        .navigationTitle("Country Club")
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(item: $stop) { place in
+            switch place {
+            case .hole(let index): HoleWalk(club: club, season: season, index: index)
+            case .house: rooms
+            case .barn: CartBarn()
+            case .green, .range: PracticeGround(putting: place == .green)
+            }
+        }
+        .navigationDestination(isPresented: $setup) {
+            RoundSetupView(course: club.course) {
+                setup = false
+                openScoring()
+            }
+        }
+        .toolbar {
+            Menu {
+                ForEach(ClubStop.places, id: \.self) { place in
+                    Button(place.title, systemImage: place.symbol) { stop = place }
+                }
+                Section("Out") { holeButtons(0..<9) }
+                Section("In") { holeButtons(9..<18) }
+            } label: {
+                Label("Course directory", systemImage: "list.number")
+            }
+        }
+    }
+
+    private func holeButtons(_ holes: Range<Int>) -> some View {
+        ForEach(holes, id: \.self) { index in
+            let title = "\(index + 1). \(club.holes[index].name)"
+            Button(title) { stop = .hole(index) }
+        }
+    }
+
+    private var destinations: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 142), spacing: 10)], spacing: 10) {
+            ForEach(ClubStop.places, id: \.self) { place in
+                Button { stop = place } label: {
+                    Label(place.title, systemImage: place.symbol).font(.club(.subheadline))
+                        .frame(maxWidth: .infinity, minHeight: 52)
+                        .golfSurface(palette)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private var residents: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Meet the members").font(palette.displayFont(.title2))
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(Member.all, id: \.hole) { member in
+                        Button { stop = .hole(member.hole - 1) } label: {
+                            VStack(spacing: 6) {
+                                member.figure(in: palette.theme).resizable().scaledToFit()
+                                    .frame(width: 112, height: 109).accessibilityHidden(true)
+                                Text(member.name).font(.club(.headline))
+                                Text("Hole \(member.hole)").clubLabel().foregroundStyle(palette.graphite)
+                            }
+                            .frame(width: 142).padding(.vertical, 12).golfSurface(palette, textured: true)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+
+    private var rooms: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                Image("ClubTerrace").resizable().scaledToFit().accessibilityHidden(true)
+                NavigationLink {
+                    HistoryView(onStartEdit: openScoring)
+                } label: {
+                    room("Library", art: "ClubLibrary", action: "History", host: .four)
+                }
+                NavigationLink {
+                    WardrobeView(today: today, playerName: $playerName)
+                } label: {
+                    room("Locker room", art: "ClubLockers", action: "Par’s Wardrobe", host: .five)
+                }
+                if !appState.isEditingArchivedRound {
+                    NavigationLink {
+                        ParChatView()
+                    } label: {
+                        room("Lounge", art: "ClubLounge", action: "Ask Par", host: .three)
+                    }
+                }
+                NavigationLink {
+                    CoursesView()
+                } label: {
+                    Label("Starter’s desk · Courses", systemImage: "map").frame(minHeight: 44)
+                }
+                Image("ClubSeal").resizable().scaledToFit().frame(width: 105).accessibilityHidden(true)
+            }
+            .buttonStyle(.plain)
+            .frame(maxWidth: 620).padding()
+        }
+        .clubPage(palette).navigationTitle("Inside the Clubhouse")
+    }
+
+    private func room(_ title: String, art: String, action: String, host: ParCharacter) -> some View {
+        VStack(spacing: 0) {
+            Image(art).resizable().scaledToFit()
+                .overlay(alignment: .bottomLeading) {
+                    host.figure(in: palette.theme).resizable().scaledToFit()
+                        .padding(.vertical, 12).padding(.leading, 24)
+                }
+                .accessibilityHidden(true)
+            HStack {
+                Text(title).font(.club(.headline))
+                Spacer()
+                Text(action).font(.subheadline)
+                Image(systemName: "chevron.right")
+            }
+            .foregroundStyle(palette.linen).padding(12).background(palette.fairway)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+}
+
+private struct Member {
+    let name: String
+    let character: ScoreReaction.Character
+    let hole: Int
+    let par: Int
+
+    init(_ name: String, _ character: ScoreReaction.Character, _ hole: Int, par: Int = 3) {
+        self.name = name
+        self.character = character
+        self.hole = hole
+        self.par = par
+    }
+
+    static let all = [
+        Member("Par 3", .par, 17), Member("Par 4", .par, 1, par: 4), Member("Par 5", .par, 2, par: 5),
+        Member("Albatross", .albatross, 15), Member("Eagle", .eagle, 3), Member("Birdie", .birdie, 7),
+        Member("Bogey", .bogey, 5), Member("Double Bogey", .doubleBogey, 11),
+        Member("Triple Bogey", .tripleBogey, 4), Member("Double Par", .doublePar, 12)
+    ]
+
+    func figure(in theme: ClubTheme) -> Image {
+        character.figure(in: theme, par: par)
+    }
+}
+
+private struct HoleWalk: View {
+    let club: CountryClub
+    let season: ClubTheme
+    @State var index: Int
+    @Environment(\.clubPalette) private var palette
+
+    var body: some View {
+        let hole = club.holes[index]
+        let member = Member.all.first { $0.hole == index + 1 }
+        ScrollView {
+            VStack(spacing: 16) {
+                Text(hole.name).font(palette.displayFont(.title))
+                Text("Par \(hole.par)  ·  \(hole.yards) yards").clubLabel().foregroundStyle(palette.graphite)
+                if index == 16 || index == 17 {
+                    Image(index == 16 ? "ClubPendulum" : "ClubTerrace")
+                        .resizable().scaledToFit().accessibilityHidden(true)
+                } else {
+                    GeometryReader { proxy in
+                        let unit = max(0.82, proxy.size.width / 700)
+                        let left = min(0, max(proxy.size.width - 1000 * unit, proxy.size.width / 2 - CGFloat(hole.x) * unit))
+                        let top = min(0, max(200 - 1200 * unit, 100 - CGFloat(hole.y) * unit))
+                        Image("ClubMap" + EstateMap.landscape(season)).resizable()
+                            .frame(width: 1000 * unit, height: 1200 * unit)
+                            .offset(x: left, y: top)
+                        Image(systemName: "flag.fill").font(.title)
+                            .foregroundStyle(.red).shadow(color: .white, radius: 2)
+                            .position(x: left + CGFloat(hole.x) * unit, y: top + CGFloat(hole.y) * unit - 12)
+                    }
+                    .frame(height: 200).clipped().accessibilityHidden(true)
+                }
+                HStack(spacing: 12) {
+                    VStack {
+                        if let member {
+                            member.figure(in: palette.theme).resizable().scaledToFit()
+                            Text(member.name).font(.caption.bold())
+                        } else {
+                            ParCharacter(par: hole.par).figure(in: palette.theme).resizable().scaledToFit()
+                            Text("Par \(hole.par)").font(.caption.bold())
+                        }
+                    }
+                    .frame(width: 92, height: 126)
+                    Text(hole.note).font(.body).frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding().golfSurface(palette, textured: true)
+                if index == 16 {
+                    Image("ClubPlan").resizable().scaledToFit().accessibilityLabel("No. 17 yardage plan")
+                    Image("ClubParGreen").resizable().scaledToFit().accessibilityLabel("Par 3 at The Pendulum")
+                }
+            }
+            .foregroundStyle(palette.ink).padding().frame(maxWidth: 640)
+        }
+        .id(index)
+        .clubPage(palette)
+        .navigationTitle("Hole \(index + 1) of 18")
+        .safeAreaInset(edge: .bottom) {
+            HStack {
+                Button("Previous", systemImage: "chevron.left") { index -= 1 }.disabled(index == 0)
+                Spacer()
+                Button("Next hole", systemImage: "chevron.right") { index += 1 }.disabled(index == 17)
+            }
+            .frame(minHeight: 48).padding(.horizontal).background(palette.paper)
+        }
+    }
+}
+
+private struct CartBarn: View {
+    @Environment(\.clubPalette) private var palette
+    @State private var gear = 0
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 18) {
+                Picker("Equipment", selection: $gear) {
+                    Text("Cart").tag(0)
+                    Text("Bag").tag(1)
+                    Text("Ball").tag(2)
+                }
+                .pickerStyle(.segmented)
+                Group {
+                    if gear == 2 {
+                        Circle()
+                            .fill(.radialGradient(colors: [.white, .white, .gray.opacity(0.4)],
+                                                  center: .topLeading, startRadius: 25, endRadius: 220))
+                            .overlay { Image("ClubMonogram").resizable().scaledToFit().padding(48) }
+                    } else {
+                        Image(gear == 0 ? "ClubCart" : "ClubBag").resizable().scaledToFit()
+                    }
+                }
+                .frame(height: 200).padding(24).frame(maxWidth: .infinity)
+                .background(Color(red: 0.93, green: 0.87, blue: 0.71), in: RoundedRectangle(cornerRadius: 12))
+                .accessibilityHidden(true)
+                Text(["The last cart returns to the terrace at 3:45.",
+                      "A red staff bag with a brass band and a set of irons.",
+                      "The GD stamp marks the club ball."][gear])
+                    .font(.club(.headline)).multilineTextAlignment(.center)
+                Image("ClubKit").resizable().scaledToFit()
+                    .accessibilityLabel("The club flag, leather bag tag and member card")
+            }
+            .foregroundStyle(palette.ink).padding().frame(maxWidth: 600)
+        }
+        .clubPage(palette).navigationTitle("Cart Barn")
+    }
+}
+
+private struct PracticeBall: View, Animatable {
+    let distance: CGFloat
+    let putting: Bool
+    var progress: Double
+
+    nonisolated var animatableData: Double {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    var body: some View {
+        let lift = putting ? 0 : 78 * sin(.pi * progress)
+        Circle().fill(.white).frame(width: 13, height: 13).shadow(radius: 1)
+            .position(x: 24 + distance * progress, y: 168 - lift)
+    }
+}
+
+private struct PracticeGround: View {
+    let putting: Bool
+    @Environment(\.clubPalette) private var palette
+    @Environment(\.seasonalEffectsActive) private var animated
+    @State private var targetIndex = 0
+    @State private var power = 50.0
+    @State private var shot: Double?
+    @State private var playing = false
+    @State private var progress = 0.0
+
+    private var targets: [Int] { putting ? [6, 12, 17] : [90, 150, 210] }
+    private var unit: String { putting ? "ft" : "yd" }
+    private var reach: Double { putting ? 20 : 250 }
+    private var target: Int { targets[targetIndex] }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 18) {
+                Text("Target · \(target) \(unit)").font(palette.displayFont(.title))
+                GeometryReader { proxy in
+                    let width = proxy.size.width - 48
+                    ZStack(alignment: .topLeading) {
+                        Image(putting ? "ClubTerrace" : "ClubPendulum").resizable().scaledToFill()
+                            .frame(width: proxy.size.width, height: 132).clipped()
+                        Rectangle().fill(Color(red: 0.47, green: 0.65, blue: 0.34))
+                            .frame(height: 86).offset(y: 132)
+                        Ellipse().fill(palette.fairway).frame(width: 23, height: 7)
+                            .position(x: 24 + width * Double(target) / reach, y: 173)
+                        Image(systemName: "flag.fill").foregroundStyle(.red).font(.title)
+                            .position(x: 33 + width * Double(target) / reach, y: 158)
+                        PracticeBall(distance: width * (shot ?? 0) / reach, putting: putting, progress: progress)
+                    }
+                }
+                .frame(height: 218).clipShape(RoundedRectangle(cornerRadius: 12))
+                .accessibilityHidden(true)
+                if let shot, !playing {
+                    let difference = Int(shot.rounded()) - target
+                    Text(difference == 0 ? "On target!" : "\(abs(difference)) \(unit) \(difference < 0 ? "short" : "long")")
+                        .font(palette.displayFont(.title2))
+                }
+                Text("Full power · \(Int(reach)) \(unit)").clubLabel()
+                Slider(value: $power, in: 0...100, step: 1) { Text("Power") }
+                    .accessibilityValue("\(Int(power)) percent")
+                Button {
+                    progress = 0
+                    shot = reach * power / 100
+                    playing = true
+                } label: {
+                    Text("\(putting ? "Putt" : "Swing") · \(Int(power))%")
+                        .foregroundStyle(palette.linen)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.borderedProminent).tint(palette.fairway)
+                Button("Next target", systemImage: "arrow.right") {
+                    targetIndex = (targetIndex + 1) % targets.count
+                    shot = nil
+                }
+                .frame(minHeight: 44)
+                Text("Practice shots don’t count toward your scorecard.").font(.footnote)
+            }
+            .disabled(playing)
+            .foregroundStyle(palette.ink).padding().frame(maxWidth: 600)
+        }
+        .clubPage(palette)
+        .navigationTitle(putting ? "Putting Green" : "Driving Range")
+        .task(id: playing) {
+            guard playing else { return }
+            withAnimation(animated ? .easeOut(duration: 0.7) : nil) { progress = 1 }
+            if animated { try? await Task.sleep(for: .milliseconds(700)) }
+            playing = false
+        }
+    }
+}

@@ -23,6 +23,8 @@
 		F1B867E302D443BEB879B824 /* PosterDetails.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1B867E302D443BEB879B825 /* PosterDetails.swift */; };
 		56BEBB72C4674430A12226C5 /* ScoringView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50E2AE4E1C824F53B0671489 /* ScoringView.swift */; };
 		E35CF8529A23420E9375A001 /* ScoreReactionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E35CF8529A23420E9375A002 /* ScoreReactionView.swift */; };
+		E35CF8529A23420E9375A101 /* CountryClubView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E35CF8529A23420E9375A102 /* CountryClubView.swift */; };
+		E35CF8529A23420E9375A103 /* EstateMap.swift in Sources */ = {isa = PBXBuildFile; fileRef = E35CF8529A23420E9375A104 /* EstateMap.swift */; };
 		5821E6E224F448419F3767A3 /* HistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07410A20581747D4A7106827 /* HistoryView.swift */; };
 		62991090AECC46E186F14A0C /* CoursesAndImportViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00740000898C49CEB57C1875 /* CoursesAndImportViews.swift */; };
 		6FE982B5759A499FAB7E1F88 /* ScorecardApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83C20FE84D984AB297BF9040 /* ScorecardApp.swift */; };
@@ -50,6 +52,8 @@
 		4AECB84A20644AF1BCA05769 /* StatisticsAndTrendsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatisticsAndTrendsViews.swift; sourceTree = "<group>"; };
 		50E2AE4E1C824F53B0671489 /* ScoringView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScoringView.swift; sourceTree = "<group>"; };
 		E35CF8529A23420E9375A002 /* ScoreReactionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScoreReactionView.swift; sourceTree = "<group>"; };
+		E35CF8529A23420E9375A102 /* CountryClubView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountryClubView.swift; sourceTree = "<group>"; };
+		E35CF8529A23420E9375A104 /* EstateMap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EstateMap.swift; sourceTree = "<group>"; };
 		555C54AA61844B2A880E273E /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		61E2E417022B4878A940B41B /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		F1B867E302D443BEB879B821 /* HomeAtmosphere.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeAtmosphere.swift; sourceTree = "<group>"; };
@@ -101,6 +105,8 @@
 				C2F0589465B844889A6F183C /* NewRoundView.swift */,
 				50E2AE4E1C824F53B0671489 /* ScoringView.swift */,
 				E35CF8529A23420E9375A002 /* ScoreReactionView.swift */,
+				E35CF8529A23420E9375A102 /* CountryClubView.swift */,
+				E35CF8529A23420E9375A104 /* EstateMap.swift */,
 				6A447AB641F643D294C5BB37 /* ScorecardTableView.swift */,
 				07410A20581747D4A7106827 /* HistoryView.swift */,
 				4AECB84A20644AF1BCA05769 /* StatisticsAndTrendsViews.swift */,
@@ -233,6 +239,8 @@
 				7E07D12449FF4A39BD90629B /* NewRoundView.swift in Sources */,
 				56BEBB72C4674430A12226C5 /* ScoringView.swift in Sources */,
 				E35CF8529A23420E9375A001 /* ScoreReactionView.swift in Sources */,
+				E35CF8529A23420E9375A101 /* CountryClubView.swift in Sources */,
+				E35CF8529A23420E9375A103 /* EstateMap.swift in Sources */,
 				9F4B1E2BAD5B4DEA8E30C4FF /* ScorecardTableView.swift in Sources */,
 				5821E6E224F448419F3767A3 /* HistoryView.swift in Sources */,
 				C8FD95F92B414EBFA7E446BF /* StatisticsAndTrendsViews.swift in Sources */,

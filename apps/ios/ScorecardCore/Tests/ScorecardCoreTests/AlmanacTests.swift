@@ -3,6 +3,23 @@ import XCTest
 @testable import ScorecardCore
 
 final class AlmanacTests: XCTestCase {
+    func testCountryClubRoutingMatchesThePlayableCard() throws {
+        let ios = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let file = ios.appendingPathComponent("ScorecardApp/Resources/Assets.xcassets/CountryClub.dataset/CountryClub.json")
+        let club = try XCTUnwrap(CountryClub(data: Data(contentsOf: file)))
+        XCTAssertEqual(club.course.nines.map(\.totalPar), [36, 36])
+        XCTAssertEqual(club.course.tees.first?.yards.map { $0.reduce(0, +) }, [3360, 3520])
+        let round = GolfRules.makeRound(course: club.course, frontNineIndex: 1, backNineIndex: nil,
+                                        playerConfigs: [("Alex", "Club")])
+        XCTAssertEqual(round.courseHoleNumber(for: 7), 17)
+        XCTAssertEqual(round.par[7], 3)
+        XCTAssertEqual(round.players[0].yards[7], 150)
+        XCTAssertEqual(round.players[0].yards, club.holes.suffix(9).map(\.yards))
+        XCTAssertEqual(round.par, club.holes.suffix(9).map(\.par))
+        XCTAssertNil(CountryClub(data: Data("[]".utf8)))
+    }
+
     func testAutomaticChangesAtLocalGregorianMonthAndYearBoundaries() throws {
         let iso = ISO8601DateFormatter()
         let east = try XCTUnwrap(TimeZone(secondsFromGMT: 8 * 3600))

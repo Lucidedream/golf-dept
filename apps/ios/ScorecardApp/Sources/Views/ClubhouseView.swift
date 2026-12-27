@@ -51,6 +51,28 @@ struct ClubhouseView: View {
             }
             .listRowBackground(palette.stock)
 
+            if let club = CountryClubView.club {
+                Section {
+                    NavigationLink {
+                        CountryClubView(club: club, today: today, playerName: $playerName, openScoring: onStartEdit)
+                    } label: {
+                        VStack(spacing: 0) {
+                            Image("ClubTerrace").resizable().scaledToFit().accessibilityHidden(true)
+                            HStack {
+                                Image("ClubTurn").resizable().scaledToFit().frame(width: 36).accessibilityHidden(true)
+                                Text("Explore Golf Dept.").font(palette.displayFont(.title3))
+                                Spacer()
+                                Text("18 holes").font(.caption.bold())
+                            }
+                            .foregroundStyle(Color(red: 0.06, green: 0.24, blue: 0.2))
+                            .padding(10).background(Color(red: 0.99, green: 0.96, blue: 0.89))
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                    }
+                }
+                .listRowBackground(palette.stock)
+            }
+
             Section {
                 if let player, appState.playerGroups.count > 1 {
                     Picker("Player", selection: Binding(get: { player.name }, set: { playerName = $0 })) {
