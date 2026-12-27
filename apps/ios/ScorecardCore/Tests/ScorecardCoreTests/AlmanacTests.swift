@@ -32,6 +32,28 @@ final class AlmanacTests: XCTestCase {
         }
     }
 
+    func testOpeningWeatherFollowsLocalSeasonOrSelectedPreviewAcrossOpenWeek() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        for month in 1...12 {
+            let day = try XCTUnwrap(calendar.date(from: DateComponents(year: 2028, month: month, day: 1)))
+            let almanac = ClubAlmanac(on: day, timeZone: .gmt)
+            for selection in [nil, ClubTheme.warmHeritage, .monochrome] {
+                XCTAssertEqual(almanac.openingSeason(for: selection), almanac.current)
+            }
+            for preview in almanac.themes {
+                XCTAssertEqual(almanac.openingSeason(for: preview), preview)
+            }
+        }
+        let boundary = try XCTUnwrap(ISO8601DateFormatter().date(from: "2028-07-27T00:00:00Z"))
+        let lastSummerDay = ClubAlmanac(on: boundary.addingTimeInterval(-1), timeZone: .gmt)
+        let openWeek = ClubAlmanac(on: boundary, timeZone: .gmt)
+        XCTAssertEqual(lastSummerDay.openingSeason(for: nil), .summer)
+        XCTAssertEqual(openWeek.current, .summer)
+        XCTAssertEqual(openWeek.openingSeason(for: nil), .theOpen)
+        XCTAssertEqual(openWeek.openingSeason(for: .summer), .summer)
+    }
+
     func testEveryAlmanacMonthHasAnIllustratedClubhouseAndMatchingFlagData() throws {
         struct Atlas: Decodable {
             struct Flag: Decodable { let width: Double }
@@ -42,16 +64,19 @@ final class AlmanacTests: XCTestCase {
             .appendingPathComponent("../../../../../").standardizedFileURL
         let app = root.appendingPathComponent("apps/ios/ScorecardApp/Resources/Assets.xcassets")
         let shared = root.appendingPathComponent("shared/artwork/Golf.xcassets")
-        let data = try Data(contentsOf: app.appendingPathComponent("FlagPositions.dataset/FlagPositions.json"))
-        let atlas = try JSONDecoder().decode(Atlas.self, from: data)
-        let inventory = ClubTheme.allCases.flatMap(\.posters)
-        XCTAssertEqual(inventory.count, 39)
-        XCTAssertEqual(Set(inventory).count, inventory.count)
-        XCTAssertEqual(Set(inventory), Set(atlas.posters.keys))
-        for name in inventory {
-            let path = "\(name).imageset/\(name).jpg"
-            XCTAssertTrue([app, shared].contains { FileManager.default.fileExists(atPath: $0.appendingPathComponent(path).path) }, name)
-            XCTAssertTrue(atlas.posters[name]?.contains { $0.width > 0 } == true, name)
+        let sets = [("FlagPositions", ClubTheme.allCases.flatMap(\.classicPosters)),
+                    ("ParFlagPositions", ClubTheme.allCases.flatMap(\.posters))]
+        for (flags, inventory) in sets {
+            let data = try Data(contentsOf: app.appendingPathComponent("\(flags).dataset/\(flags).json"))
+            let atlas = try JSONDecoder().decode(Atlas.self, from: data)
+            XCTAssertEqual(inventory.count, 39)
+            XCTAssertEqual(Set(inventory).count, inventory.count)
+            XCTAssertEqual(Set(inventory), Set(atlas.posters.keys))
+            for name in inventory {
+                let path = "\(name).imageset/\(name).jpg"
+                XCTAssertTrue([app, shared].contains { FileManager.default.fileExists(atPath: $0.appendingPathComponent(path).path) }, name)
+                XCTAssertTrue(atlas.posters[name]?.contains { $0.width > 0 } == true, name)
+            }
         }
         XCTAssertTrue(ClubTheme.warmHeritage.posters.isEmpty && ClubTheme.monochrome.posters.isEmpty)
         for year in [2018, 2020, 2027, 2028] {

@@ -48,7 +48,7 @@ struct HomeAtmosphere: View {
                 TimelineView(.animation(minimumInterval: 1.0 / 24)) { tick in
                     frame(at: tick.date.timeIntervalSinceReferenceDate)
                 }
-            } else if theme.isMajor && photo == theme.posters.first {
+            } else if theme.isMajor && photo == theme.classicPosters.first {
                 // The shared Major JPEGs retain the older X4 art. Keep iOS corrections even at rest.
                 frame(at: nil)
             }
@@ -77,7 +77,7 @@ struct HomeAtmosphere: View {
             var print = context
             print.scaleBy(x: size.width / 1440, y: size.height / 612)
             PosterFlags.draw(photo, in: print, time: time)
-            if let time { PosterDetails(context: print, time: time).draw(photo) }
+            if let time { PosterDetails(photo, context: print, time: time).draw() }
             guard let time else { return }
             if theme == .frost {
                 let center = CGPoint(x: size.width * (0.45 + 0.09 * sin(time * 0.31)),
