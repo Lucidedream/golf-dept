@@ -406,6 +406,7 @@ struct HomeView: View {
 
     private var hero: some View {
         let frameInset: CGFloat = 10
+        let artInset = HomePhotoDeck.isPoster(photo) ? frameInset - 2 : 0
         return Button {
             if appState.activeRound == nil {
                 path.append(.newRound)
@@ -420,8 +421,25 @@ struct HomeView: View {
                     .contrast(palette.isMonochrome ? 1.08 : 1)
                     .overlay { HomeAtmosphere(theme: palette.theme, photo: photo) }
                     // The poster already has a fine printed border just inside the artwork.
-                    .padding(HomePhotoDeck.isPoster(photo) ? frameInset - 2 : 0)
+                    .padding(artInset)
                     .accessibilityHidden(true)
+                if appState.activeRound == nil {
+                    // Leave room for Par's shoes and putter at the bottom of these prints.
+                    let overlap: CGFloat = photo == "ParClubPoster2" || photo == "ParHeartPoster2" ? 8 : 18
+                    HStack(spacing: 8) {
+                        Text("Tee Off").font(palette.displayFont(.title3))
+                        Image(systemName: "arrow.right").font(.subheadline.bold())
+                    }
+                    .foregroundStyle(palette.fairway)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 7)
+                    .background(palette.linen, in: Capsule())
+                    .overlay { Capsule().inset(by: 3).stroke(palette.fairway, lineWidth: 0.75) }
+                    .padding(.top, -artInset - overlap)
+                    .padding(.bottom, frameInset)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Tee off, start a new round")
+                }
                 if let club = ClubAlmanac.clubhouse(in: photo) {
                     Text("Pictured: \(club.name) · \(club.location)")
                         .font(.caption2.weight(.medium))
@@ -431,10 +449,10 @@ struct HomeView: View {
                         .padding(.horizontal, frameInset)
                         .padding(.bottom, 3)
                 }
-                VStack(alignment: .leading, spacing: 12) {
-                    if let round = appState.activeRound {
-                        let player = round.players[round.currentPlayer]
-                        let thru = GolfStats.thru(round, player.score)
+                if let round = appState.activeRound {
+                    let player = round.players[round.currentPlayer]
+                    let thru = GolfStats.thru(round, player.score)
+                    VStack(alignment: .leading, spacing: 12) {
                         HStack {
                             palette.emblem(size: 24, onCover: true)
                             Text(appState.isEditingArchivedRound ? "Resume Editing" : "Resume Round")
@@ -470,17 +488,10 @@ struct HomeView: View {
                                 Image(systemName: "arrow.right")
                             }.font(.subheadline)
                         }
-                    } else {
-                        HStack {
-                            palette.emblem(size: 28, onCover: true)
-                            Text("Start New Round").font(palette.displayFont(.title2))
-                            Spacer()
-                            Image(systemName: "arrow.right").font(.title3)
-                        }
                     }
+                    .padding(frameInset + 13)
+                    .clubCover(palette, frameInset: frameInset)
                 }
-                .padding(frameInset + 13)
-                .clubCover(palette, frameInset: frameInset)
             }
             .multilineTextAlignment(.leading)
             .background(palette.fairway)
