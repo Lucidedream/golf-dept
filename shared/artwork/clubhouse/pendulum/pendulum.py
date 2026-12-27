@@ -1,17 +1,21 @@
-"""Original Golf Dept. print. Run from this directory with python3 and rsvg-convert."""
+"""Original Golf Dept. print. Run with python3; ../press.py lists what it needs."""
 import math
+import sys
 from pathlib import Path
 from random import Random
-from subprocess import run
 from xml.sax.saxutils import escape
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+from building import clubhouse  # noqa: E402
+from press import publish  # noqa: E402
+
 PAPER, INK, RED, GOLD = '#fcf3dc', '#103f35', '#ba4029', '#b48643'
 FONT = 'Georgia,serif'
 SANS = 'Avenir Next,Helvetica,sans-serif'
 W, H = 1800, 900
 pin = (10, math.sqrt(150**2-10**2))
-landing = (-12, 140.5)
+landing = (-15, 127)
 bell = (32, 163)
 pines = [(-29,182,1), (-19,185,.72), (21,188,.87)]
 
@@ -36,16 +40,14 @@ def rect(x,y,w,h,fill,extra=''):
 def group(name, parts, transform=''):
     return f'<g id="{name}" transform="{transform}">\n' + '\n'.join(parts) + '\n</g>'
 
-def write(name,w,h,content,title,description,scale=1):
+def write(name,w,h,content,title,description,*exports):
     text = f'''<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="{w}" height="{h}" viewBox="0 0 {w} {h}" role="img">
 <title>{title}</title>
 <desc>{description}</desc>
 {content}
 </svg>
 '''
-    source = HERE / (name+'.svg')
-    source.write_text(text)
-    run(['rsvg-convert', '-w', str(round(w*scale)), '-o', HERE/(name+'.png'),source],check=True)
+    publish(HERE/(name+'.svg'), text, exports, small=name in ('plan', 'mark'))
 
 def grain():
     rng = Random(345)
@@ -67,37 +69,6 @@ def bell_frame():
         <path d="M-23-6h-8v6h8M31-6h-8v6h8" fill="#63442e"/>
     </g>'''
 
-def pavilion():
-    marks = [
-        path("M-143-9H142L169 2H-158Z","#143e34"),
-        rect(-130,-63,260,59,"#ffecc6"),
-        path("M-144-64L-111-96H109L143-64Z","#225746"),
-        path("M-144-64L-111-96H109L97-85H-100Z","#36715b"),
-        path("M94-96H111L144-64H72Z","#103e36"),
-        line("M-144-64H143","#d8a050",4),
-    ]
-    for i in [-5,-4,-3,-2,2,3,4,5]:
-        x=i*22-9
-        marks.extend([path(f"M{x}-7v-22q0-8 9-8t9 8v22Z","#215748"),
-                      rect(x,-59,18,15,"#184c40"),
-                      line(f"M{x+9}-59v15m-9-8h18","#ffe2a5",1.8),
-                      line(f"M{x+4}-29v21","#517963",2)])
-    marks.extend([rect(-134,-42,268,3,"#c78d45"),
-                  rect(-33,-81,66,77,"#fdf2ce"),
-                  path("M-38-82L0-108L38-82Z","#155143"),
-                  path("M0-108L38-82H19Z","#0a322c"),
-                  line("M-38-82H38M-34-36H34","#ba8544",3),
-                  circle(0,-59,18,INK,'stroke="#cd974a" stroke-width="2.8"'),
-                  line("M-12-59H0L8.32-55.55","#fff3ce",3.3),
-                  circle(0,-59,2.45,"#ffcc70"),
-                  path("M-10-4V-21A10 10 0 0 1 10-21V-4ZM-26-4V-30H-15V-4ZM15-4V-30H26V-4Z","#184639"),
-                  line("M0-30V-4M-26-20H-15M15-20H26","#ffdd99",2),
-                  path("M-14-4H14L23 1H-23Z","#e6bd75"),
-                  line("M0-108V-125",INK,2.3),
-                  circle(0,-126,2.7,"#d39c43"),
-                  line("M-9-118H11M-5-122L-11-118L-5-114",INK,1.9)])
-    return group("pavilion",marks)
-
 def wind_pine():
     dark="#0b392e"
     boughs=[]
@@ -115,14 +86,14 @@ def wind_pine():
     <path d="M19-137L96-155L112-172M-40-124L-79-137M-5-188L-47-213M11-225L-21-245M2-189L104-204M-34-178L-63-186" stroke="{dark}" stroke-width="4" stroke-linecap="round" fill="none"/>
     {''.join(boughs)}</g>'''
 
-def grove(seed, start, end, level, stride, scale, colors):
+def grove(seed, start, end, level, stride, scale, colors, flip=1):
     rng=Random(seed)
     elements=[]
     for x in range(start,end,stride):
         y=level(x)
         h=rng.uniform(.55,1.16)*scale
         ink, mid, light = rng.choice(colors)
-        elements.append(f'''<g transform="translate({x} {round(y,2)}) scale({h:.3f})">
+        elements.append(f'''<g transform="translate({x} {round(y,2)}) scale({flip*h:.3f} {h:.3f})">
         <path d="M-31 0L-5-4L-7-58L-34-93L-6-67L-4-109L2-107L3-54L41-99L6-43L9-8L67 1Z" fill="{ink}"/>
         <path d="M-55-76C-85-82-79-118-58-123C-55-148-26-156-12-147C3-162 36-158 48-137C78-140 88-103 62-89C58-76 38-72 27-77C16-61-7-61-17-71C-30-65-47-67-55-76Z" fill="{mid}"/>
         <path d="M-70-91C-82-103-76-120-58-123C-52-144-36-153-12-147C0-161 22-157 30-151Q5-150 3-134Q-20-134-22-120Q-41-119-43-103Q-63-104-70-91Z" fill="{light}"/>
@@ -146,18 +117,23 @@ def fescue(seed,x1,x2,level,count,height,palette):
         shapes.append(path(''.join(blades),color))
     return ''.join(shapes)
 
-def view():
-    ridge = lambda x: 348 - (x-850)**2*.00013
-    green="M303 536C357 501 404 445 511 420C625 392 683 409 781 419C918 431 1096 386 1202 429C1301 467 1303 519 1195 533C1106 545 1091 484 960 502C889 512 862 549 754 559C581 575 481 549 303 536Z"
-    a=[f'''<defs>
+GREEN = "M303 536C357 501 404 445 511 420C625 392 683 409 781 419C918 431 1096 386 1202 429C1301 467 1303 519 1195 533C1106 545 1091 484 960 502C889 512 862 549 754 559C581 575 481 549 303 536Z"
+
+def definitions():
+    return [f'''<defs>
     <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#63a7af"/><stop offset=".66" stop-color="#c3d9b1"/><stop offset="1" stop-color="#ffdf93"/></linearGradient>
     <linearGradient id="green" x1=".1" x2=".78" y1=".35" y2=".54"><stop stop-color="#f0e499"/><stop offset=".37" stop-color="#d5d881"/><stop offset="1" stop-color="#bbce73"/></linearGradient>
     <linearGradient id="approach" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#a8c46d"/><stop offset="1" stop-color="#42774d"/></linearGradient>
     <linearGradient id="sand" x2=".2" y2="1"><stop stop-color="#d9924e"/><stop offset=".38" stop-color="#edbd70"/><stop offset="1" stop-color="#ffebaf"/></linearGradient>
     <clipPath id="teeFrame"><rect width="1800" height="900"/></clipPath>
-    <clipPath id="putting"><path d="{green}"/></clipPath>
-    {pavilion()}{wind_pine()}{bell_frame()}{grain()}
-    </defs>''','<g clip-path="url(#teeFrame)">']
+    <clipPath id="putting"><path d="{GREEN}"/></clipPath>
+    {clubhouse()}{wind_pine()}{bell_frame()}{grain()}
+    </defs>''']
+
+def backdrop():
+    """Sky, clubhouse ridge and trees, shared with the pin on the club's second board."""
+    ridge = lambda x: 348 - (x-850)**2*.00013
+    a=[]
     a.extend([rect(0,0,1800,500,"url(#sky)"),
               circle(1180,158,112,"#ffedb0"),
               path("M-10 163L239 147Q323 144 379 126Q451 104 514 127L657 147L772 152L615 159L496 155L371 167Z M1167 208L1468 185L1675 191L1801 165V206Z","#fff3ce",'opacity=".51"'),
@@ -177,7 +153,7 @@ def view():
     autumn=[("#153d31","#7e4330","#ad5830"),("#274936","#b66530","#d09445"),("#163a2f","#506d3e","#8e9148"),
             ("#1b4537","#bf772c","#e6a93c"),("#174b3c","#8d692e","#d68634")]
     a.append(grove(43,1186,1850,lambda x:325-(x-1100)*.16,66,.96,autumn))
-    a.append(grove(132,-22,355,lambda x:243+x*.18,60,1.15,autumn))
+    a.append(grove(132,-22,355,lambda x:243+x*.18,60,1.15,autumn,flip=-1))
     a.extend([path("M-10 167Q124 270 327 286Q608 362 787 377Q1082 399 1300 339Q1544 276 1810 215V662H0Z","#486e3d"),
               path("M-10 218Q277 357 523 329Q700 344 900 400Q1142 455 1500 330Q1666 289 1802 294V602H0Z","#82a24e"),
               path("M-1 305C325 416 586 292 815 406Q576 341 383 470L0 514Z","#acc263"),
@@ -185,6 +161,10 @@ def view():
               path("M958 409Q1330 385 1517 332Q1676 283 1800 286Q1702 302 1464 368Q1310 413 1054 418Z","#ccbd62"),
               path("M1800 277C1604 285 1590 336 1492 372C1428 397 1340 396 1269 422L1262 441C1349 406 1439 409 1507 382C1600 337 1634 294 1800 284Z","#edd49a"),
               path("M-15 422Q214 462 405 424Q586 351 787 409C937 447 1164 348 1310 438Q1428 491 1536 448L1810 335V906H0Z","#648d47")])
+    return a
+
+def view():
+    a=definitions()+['<g clip-path="url(#teeFrame)">']+backdrop()
     a.extend([path("M0 495C292 532 318 428 510 401Q648 369 810 429Q650 396 526 439T176 599H0Z","#c7cb71"),
               path("M0 501Q239 521 404 430C325 537 141 538 0 642Z","#8ba248"),
               path("M0 620C276 609 320 448 548 407C887 377 1140 357 1316 468Q1443 585 1800 407V853H0Z","#b3c663"),
@@ -192,7 +172,7 @@ def view():
     # Broad mowing ribbons turn with the running approach, never a straight causeway.
     a.append(path("M0 891C401 749 406 595 367 545L430 544C512 648 348 776 163 900Z M354 900C561 761 570 629 528 542L604 550Q760 741 573 900Z M800 900Q835 720 698 548L774 554Q920 697 1065 900Z M1355 900Q1136 709 912 531L984 543Q1559 801 1632 900Z","#c0cf72",'opacity=".25"'))
     a.extend([path("M0 521Q118 467 281 460Q451 390 655 398C363 400 372 558 106 624Z","#d4d478"),
-              path(green,"url(#green)"),
+              path(GREEN,"url(#green)"),
               '<g clip-path="url(#putting)">',
               path("M239 549Q451 492 538 405Q449 503 364 552ZM438 576Q636 492 664 391Q677 483 535 579ZM635 586Q809 476 832 393Q825 483 742 591ZM821 580Q974 465 1034 388Q1015 470 951 572ZM1064 573Q1104 466 1230 399L1276 419Q1154 486 1151 571Z","#fff2b3",'opacity=".29"'),
               path("M379 495C580 359 718 450 807 464S974 463 1068 428C918 511 813 479 681 442Q560 415 379 495Z","#fff2ad",'opacity=".62"'),
@@ -219,7 +199,7 @@ def view():
               path("M828 651Q1023 569 1162 622Q1366 717 1665 472L1800 648L1800 836Q1562 895 1262 709Q1039 590 828 651Z","#679148"),
               path("M1453 630Q1684 438 1800 401V730Q1605 786 1336 674Z","#447343")])
     a.append(group("pin",[
-        path("M1056 475L1145 475L1178 481L1059 478Z","#829450"),
+        path("M1058 474L956 491L934 499L1059 478Z","#829450",'id="pin-shadow"'),
         '<ellipse cx="1058" cy="476" rx="9" ry="3.2" fill="#15382e"/>',
         line("M1058 475V330",INK,3.6),
         line("M1058 454V421M1058 391V366","#ffedc0",3.7),
@@ -261,12 +241,12 @@ def view():
                      path("M25-115Q18-131 36-138Q56-132 42-120Q40-110 25-115Z",rng.choice(["#e7a033","#c35928","#efb043"]))+
                      line("M29-132l6-3","#ffe1a2",3)+'</g>')
     a.append(group("tee",[
-        path("M813 849L979 853L1035 849L853 839Z","#416d39"),
+        path("M842 846L752 871L722 886L779 880L846 852Z","#416d39",'id="ball-shadow"'),
         path("M829 822H849L841 852H837Z","#d7a95e"),
         path("M833 829L844 828L842 839Z","#7d6233"),
         circle(839,805,24,"#fef6d7"),
-        path("M859 791Q863 819 831 821Q838 837 858 820Q870 805 859 791Z","#dfcca0"),
-        *[circle(x,y,2,"#cbb985") for x,y in [(824,811),(830,817),(833,807),(838,815),(842,805),(846,812),(851,802)]]
+        path("M819 791Q815 819 847 821Q840 837 820 820Q808 805 819 791Z","#dfcca0"),
+        *[circle(x,y,2,"#cbb985") for x,y in [(854,811),(848,817),(845,807),(840,815),(836,805),(832,812),(827,802)]]
     ]))
     a.append(rect(0,0,W,H,"url(#paper)"))
     a.append('</g>')
@@ -359,7 +339,7 @@ def plan():
         a.append(line(f"M{x} {y}l4.5 -2.2","#356549",.67,'marker-end="url(#feedtip)"'))
     # Both lines terminate at the same centre; only the right-hand carry crosses sand.
     target=f"{pin[0]} {pin[1]:.4f}"
-    feed=f"M0 0L{landing[0]} {landing[1]}C-13 152-3 158 {target}"
+    feed=f"M0 0L{landing[0]} {landing[1]}C-19 139-20 155-8 156C4 157 6 154 {target}"
     direct="M0 0L"+target
     a.extend([line(feed,PAPER,1.9),line(feed,INK,1.04),line(direct,PAPER,1.98),
               line(direct,RED,1.12,'stroke-dasharray="1.15 2.1"'),
@@ -376,15 +356,15 @@ def plan():
     a.extend([txt(11,40,"17   /   THE PENDULUM",17,RED,weight=800,spacing=2.3),
               txt(11,85,"The line in.",38,INK,FONT,style="italic"),
               draw_label(12,188,"CLOCK PAVILION",["Three pines on","the home ridge."],(-6,192)),
-              draw_label(12,324,"HIGH SHOULDER",["Land left at 141 yd.","Let the slope feed it."],(-14,140.5)),
-              draw_label(12,470,"RUNNING LANE",["The left side is open.","Short leaves a long putt."],(-10.08,118)),
-              draw_label(12,687,"THE BANK",["Solid line: land left,","then run it in."],(-6.4,75),color=INK),
+              draw_label(12,324,"THE BANK",["The high left shoulder","swings the ball right."],(-20,152)),
+              draw_label(12,470,"RUNNING LANE",["Land short at 128 yd.","It runs up to the bank."],landing),
+              draw_label(12,687,"THE SAFE LINE",["Solid line: land left,","then run it in."],(-15*75/127,75)),
               draw_label(935,110,"BELL  /  TO 18",["On the walk out."],(32,163),"right"),
               draw_label(935,228,"PIN SHELF",["150 yd from the tee."],(12,149.5),"right",RED),
               draw_label(935,354,"MOWN HOLLOW",["A run-off for the","miss to the right."],(31,144),"right"),
               draw_label(935,477,"CRESCENT",["Deep sand in front.","Clear it at 141 yd."],(16,137),"right"),
               draw_label(935,678,"THE CARRY",["Dotted line: fly","the sand to the pin."],(5,75),"right",RED),
-              txt(937,813,"WIND   W → E",15,INK,weight=800,spacing=1.7),
+              txt(937,813,"WIND W TO E",15,INK,weight=800,spacing=1.7),
               line("M939 845H1101L1081 836M1101 845L1081 854",INK,3),
               line("M959 835H1012M930 856H997",GOLD,1.8),
               txt(12,897,"YARDS",15,INK,weight=800,spacing=1.7),
@@ -426,10 +406,10 @@ def board(tee, diagram):
               txt(1242,1325,"Borrow the bank.",63,INK,FONT,style="italic",spacing=-2)])
     for i,t in enumerate(["The seventeenth sits in a fold of dry ground",
                            "between the links and the clubhouse ridge.",
-                           "Aim left of the sand. A ball landing on the",
-                           "high shoulder will gather pace and swing",
-                           "right across the green. Leave it short and",
-                           "you have a long putt home."]):
+                           "Land short and left of the sand, 128 yards",
+                           "out. The firm ground runs up to the bank,",
+                           "and the bank swings the ball right across",
+                           "the green to the pin."]):
         a.append(txt(1248,1385+i*39,t,26,INK,FONT,weight=400))
     a.extend([txt(1248,1649,"Or take on the crescent.",35,INK,FONT,style="italic"),
               txt(1248,1699,"The straight shot needs 141 yards of carry.",26,INK,FONT,weight=400),
@@ -451,10 +431,9 @@ def board(tee, diagram):
 if __name__ == "__main__":
     tee, diagram = view(), plan()
     write("tee-view",W,H,tee,"The Pendulum — No. 17, Golf Dept. Country Club",
-          "A dry, sheltered par three from the tee. A high left shoulder sweeps right to a small red flag, with a single crescent of sand in front. A brass bell marks the walk out.",1.6)
+          "A dry, sheltered par three from the tee. A high left shoulder sweeps right to a small red flag, with a single crescent of sand in front. A brass bell marks the walk out.",("tee-view",2880))
     write("plan",1160,1032,diagram,"The Pendulum — Yardage book",
-          "Tee at bottom. Solid route lands on the elevated left shoulder and bends to the flag. The dotted carry crosses a single deep front-right crescent. Both routes end at the same pin.",1.75)
-    write("mark",240,180,group("swing",[badge(INK)],"translate(120 94)"),"The Swing","A golf ball swings on a pendulum above an engraved arc.",3)
+          "Tee at bottom. Solid route lands short at 128 yards, runs up the high left shoulder and bends to the flag. The dotted carry crosses a single deep front-right crescent. Both routes end at the same pin.",("plan",2030))
+    write("mark",240,180,group("swing",[badge(INK)],"translate(120 94)"),"The Swing","A golf ball swings on a pendulum above an engraved arc.",("mark",720))
     write("board",1920,2210,board(tee,diagram),"Golf Dept. Country Club — The Pendulum",
-          "The seventeenth hole. Par three, 150 yards. Tee illustration, scaled yardage book and one-color mark.")
-    run(["rsvg-convert","-w","1120","-o",HERE/"preview.png",HERE/"board.svg"],check=True)
+          "The seventeenth hole. Par three, 150 yards. Tee illustration, scaled yardage book and one-color mark.",("board",1920),("preview",1120))
