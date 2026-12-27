@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1120 1200" width="1120" height="1200">
+  <title>Par 5 — the big hitter</title>
+  <defs>
+    <path id="script" fill="#fef9f5" stroke="none" fill-rule="evenodd" d="
+      M20 69 Q28 46 40 21 C31 22 30 17 38 13 Q65 -2 70 12 C77 30 54 43 41 47 Q37 48 31 66 Q29 70 20 69Z
+      M43 37 Q49 20 49 19 Q42 17 51 15 Q67 11 59 24 Q53 33 43 37Z
+      M65 58 C54 46 68 26 80 24 Q88 22 97 26 C96 30 84 50 91 48 L105 24 Q121 30 124 39 Q112 61 121 54 C134 61 115 73 107 67 Q100 62 113 42 Q111 32 105 45 Q87 69 77 58 Q71 62 65 58Z
+      M70 48 Q69 40 79 34 Q86 29 81 41 Q71 55 70 48Z"/>
+    <path id="five" d="M285 139 Q287 122 304 122 L735 123 Q764 123 764 146 L763 258 Q763 275 740 277 L456 279 L449 353 Q498 332 577 338 C697 344 767 427 768 547 C769 716 653 799 477 796 C380 795 277 769 218 708 Q203 693 218 669 L286 571 Q302 551 320 567 Q380 620 469 622 C530 624 570 596 569 550 C568 498 530 477 477 477 Q406 478 350 511 Q334 522 312 507 L256 468 Q238 456 243 436Z"/>
+    <g id="shoe" stroke-width="15">
+      <path d="M-9 73 Q-11 20 15 9 Q72 -15 110 13 L146 6 Q176 2 194 35 Q209 54 246 56 Q322 60 335 116 Q345 154 306 171 Q245 198 105 171 L11 170 Q-13 166 -13 142Z" fill="#104a2a"/>
+      <path d="M5 131 C104 118 242 164 323 122 Q326 146 295 153 Q236 176 110 154 L5 152Z" stroke="none"/>
+      <path d="M206 116 Q219 74 252 75 Q304 81 315 110 Q259 126 206 116Z" stroke="none"/>
+      <path fill="none" stroke="#fef9f5" stroke-width="12" d="M105 49 Q131 32 158 32 L119 65 Q149 49 175 49 L140 80 Q164 65 191 68 L163 96"/>
+      <path d="M48 68 Q67 42 78 74 Q84 103 58 101 Q36 96 48 68Z" stroke="none"/>
+    </g>
+    <g id="leg">
+      <path fill="#d24428" d="M-49 -160 H54 L48 17 L-41 26Z"/>
+      <path d="M-58 -11 Q-37 4 43 -5 Q76 -13 69 17 Q71 35 58 42 Q72 58 53 80 L51 110 H-48 L-50 78 Q-72 61 -59 43 Q-80 29 -74 8 Q-73 -4 -58 -11Z"/>
+      <path d="M-49 40 Q-10 57 49 35" stroke="#d24428" stroke-width="15"/>
+      <path fill="none" d="M-51 72 Q-3 88 39 69" stroke-width="11"/>
+    </g>
+  </defs>
+  <g stroke="#104a2a" fill="#fef9f5" stroke-linejoin="round" stroke-linecap="round" stroke-width="17">
+    <g id="stance">
+      <use xlink:href="#leg" transform="translate(358 906) rotate(15)"/>
+      <use xlink:href="#leg" transform="translate(623 881) rotate(-9)"/>
+      <use xlink:href="#shoe" transform="translate(429 992) scale(-1 1) rotate(-4)"/>
+      <use xlink:href="#shoe" transform="translate(529 976) rotate(4) scale(.93 1)"/>
+      <path d="M358 851 Q371 845 389 852" fill="none" stroke-width="10"/>
+    </g>
+    <g id="left-arm">
+      <path d="M290 421 Q267 405 215 457 Q173 501 155 589 Q152 619 161 640 L209 651 Q245 525 300 501 L343 466Z" fill="#d24428"/>
+    </g>
+    <g id="right-arm">
+      <path d="M727 453 Q824 428 911 339 L976 387 Q893 517 759 546Z" fill="#d24428"/>
+      <path d="M762 488 Q854 452 880 418" fill="none" stroke-width="10"/>
+    </g>
+    <g id="numeral">
+      <path fill="#104a2a" d="M302 152 L755 131 L804 175 Q822 188 821 211 L820 307 Q819 333 797 335 L510 337 L510 390 Q672 304 774 439 Q864 553 810 692 Q744 861 543 855 Q348 853 272 769 L218 707 L294 619 L405 675 L589 650 L609 540 Q548 472 405 560 Q383 572 353 552 L275 494 Q238 469 247 438Z"/>
+      <use xlink:href="#five"/>
+    </g>
+    <g id="cap" transform="translate(-19 5) rotate(-2 484 133)">
+      <path fill="#d24428" d="M310 126 Q304 62 356 30 Q407 6 484 18 Q541 14 577 44 Q617 67 622 116 L517 146 L322 166Z"/>
+      <path fill="none" d="M407 23 Q343 39 356 133" stroke-width="13"/>
+      <ellipse cx="385" cy="84" rx="7" ry="13" stroke-width="8"/>
+      <path fill="#d24428" d="M286 162 Q302 126 339 121 Q443 91 565 97 Q654 97 702 137 C728 154 699 166 663 158 Q594 147 533 148 Q422 149 278 219 Q265 222 268 208Z"/>
+      <path d="M619 153 Q681 154 704 157 Q689 180 668 175Z" stroke-width="10"/>
+      <use xlink:href="#script" transform="translate(444 24) rotate(-4) scale(.89)"/>
+    </g>
+    <g id="glasses" stroke-width="14">
+      <path d="M430 185 Q465 178 485 189" fill="none"/>
+      <path d="M367 206 Q359 149 392 142 Q431 131 440 195 Q448 247 415 256 Q374 264 367 206Z"/>
+      <path d="M469 198 Q458 141 495 136 Q531 128 541 184 Q553 241 518 250 Q478 259 469 198Z"/>
+      <path stroke="none" fill="#104a2a" d="M430 167 Q409 162 403 192 Q399 232 423 238 Q445 236 438 194Z M532 159 Q503 149 507 197 Q512 234 533 224 Q548 211 536 175Z"/>
+      <path fill="none" d="M310 276 L358 321 M324 265 Q348 290 359 301 M311 308 L350 267 M329 322 L369 280" stroke-width="7"/>
+      <path fill="#104a2a" d="M378 288 Q408 310 436 283 Q412 335 378 288Z" stroke-width="5"/>
+    </g>
+    <g id="left-glove" stroke-width="15">
+      <path d="M151 629 Q127 659 104 692 Q68 713 83 740 Q97 757 116 736 Q75 802 111 813 Q125 857 161 839 Q206 860 224 819 C244 812 248 789 241 766 Q260 715 215 649Z"/>
+      <path fill="none" d="M109 812 L131 760 M159 838 Q152 818 167 779 M221 820 Q206 817 209 788 M240 759 Q223 720 204 722 Q178 724 157 707 M117 734 L135 705"/>
+      <path d="M130 641 Q123 622 151 605 Q174 598 216 623 Q250 640 228 668 Q217 684 194 669 Q177 656 148 658 Q123 658 130 641Z"/>
+      <path d="M149 700 Q162 683 195 699" fill="none" stroke-width="9"/>
+    </g>
+    <g id="driver" stroke-width="13">
+      <path d="M971 390 L995 390 L1018 1033 L1000 1035Z"/>
+      <path d="M956 259 Q976 242 1000 255 L1003 505 Q986 516 963 509Z" fill="#d24428"/>
+      <path fill="none" d="M972 430 L1000 451 M968 461 L997 483" stroke-width="8"/>
+      <path fill="#104a2a" d="M996 1008 L1021 1008 L1038 1041 Q1097 1069 1095 1118 Q1096 1166 1034 1174 L930 1176 Q890 1176 877 1152 Q870 1109 894 1071 Q921 1039 979 1044Z"/>
+      <path d="M1009 1021 L1014 1047 Q1053 1060 1065 1084 Q1002 1055 919 1071 Q937 1055 994 1056Z" stroke="none"/>
+      <path d="M896 1103 Q983 1086 1010 1112 Q1017 1135 994 1154 H914 Q892 1151 896 1103Z" fill="#d24428" stroke="none"/>
+      <path d="M909 1117 H988 M909 1137 H982" stroke-width="7" fill="none"/>
+      <path d="M1025 1146 Q1069 1131 1072 1105" stroke="#fef9f5" stroke-width="9" fill="none"/>
+    </g>
+    <g id="right-glove" stroke-width="14">
+      <path d="M896 308 Q899 263 936 248 Q951 228 978 236 Q1017 222 1033 251 Q1069 251 1074 288 L1078 340 Q1083 366 1055 368 Q1057 398 1027 396 Q1011 421 986 405 Q967 389 963 337 Q947 378 901 373Z"/>
+      <path d="M969 266 Q950 294 964 348 M1025 265 Q1013 312 1029 392 M1053 278 Q1043 318 1055 367" stroke-width="12" fill="none"/>
+      <path d="M921 326 Q971 302 987 332 Q991 353 970 364 Q931 385 903 373" stroke-width="13"/>
+      <path d="M891 293 Q917 284 921 308 Q921 348 949 372 Q976 404 938 420 Q920 424 891 387 Q858 342 891 293Z"/>
+    </g>
+  </g>
+</svg>

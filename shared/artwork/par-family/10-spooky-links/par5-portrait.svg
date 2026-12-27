@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="80 -66 940 940" width="1024" height="1024"><title>Par 5 portrait / Spooky Links</title>
+<rect x="0" y="-100" width="1200" height="1200" fill="#b7a2d7"/>
+<defs><path id="num" fill-rule="evenodd" d="M322 172 L728 160 C752 160 762 174 760 196 L753 304 C751 324 740 332 720 333 L484 340 C466 341 456 349 454 366 L450 402 C449 420 460 425 477 420 C650 380 808 446 812 604 C816 756 690 832 524 832 C404 832 312 806 256 764 C238 750 238 735 246 718 L282 648 C291 632 307 628 325 638 C400 680 476 694 540 684 C602 674 632 644 629 602 C625 552 566 526 494 536 C446 543 412 562 376 558 C318 550 281 536 280 504 L294 200 C295 180 304 173 322 172Z"/></defs><g fill="#fef9f5" stroke="#261c34" stroke-linejoin="round" stroke-linecap="round" stroke-width="17">
+<g id="depth" fill="#261c34">
+<use xlink:href="#num" x="4" y="7"/>
+<use xlink:href="#num" x="9" y="14"/>
+<use xlink:href="#num" x="14" y="22"/>
+<use xlink:href="#num" x="18" y="29"/>
+<use xlink:href="#num" x="23" y="36"/>
+<use xlink:href="#num" x="28" y="44"/>
+<use xlink:href="#num" x="32" y="51"/>
+<use xlink:href="#num" x="37" y="58"/>
+<use xlink:href="#num" x="42" y="66"/>
+<use xlink:href="#num" x="46" y="73"/>
+<use xlink:href="#num" x="51" y="80"/>
+<use xlink:href="#num" x="56" y="88"/>
+</g>
+<path d="M336 588 L358 654 Q500 700 630 640 V560Z" fill="#261c34"/><use xlink:href="#num"/>
+<clipPath id="cloth"><path d="M250 744 C330 794 420 812 530 808 C680 800 780 740 812 622 C858 660 878 730 872 786 C850 880 740 936 590 936 C450 936 350 902 306 846Z"/></clipPath><g id="outfit"><path d="M250 744 C330 794 420 812 530 808 C680 800 780 740 812 622 C858 660 878 730 872 786 C850 880 740 936 590 936 C450 936 350 902 306 846Z" fill="#4a3560"/><g clip-path="url(#cloth)"><path d="M396 580 L250 744 C330 794 420 812 530 808 C680 800 780 740 812 622 L846 510" transform="translate(0 14)" fill="none" stroke="#261c34" stroke-width="44" stroke-linecap="butt"/>
+<path d="M396 580 L250 744 C330 794 420 812 530 808 C680 800 780 740 812 622 L846 510" transform="translate(0 10)" fill="none" stroke="#fe852e" stroke-width="28" stroke-linecap="butt"/>
+<path d="M538 860 C470 862 410 848 364 826 M588 859 C670 852 730 820 786 772" fill="none" stroke="#fff5dd" stroke-width="14"/>
+<path d="M538 892 C470 894 410 880 364 858 M588 891 C670 884 730 852 786 804" fill="none" stroke="#fff5dd" stroke-width="14"/>
+<path d="M538 922 C470 924 410 910 364 888 M588 921 C670 914 730 882 786 834" fill="none" stroke="#fff5dd" stroke-width="14"/>
+<path d="M560 798 Q568 870 562 942" fill="none" stroke-width="16" stroke="#fff5dd"/></g><path d="M250 744 C330 794 420 812 530 808 C680 800 780 740 812 622 C858 660 878 730 872 786 C850 880 740 936 590 936 C450 936 350 902 306 846Z" fill="none"/><path d="M250 744 C330 794 420 812 530 808 C680 800 780 740 812 622" fill="none"/></g>
+<path id="stitches" transform="translate(366 414)" d="M-33 4 Q-6 -16 26 -40 M-14 24 Q8 2 33 -13 M-7 -36 Q12 -12 33 6 M-31 -14 Q2 10 20 39" fill="none" stroke-width="8"/>
+<g id="hat" transform="translate(524 226) rotate(0) scale(-1.36 1.36)" stroke-width="11.7647">
+<path d="M-6 -140 C-10 -166 -20 -178 -28 -188 L10 -200 C14 -180 18 -160 26 -142Z" fill="#5f8a4c"/>
+<path d="M-178 20 C-192 -60 -160 -130 -90 -134 C-60 -156 -30 -152 0 -142 C40 -156 76 -152 100 -132 C172 -120 200 -50 190 48 L150 16 L118 38 L78 4 L38 24 L0 -2 L-40 20 L-78 0 L-118 26 L-148 4Z" fill="#fe852e"/>
+<path d="M-90 -132 C-130 -90 -130 -40 -122 6 M100 -130 C140 -90 146 -40 142 6" fill="none" stroke="#c25a16" stroke-width="6.61765"/>
+<path d="M-62 -78 L-34 -108 L-16 -74Z M26 -74 L48 -106 L74 -70Z M-72 -52 C-40 -44 -30 -44 -18 -46 L-10 -32 L6 -45 C40 -44 60 -44 86 -48 C70 -12 30 -6 4 -8 C-30 -6 -60 -18 -72 -52Z" transform="translate(0 -22)" fill="#261c34" stroke="none"/>
+</g>
+<g id="eyes" transform="translate(560 262)"><path d="M-20 -8 Q0 -16 20 -6" fill="none" stroke-width="13"/>
+<ellipse cx="-47" cy="0" rx="35" ry="49" transform="rotate(4 -47 0)"/><ellipse cx="48" cy="9" rx="35" ry="49" transform="rotate(4 48 9)"/>
+<path d="M-55 -26 C-33 -28 -35 40 -62 40 C-89 36 -87 -22 -55 -26Z M40 -17 C62 -19 60 49 33 49 C6 45 8 -13 40 -17Z" fill="#261c34" stroke="none"/></g>
+</g>
+</svg>

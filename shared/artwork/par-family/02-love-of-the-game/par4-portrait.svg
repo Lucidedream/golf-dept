@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="84 -30 900 900" width="1024" height="1024"><title>Par 4 portrait / Love of the Game</title>
+<rect x="0" y="-100" width="1200" height="1200" fill="#f6b9bf"/>
+<defs><path id="num" fill-rule="evenodd" d="M496 168 Q610 150 712 156 C742 158 755 172 753 198 Q738 340 748 494 Q782 484 812 486 C836 487 847 500 847 522 Q850 580 838 632 C834 650 822 656 804 656 L746 662 Q742 740 754 812 C756 836 744 846 720 849 Q640 862 562 852 C540 850 530 838 532 816 Q540 740 532 672 Q380 690 236 684 C208 682 194 668 193 646 Q188 604 194 566 C197 546 204 534 214 519 Q340 366 448 196 C462 176 474 170 496 168Z M538 354 Q474 440 401 510 C391 524 395 534 409 534 Q474 537 532 527 C543 525 548 518 547 507 Q546 430 556 359 C557 342 549 340 538 354Z"/></defs><g fill="#fef9f5" stroke="#5f1731" stroke-linejoin="round" stroke-linecap="round" stroke-width="17">
+<g id="depth" fill="#5f1731">
+<use xlink:href="#num" x="4" y="7"/>
+<use xlink:href="#num" x="9" y="14"/>
+<use xlink:href="#num" x="14" y="22"/>
+<use xlink:href="#num" x="18" y="29"/>
+<use xlink:href="#num" x="23" y="36"/>
+<use xlink:href="#num" x="28" y="44"/>
+<use xlink:href="#num" x="32" y="51"/>
+<use xlink:href="#num" x="37" y="58"/>
+<use xlink:href="#num" x="42" y="66"/>
+<use xlink:href="#num" x="46" y="73"/>
+<use xlink:href="#num" x="51" y="80"/>
+<use xlink:href="#num" x="56" y="88"/>
+</g>
+<path d="M540 354 L401 533 L545 526 L554 345Z" fill="#5f1731"/><use xlink:href="#num"/>
+<clipPath id="cloth"><path d="M430 698 C474 750 540 776 632 772 C740 766 830 700 852 604 C894 640 916 700 912 768 C908 866 850 950 640 958 C500 958 442 900 428 820 C420 770 416 726 430 698Z"/></clipPath><g id="outfit"><path d="M430 698 C474 750 540 776 632 772 C740 766 830 700 852 604 C894 640 916 700 912 768 C908 866 850 950 640 958 C500 958 442 900 428 820 C420 770 416 726 430 698Z" fill="#9f2946"/><g clip-path="url(#cloth)"><g stroke="none" fill="#f08c9e">
+<path d="M360 540 l45 60 l-45 60 l-45 -60z"/>
+<path d="M450 540 l45 60 l-45 60 l-45 -60z"/>
+<path d="M540 540 l45 60 l-45 60 l-45 -60z"/>
+<path d="M630 540 l45 60 l-45 60 l-45 -60z"/>
+<path d="M720 540 l45 60 l-45 60 l-45 -60z"/>
+<path d="M810 540 l45 60 l-45 60 l-45 -60z"/>
+<path d="M900 540 l45 60 l-45 60 l-45 -60z"/>
+<path d="M990 540 l45 60 l-45 60 l-45 -60z"/>
+<path d="M360 660 l45 60 l-45 60 l-45 -60z"/>
+<path d="M450 660 l45 60 l-45 60 l-45 -60z"/>
+<path d="M540 660 l45 60 l-45 60 l-45 -60z"/>
+<path d="M630 660 l45 60 l-45 60 l-45 -60z"/>
+<path d="M720 660 l45 60 l-45 60 l-45 -60z"/>
+<path d="M810 660 l45 60 l-45 60 l-45 -60z"/>
+<path d="M900 660 l45 60 l-45 60 l-45 -60z"/>
+<path d="M990 660 l45 60 l-45 60 l-45 -60z"/>
+<path d="M360 780 l45 60 l-45 60 l-45 -60z"/>
+<path d="M450 780 l45 60 l-45 60 l-45 -60z"/>
+<path d="M540 780 l45 60 l-45 60 l-45 -60z"/>
+<path d="M630 780 l45 60 l-45 60 l-45 -60z"/>
+<path d="M720 780 l45 60 l-45 60 l-45 -60z"/>
+<path d="M810 780 l45 60 l-45 60 l-45 -60z"/>
+<path d="M900 780 l45 60 l-45 60 l-45 -60z"/>
+<path d="M990 780 l45 60 l-45 60 l-45 -60z"/>
+<path d="M360 900 l45 60 l-45 60 l-45 -60z"/>
+<path d="M450 900 l45 60 l-45 60 l-45 -60z"/>
+<path d="M540 900 l45 60 l-45 60 l-45 -60z"/>
+<path d="M630 900 l45 60 l-45 60 l-45 -60z"/>
+<path d="M720 900 l45 60 l-45 60 l-45 -60z"/>
+<path d="M810 900 l45 60 l-45 60 l-45 -60z"/>
+<path d="M900 900 l45 60 l-45 60 l-45 -60z"/>
+<path d="M990 900 l45 60 l-45 60 l-45 -60z"/>
+</g><g fill="none" stroke="#fff5dd" stroke-width="5">
+<path d="M-990 -240 l930 1240"/>
+<path d="M-900 -240 l930 1240"/>
+<path d="M-810 -240 l930 1240"/>
+<path d="M-720 -240 l930 1240"/>
+<path d="M-630 -240 l930 1240"/>
+<path d="M-540 -240 l930 1240"/>
+<path d="M-450 -240 l930 1240"/>
+<path d="M-360 -240 l930 1240"/>
+<path d="M-270 -240 l930 1240"/>
+<path d="M-180 -240 l930 1240"/>
+<path d="M-90 -240 l930 1240"/>
+<path d="M0 -240 l930 1240"/>
+<path d="M90 -240 l930 1240"/>
+<path d="M180 -240 l930 1240"/>
+<path d="M270 -240 l930 1240"/>
+<path d="M360 -240 l930 1240"/>
+<path d="M450 -240 l930 1240"/>
+<path d="M540 -240 l930 1240"/>
+<path d="M630 -240 l930 1240"/>
+<path d="M720 -240 l930 1240"/>
+<path d="M810 -240 l930 1240"/>
+<path d="M900 -240 l930 1240"/>
+<path d="M990 -240 l930 1240"/>
+<path d="M1080 -240 l930 1240"/>
+<path d="M1170 -240 l930 1240"/>
+<path d="M1260 -240 l930 1240"/>
+<path d="M-1020 1000 l930 -1240"/>
+<path d="M-930 1000 l930 -1240"/>
+<path d="M-840 1000 l930 -1240"/>
+<path d="M-750 1000 l930 -1240"/>
+<path d="M-660 1000 l930 -1240"/>
+<path d="M-570 1000 l930 -1240"/>
+<path d="M-480 1000 l930 -1240"/>
+<path d="M-390 1000 l930 -1240"/>
+<path d="M-300 1000 l930 -1240"/>
+<path d="M-210 1000 l930 -1240"/>
+<path d="M-120 1000 l930 -1240"/>
+<path d="M-30 1000 l930 -1240"/>
+<path d="M60 1000 l930 -1240"/>
+<path d="M150 1000 l930 -1240"/>
+<path d="M240 1000 l930 -1240"/>
+<path d="M330 1000 l930 -1240"/>
+<path d="M420 1000 l930 -1240"/>
+<path d="M510 1000 l930 -1240"/>
+<path d="M600 1000 l930 -1240"/>
+<path d="M690 1000 l930 -1240"/>
+<path d="M780 1000 l930 -1240"/>
+<path d="M870 1000 l930 -1240"/>
+<path d="M960 1000 l930 -1240"/>
+<path d="M1050 1000 l930 -1240"/>
+<path d="M1140 1000 l930 -1240"/>
+<path d="M1230 1000 l930 -1240"/>
+</g>
+<path d="M500 702 L640 870 L790 682Z" fill="#fff5dd" stroke-width="40"/><path d="M500 702 L640 870 L790 682" fill="#fff5dd" stroke="#5f1731" stroke-width="17"/>
+<path d="M500 702 L640 870 L790 682Z" fill="#fff5dd" stroke-width="40"/><path d="M500 702 L640 870 L790 682" fill="#fff5dd" stroke="#f08c9e" stroke-width="17"/>
+<path d="M410 814 C450 904 520 952 640 952 C840 946 905 864 925 762" fill="none" stroke="#5f1731" stroke-width="42"/>
+<path d="M410 816 C450 906 520 954 640 954 C840 948 905 866 925 764" fill="none" stroke="#f08c9e" stroke-width="24"/>
+<g transform="translate(808 800) rotate(-8) scale(1.2)"><path d="M0 28 C-50 -6 -30 -38 0 -14 C30 -38 50 -6 0 28Z" fill="#ffe2ae" stroke-width="8"/></g></g><path d="M430 698 C474 750 540 776 632 772 C740 766 830 700 852 604 C894 640 916 700 912 768 C908 866 850 950 640 958 C500 958 442 900 428 820 C420 770 416 726 430 698Z" fill="none"/><path d="M430 698 C474 750 540 776 632 772 C740 766 830 700 852 604" fill="none"/></g>
+<path id="stitches" transform="translate(672 418)" d="M-33 4 Q-6 -16 26 -40 M-14 24 Q8 2 33 -13 M-7 -36 Q12 -12 33 6 M-31 -14 Q2 10 20 39" fill="none" stroke-width="8"/>
+<g id="hat" transform="translate(606 212) rotate(0) scale(1 1)" stroke-width="16">
+<path d="M-120 -40 C-200 -40 -258 -20 -286 10 C-292 32 -230 42 -170 34 C-110 28 -60 16 -10 2Z" fill="#f08c9e"/><path d="M-214 10 C-236 -40 -130 -112 0 -132 C130 -146 236 -92 232 36 C230 66 204 80 180 62 C110 8 -40 -14 -214 10Z" fill="#9f2946"/><clipPath id="hatclip"><path d="M-214 10 C-236 -40 -130 -112 0 -132 C130 -146 236 -92 232 36 C230 66 204 80 180 62 C110 8 -40 -14 -214 10Z"/></clipPath><g clip-path="url(#hatclip)"><g transform="translate(134 -40) rotate(12) scale(.72)"><path d="M0 28 C-50 -6 -30 -38 0 -14 C30 -38 50 -6 0 28Z" fill="#ffe2ae" stroke-width="9"/></g></g><path d="M-196 4 C-100 -22 -50 -84 4 -132 M4 -132 C120 -122 186 -50 190 62" fill="none" stroke-width="9"/><path d="M-214 10 C-236 -40 -130 -112 0 -132 C130 -146 236 -92 232 36 C230 66 204 80 180 62 C110 8 -40 -14 -214 10Z" fill="none"/><path d="M-12 -134 Q6 -146 26 -134" fill="none"/>
+</g>
+<path transform="translate(566 98) rotate(2) scale(1.0)" d="M20 69 Q28 46 40 21 C31 22 30 17 38 13 Q65 -2 70 12 C77 30 54 43 41 47 Q37 48 31 66 Q29 70 20 69Z M43 37 Q49 20 49 19 Q42 17 51 15 Q67 11 59 24 Q53 33 43 37Z M65 58 C54 46 68 26 80 24 Q88 22 97 26 C96 30 84 50 91 48 L105 24 Q121 30 124 39 Q112 61 121 54 Q125 48 129 54 C134 61 115 73 107 67 Q100 62 113 42 Q111 32 105 45 Q87 69 77 58 Q71 62 65 58Z M70 48 Q69 40 79 34 Q86 29 81 41 Q71 55 70 48Z" fill="#ffe2ae" stroke="none" fill-rule="evenodd"/>
+<g id="eyes" transform="translate(566 264)"><path d="M-20 -8 Q0 -16 20 -6" fill="none" stroke-width="13"/>
+<ellipse cx="-47" cy="0" rx="35" ry="49" transform="rotate(4 -47 0)"/><ellipse cx="48" cy="9" rx="35" ry="49" transform="rotate(4 48 9)"/>
+<path d="M-39 -26 C-9 -28 -11 40 -38 40 C-65 36 -63 -22 -39 -26Z M56 -17 C86 -19 84 49 57 49 C30 45 32 -13 56 -17Z" fill="#5f1731" stroke="none"/></g>
+</g>
+</svg>

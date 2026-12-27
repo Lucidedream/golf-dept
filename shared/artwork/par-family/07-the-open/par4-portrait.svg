@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="84 -30 900 900" width="1024" height="1024"><title>Par 4 portrait / The Open</title>
+<rect x="0" y="-100" width="1200" height="1200" fill="#69cbd1"/>
+<defs><path id="num" fill-rule="evenodd" d="M496 168 Q610 150 712 156 C742 158 755 172 753 198 Q738 340 748 494 Q782 484 812 486 C836 487 847 500 847 522 Q850 580 838 632 C834 650 822 656 804 656 L746 662 Q742 740 754 812 C756 836 744 846 720 849 Q640 862 562 852 C540 850 530 838 532 816 Q540 740 532 672 Q380 690 236 684 C208 682 194 668 193 646 Q188 604 194 566 C197 546 204 534 214 519 Q340 366 448 196 C462 176 474 170 496 168Z M538 354 Q474 440 401 510 C391 524 395 534 409 534 Q474 537 532 527 C543 525 548 518 547 507 Q546 430 556 359 C557 342 549 340 538 354Z"/></defs><g fill="#fef9f5" stroke="#032d46" stroke-linejoin="round" stroke-linecap="round" stroke-width="17">
+<g id="depth" fill="#032d46">
+<use xlink:href="#num" x="4" y="7"/>
+<use xlink:href="#num" x="9" y="14"/>
+<use xlink:href="#num" x="14" y="22"/>
+<use xlink:href="#num" x="18" y="29"/>
+<use xlink:href="#num" x="23" y="36"/>
+<use xlink:href="#num" x="28" y="44"/>
+<use xlink:href="#num" x="32" y="51"/>
+<use xlink:href="#num" x="37" y="58"/>
+<use xlink:href="#num" x="42" y="66"/>
+<use xlink:href="#num" x="46" y="73"/>
+<use xlink:href="#num" x="51" y="80"/>
+<use xlink:href="#num" x="56" y="88"/>
+</g>
+<path d="M540 354 L401 533 L545 526 L554 345Z" fill="#032d46"/><use xlink:href="#num"/>
+<clipPath id="cloth"><path d="M430 698 C474 750 540 776 632 772 C740 766 830 700 852 604 C894 640 916 700 912 768 C908 866 850 950 640 958 C500 958 442 900 428 820 C420 770 416 726 430 698Z"/></clipPath><g id="outfit"><path d="M430 698 C474 750 540 776 632 772 C740 766 830 700 852 604 C894 640 916 700 912 768 C908 866 850 950 640 958 C500 958 442 900 428 820 C420 770 416 726 430 698Z" fill="#00638a"/><g clip-path="url(#cloth)"><path d="M300 560 H1000 V980 H300Z" fill="#ffdd22" stroke="none"/>
+<path d="M396 580 L430 698 C474 750 540 776 632 772 C740 766 830 700 852 604 L884 500" transform="translate(0 104)" fill="none" stroke="#032d46" stroke-width="12" stroke-linecap="butt"/>
+<g transform="translate(640 772)" stroke-width="12"><path d="M-150 -80 L-128 8 L-62 60 L2 6 L-10 -40Z" fill="#00638a"/><path d="M170 -110 L150 -2 L70 58 L2 6 L10 -40Z" fill="#00638a"/></g>
+<path d="M676 850 Q684 910 678 970" fill="none" stroke-width="9"/>
+<path d="M622 868 H664" stroke-width="13"/><circle cx="616" cy="868" r="9" fill="#00638a" stroke-width="7"/>
+<path d="M622 916 H664" stroke-width="13"/><circle cx="616" cy="916" r="9" fill="#00638a" stroke-width="7"/>
+<path d="M766 900 L842 866" stroke-width="13"/></g><path d="M430 698 C474 750 540 776 632 772 C740 766 830 700 852 604 C894 640 916 700 912 768 C908 866 850 950 640 958 C500 958 442 900 428 820 C420 770 416 726 430 698Z" fill="none"/><path d="M430 698 C474 750 540 776 632 772 C740 766 830 700 852 604" fill="none"/></g>
+<path id="stitches" transform="translate(672 418)" d="M-33 4 Q-6 -16 26 -40 M-14 24 Q8 2 33 -13 M-7 -36 Q12 -12 33 6 M-31 -14 Q2 10 20 39" fill="none" stroke-width="8"/>
+<g id="hat" transform="translate(606 212) rotate(0) scale(1 1)" stroke-width="16">
+<path d="M-128 -10 C-136 -90 -90 -146 4 -150 C98 -150 146 -96 150 10Z" fill="#ffdd22"/><path d="M4 -150 C-24 -110 -34 -70 -34 -30 M4 -150 C52 -116 66 -70 68 -26" fill="none" stroke-width="9"/>
+<path d="M-134 -46 C-50 -70 70 -66 154 -36 C196 -10 226 40 244 88 C240 104 226 104 212 96 C130 30 -20 0 -140 22 C-180 30 -214 44 -232 44 C-246 34 -240 20 -226 8 C-196 -16 -166 -34 -134 -46Z" fill="#00638a"/><path d="M-196 14 C-70 -26 100 -14 196 58" fill="none" stroke="#032d46" stroke-width="9"/>
+</g>
+<g id="eyes" transform="translate(566 264)"><path d="M-20 -8 Q0 -16 20 -6" fill="none" stroke-width="13"/>
+<ellipse cx="-47" cy="0" rx="35" ry="49" transform="rotate(4 -47 0)"/><ellipse cx="48" cy="9" rx="35" ry="49" transform="rotate(4 48 9)"/>
+<path d="M-39 -26 C-9 -28 -11 40 -38 40 C-65 36 -63 -22 -39 -26Z M56 -17 C86 -19 84 49 57 49 C30 45 32 -13 56 -17Z" fill="#032d46" stroke="none"/></g>
+</g>
+</svg>
