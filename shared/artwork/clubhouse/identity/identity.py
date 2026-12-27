@@ -1,14 +1,18 @@
-"""Run with python3 and rsvg-convert. All artwork is in local coordinates.
-The boards use local editorial fonts; the identity masters contain paths only.
+"""Run with python3; ../press.py lists what it needs. All artwork is in local
+coordinates, and every finished SVG contains paths only.
 """
 from pathlib import Path
 import random
-import subprocess
 import struct
+import sys
 import zlib
 from xml.etree import ElementTree as ET
 
 ROOT = Path(__file__).resolve().parent
+sys.path[:0] = [str(ROOT.parent), str(ROOT.parent/'pendulum')]
+import pendulum  # noqa: E402
+from press import publish, scoped  # noqa: E402
+
 G, I, R, B = '#103E34', '#FBF3DF', '#B83D27', '#BD8D47'
 J = ''.join
 
@@ -42,14 +46,12 @@ def at(x, y, s, body, angle=0):
 
 
 def save(name, w, h, art, title, scale=1, preview=None, box=None):
-    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" '
+    link = ' xmlns:xlink="http://www.w3.org/1999/xlink"' if 'xlink:' in art else ''
+    svg = (f'<svg xmlns="http://www.w3.org/2000/svg"{link} width="{w}" height="{h}" '
            f'viewBox="{box or f"0 0 {w} {h}"}" role="img">\n<title>{title}</title>\n{art}\n</svg>\n')
     ET.fromstring(svg)
-    src = ROOT / (name+'.svg')
-    src.write_text(svg)
-    for target, width in [(name, w*scale), (preview, w)]:
-        if target:
-            subprocess.run(['rsvg-convert', '-w', str(width), '-o', ROOT/(target+'.png'), src], check=True)
+    # The small cut keeps every pixel's own coverage for the loupe.
+    publish(ROOT/(name+'.svg'), svg, [(n, k) for n, k in ((name, w*scale), (preview, w)) if n], small=24 < w < 1240 or name == 'board')
 
 
 # Proprietary flared capitals on a 20-unit cap line. Angles are measured
@@ -171,13 +173,18 @@ def turn(c=G, red=R):
 
 
 def tiny(c=G):
-    return (path('M11 1H12L17 2.5L12 4V5L18 9H17V20H7V9H6L11 5Z'
-                 'M8 12.5A4 4 0 1 0 16 12.5A4 4 0 1 0 8 12.5Z'
-                 'M0 14L3 11H6V20H5V16H3V20H1V14Z'
-                 'M24 14L21 11H18V20H19V16H21V20H23V14Z'
-                 'M1 21H23V23H1Z', c, 'fill-rule="evenodd"') +
-            line('M9.5 12.5H12', c, 1.17, 'stroke-linecap="round"') +
-            group(line('M12 12.5H14', c, 1.35, 'stroke-linecap="round"'), 'rotate(22.5 12 12.5)'))
+    # Drawn on the pixel grid, so both hands survive a one-bit screen.
+    return path('M11 1H12L17 2.5L12 4V5L18 9H17V20H7V9H6L11 5Z'
+                'M10 8H14V9H15V10H16V15H15V16H14V17H10V16H9V15H8V10H9V9H10Z'
+                'M9 12H13V13H15V14H12V13H9Z'
+                'M0 14L3 11H6V20H5V16H3V20H1V14Z'
+                'M24 14L21 11H18V20H19V16H21V20H23V14Z'
+                'M1 21H23V23H1Z', c, 'fill-rule="evenodd"')
+
+
+def small_seal():
+    """For 24 to 80 pixels, where the full seal's lettering closes up."""
+    return circle(0, 0, 245, G) + ring(0, 0, 226, B, 9) + at(0, 22, .88, turn(I, I))
 
 
 def seal():
@@ -194,6 +201,7 @@ def seal():
 
 def masters():
     save('member-seal', 500, 500, at(250, 250, 1, seal()), 'Golf Dept. Country Club / Member seal', 3)
+    save('member-seal-small', 500, 500, at(250, 250, 1, small_seal()), 'Golf Dept. / Small seal', 1)
     save('pavilion', 420, 270, at(210, 162, 1, pavilion()), 'Clock pavilion / Engraved elevation', 3)
     for suffix, ink, accent in [('', G, R), ('-ink', G, G), ('-reverse', I, I)]:
         save('the-turn'+suffix, 420, 270, at(210, 162, 1, turn(ink, accent)), 'The Turn / Three forty-five', 3)
@@ -280,11 +288,6 @@ def grain(name, n, length):
     return f'<pattern id="{name}" patternUnits="userSpaceOnUse" width="80" height="80">{art}</pattern>'
 
 
-def tree(x, y, s, c, flip=1):
-    return group(path('M-2 0H3L2-33L27-26L17-39L35-33L22-48L28-45L13-65L23-60L11-79L16-77Q5-95 0-111Q-8-89-19-75L-11-78L-24-58L-14-63L-31-43L-22-46L-36-28L-21-34L-27-25L-3-33Z', c),
-                 f'translate({x} {y}) scale({s*flip} {s})')
-
-
 def pennant():
     # Folded right edge and a turned hem, on a striped flagstick.
     cloth = 'M4 1C39-10 73 19 136 13C102 27 59 55 4 76Z'
@@ -298,39 +301,20 @@ def pennant():
 
 
 def landscape():
-    rng = random.Random(17)
-    sky = (rect(0, 0, 1144, 447, 'url(#sky)') +
-           circle(835, 133, 78, '#FFF0B9') +
-           path('M-5 196L165 107L219 134L342 90L570 186L662 163L740 183L887 127L1010 177L1150 107V310H-5Z', '#83A38B') +
-           path('M-5 172Q90 127 245 174T552 192T870 186T1150 144V322H-5Z', '#628972') +
-           path('M-5 221Q155 166 310 207T650 223Q895 180 1150 195V322H-5Z', '#386C55') +
-           line('M194 66q10-2 15 5q5-9 14-9M228 48q7-3 12 2q5-7 12-7M239 74q6-2 9 3q4-6 11-6', G, 2.3))
-    trees = ''
-    for center, spread, count, high in [(86, 130, 29, 1.25), (280, 71, 14, .64),
-                                         (656, 66, 12, .62), (1000, 109, 34, 1.12)]:
-        for i in range(count):
-            x = rng.randint(center-spread, center+spread)
-            trees += tree(x, rng.randint(236, 260), round(rng.uniform(.35, high), 2),
-                          rng.choice(['#275F4F', '#447758', '#215646', '#184C40']), (-1)**i)
-    trees += (tree(12, 302, 2.57, G) + tree(118, 286, 1.9, '#164939') + tree(73, 298, 2.16, G, -1) +
-              tree(1108, 278, 2.32, G) + tree(1036, 265, 1.72, '#164939', -1) +
-              at(816, 201, .274, pavilion()))
-    land = (path('M-4 263Q174 219 407 240Q591 269 724 233Q810 211 947 234Q1032 248 1148 204V460H-4Z', '#91A44D') +
-            path('M-4 241Q244 218 442 259T866 252Q1022 223 1148 254V457H-4Z', '#537D47') +
-            path('M-5 302Q143 273 231 282C470 329 765 224 972 279Q1088 309 1150 253V457H-5Z', '#B8BD62') +
-            path('M669 301C785 234 879 307 959 281Q934 313 864 301Q772 282 669 301Z', '#92552F') +
-            path('M669 301C795 244 870 314 959 281Q928 318 839 304Q762 291 669 301Z', '#FFE9B2') +
-            path('M-5 330Q200 239 525 299T1148 287V458H-5Z', '#7E9A4B') +
+    """The pin on The Pendulum's green: the tee view's own ridge, seen from closer in."""
+    far = scoped(J(pendulum.definitions() + pendulum.backdrop()), 'tee-')
+    land = (at(-430, -46, .88, far) + at(759, 301, .83, '<use xlink:href="#tee-bell"/>') +
+            path('M-5 318Q190 262 505 296T1148 283V458H-5Z', '#7E9A4B') +
             path('M-5 368Q127 268 505 303T1148 340V458H-5Z', 'url(#green)'))
     stripes = J(path(f'M{n*175+88} 269l-199 193h91l160-193Z', '#FFF4BD', 'opacity=".105"') for n in range(8))
     land += group(stripes, extra='clip-path="url(#mown)"')
-    cup = (path('M382 384L141 409L118 419L230 403L389 388Z', '#537745', 'opacity=".65"') +
-           '<ellipse cx="384" cy="386" rx="10" ry="3.4" fill="#103E34"/>' +
-           at(384, 60, 1, pennant()) +
-           '<ellipse cx="625" cy="414" rx="20" ry="3.6" fill="#596F37"/>' +
-           circle(636, 405, 9.8, 'url(#ball)') +
-           J(circle(636+x, 405+y, 1.1, '#C2A66C') for x,y in ((-6, 1), (-3, 4), (1, 6), (0, 1), (4, 3), (-4, -3))))
-    return (group(sky + trees + land + cup + rect(0, 0, 1144, 447, 'url(#paper)', extra='opacity=".24"') +
+    cup = (path('M518 384L277 409L254 419L366 403L525 388Z', '#537745', 'opacity=".65"') +
+           '<ellipse cx="520" cy="386" rx="10" ry="3.4" fill="#103E34"/>' +
+           at(520, 60, 1, pennant()) +
+           '<ellipse cx="775" cy="414" rx="20" ry="3.6" fill="#596F37"/>' +
+           circle(786, 405, 9.8, 'url(#ball)') +
+           J(circle(786+x, 405+y, 1.1, '#C2A66C') for x,y in ((-6, 1), (-3, 4), (1, 6), (0, 1), (4, 3), (-4, -3))))
+    return (group(land + cup + rect(0, 0, 1144, 447, 'url(#paper)', extra='opacity=".24"') +
                   rect(7, 7, 1130, 433, 'none', extra=f'stroke="{I}" stroke-width="1.5"'),
                   extra='clip-path="url(#scene)"'))
 
@@ -397,7 +381,6 @@ def applications():
             '<clipPath id="mown">'+path('M-5 368Q127 268 505 303T1148 340V458H-5Z')+'</clipPath>' +
             '<clipPath id="table">'+rect(48, 623, 1144, 442, I)+'</clipPath>' +
             '<clipPath id="card">'+rect(0, 0, 856, 539.8, G, 32)+'</clipPath>' +
-            gradient('sky', [(0, '#88BFBF'), (.9, '#FDEBC4')]) +
             gradient('green', [(0, '#B9CC73'), (1, '#D9D983')]) +
             gradient('silk', [(0, '#8D1C0F'), (.2, '#DA4D28'), (.49, R), (.66, '#9D2E16'), (1, '#F2633B')], horiz) +
             gradient('ball', [(0, '#FFFEF2'), (.61, '#FFEDBD'), (1, '#BF934B')]) +
