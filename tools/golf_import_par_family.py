@@ -1,20 +1,19 @@
-"""Import Par or the Score family from local Git objects with Pillow."""
+"""Import Par, the Score family or Caddie from local Git objects with Pillow."""
 
 import argparse
 import io
 import json
 import os
-from pathlib import Path
 import subprocess
-
-from PIL import Image
+from pathlib import Path
 
 from golf_major_icons import CATALOG, LANCZOS, save_image
-
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 REVISION = "585d972bf0ba065acb48e564dd3bd343aa56967b"
 SCORE_REVISION = "390ac689c5bf371f02bbef4bd61f56b6d19f4493"
+CHARACTERS_REVISION = "2a6dad68db76ceb2b25511446eb91176eac64d71"
 THEMES = {
     "00-classic": "",
     "01-fresh-start": "Frost",
@@ -51,15 +50,33 @@ def artwork(revision, path):
     )
 
 
-def score_figures():
+def import_figures(revision, collection, figures):
     for folder, suffix in THEMES.items():
-        for name in ("albatross", "eagle", "birdie", "bogey", "double-bogey", "triple-bogey", "double-par"):
-            path = f"shared/artwork/score-family/{folder}/{name}-figure.png"
-            with Image.open(io.BytesIO(artwork(SCORE_REVISION, path))) as image:
+        for name, asset in figures.items():
+            path = f"shared/artwork/{collection}/{folder}/{name}-figure.png"
+            with Image.open(io.BytesIO(artwork(revision, path))) as image:
                 figure = image.convert("RGBA")
                 figure = figure.crop(figure.getbbox())
                 figure.thumbnail((384, 384), LANCZOS)
-                save_image(name.title().replace("-", "") + "Figure" + suffix, figure)
+                save_image(f"{asset}Figure{suffix}", figure)
+
+
+def score_figures():
+    names = ("albatross", "eagle", "birdie", "bogey", "double-bogey", "triple-bogey", "double-par")
+    import_figures(SCORE_REVISION, "score-family", {name: name.title().replace("-", "") for name in names})
+
+
+def new_characters():
+    import_figures(CHARACTERS_REVISION, "new-characters", {"par": "ParLetter", "quadruple-bogey": "QuadrupleBogey"})
+    for folder, suffix in THEMES.items():
+        for kind, side in (("figure", 600), ("portrait", 384)):
+            path = f"shared/artwork/new-characters/{folder}/caddie-{kind}.png"
+            with Image.open(io.BytesIO(artwork(CHARACTERS_REVISION, path))) as source:
+                if source.format != "PNG" or source.width != source.height:
+                    raise ValueError(f"Unexpected Caddie artwork: {path}")
+                image = source.convert("RGBA")
+                image.thumbnail((side, side), LANCZOS)
+                save_image(f"Caddie{kind.title()}{suffix}", image)
 
 
 def generate(*, icons_only=False):
@@ -85,8 +102,11 @@ if __name__ == "__main__":
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--icons-only", action="store_true", help="Leave the in-app figures and portraits unchanged.")
     group.add_argument("--score-family", action="store_true", help="Import only the seven score reaction characters.")
+    group.add_argument("--new-characters", action="store_true", help="Import P, Quadruple Bogey and Caddie.")
     args = parser.parse_args()
     if args.score_family:
         score_figures()
+    elif args.new_characters:
+        new_characters()
     else:
         generate(icons_only=args.icons_only)

@@ -470,7 +470,7 @@ struct RoundSummaryView: View {
                     }
                 }
                 if let parMessage {
-                    ParFeedback(message: parMessage, holePar: entry.round.holePar(at: entry.round.holeCount - 1))
+                    ParFeedback(message: parMessage)
                     if speaking {
                         Button("Stop speaking", systemImage: "speaker.slash") {
                             appState.voice.stopSpeaking()

@@ -116,6 +116,7 @@ struct CountryClubView: View {
                                 member.figure(in: palette.theme).resizable().scaledToFit()
                                     .frame(width: 112, height: 109).accessibilityHidden(true)
                                 Text(member.name).font(.club(.headline))
+                                    .lineLimit(1).minimumScaleFactor(0.75)
                                 Text("Hole \(member.hole)").clubLabel().foregroundStyle(palette.graphite)
                             }
                             .frame(width: 142).padding(.vertical, 12).golfSurface(palette, textured: true)
@@ -134,18 +135,18 @@ struct CountryClubView: View {
                 NavigationLink {
                     HistoryView(onStartEdit: openScoring)
                 } label: {
-                    room("Library", art: "ClubLibrary", action: "History", host: .four)
+                    room("Library", art: "ClubLibrary", action: "History", host: ParCharacter.four.figure(in: palette.theme))
                 }
                 NavigationLink {
                     WardrobeView(today: today, playerName: $playerName)
                 } label: {
-                    room("Locker room", art: "ClubLockers", action: "Par’s Wardrobe", host: .five)
+                    room("Locker room", art: "ClubLockers", action: "Par’s Wardrobe", host: ParCharacter.five.figure(in: palette.theme))
                 }
                 if !appState.isEditingArchivedRound {
                     NavigationLink {
                         ParChatView()
                     } label: {
-                        room("Lounge", art: "ClubLounge", action: "Ask Par", host: .three)
+                        room("Lounge", art: "ClubLounge", action: "Ask Caddie", host: palette.theme.caddieFigure)
                     }
                 }
                 NavigationLink {
@@ -161,11 +162,11 @@ struct CountryClubView: View {
         .clubPage(palette).navigationTitle("Inside the Clubhouse")
     }
 
-    private func room(_ title: String, art: String, action: String, host: ParCharacter) -> some View {
+    private func room(_ title: String, art: String, action: String, host: Image) -> some View {
         VStack(spacing: 0) {
             Image(art).resizable().scaledToFit()
                 .overlay(alignment: .bottomLeading) {
-                    host.figure(in: palette.theme).resizable().scaledToFit()
+                    host.resizable().scaledToFit()
                         .padding(.vertical, 12).padding(.leading, 24)
                 }
                 .accessibilityHidden(true)
@@ -182,27 +183,37 @@ struct CountryClubView: View {
 }
 
 private struct Member {
-    let name: String
-    let character: ScoreReaction.Character
-    let hole: Int
-    let par: Int
+    enum Character {
+        case number(ParCharacter)
+        case score(ScoreReaction.Character)
+        case caddie
+    }
 
-    init(_ name: String, _ character: ScoreReaction.Character, _ hole: Int, par: Int = 3) {
+    let name: String
+    let character: Character
+    let hole: Int
+
+    init(_ name: String, _ character: Character, _ hole: Int) {
         self.name = name
         self.character = character
         self.hole = hole
-        self.par = par
     }
 
     static let all = [
-        Member("Par 3", .par, 17), Member("Par 4", .par, 1, par: 4), Member("Par 5", .par, 2, par: 5),
-        Member("Albatross", .albatross, 15), Member("Eagle", .eagle, 3), Member("Birdie", .birdie, 7),
-        Member("Bogey", .bogey, 5), Member("Double Bogey", .doubleBogey, 11),
-        Member("Triple Bogey", .tripleBogey, 4), Member("Double Par", .doublePar, 12)
+        Member("Par", .score(.par), 18), Member("Caddie", .caddie, 9),
+        Member("Par 3", .number(.three), 17), Member("Par 4", .number(.four), 1), Member("Par 5", .number(.five), 2),
+        Member("Albatross", .score(.albatross), 15), Member("Eagle", .score(.eagle), 3), Member("Birdie", .score(.birdie), 7),
+        Member("Bogey", .score(.bogey), 5), Member("Double Bogey", .score(.doubleBogey), 11),
+        Member("Triple Bogey", .score(.tripleBogey), 4), Member("Quadruple Bogey", .score(.quadrupleBogey), 13),
+        Member("Double Par", .score(.doublePar), 12)
     ]
 
     func figure(in theme: ClubTheme) -> Image {
-        character.figure(in: theme, par: par)
+        switch character {
+        case .number(let par): par.figure(in: theme)
+        case .score(let score): score.figure(in: theme)
+        case .caddie: theme.caddieFigure
+        }
     }
 }
 
@@ -224,7 +235,7 @@ private struct HoleWalk: View {
                     VStack {
                         if let member {
                             member.figure(in: palette.theme).resizable().scaledToFit()
-                            Text(member.name).font(.caption.bold())
+                            Text(member.name).font(.caption.bold()).multilineTextAlignment(.center)
                         } else {
                             ParCharacter(par: hole.par).figure(in: palette.theme).resizable().scaledToFit()
                             Text("Par \(hole.par)").font(.caption.bold())

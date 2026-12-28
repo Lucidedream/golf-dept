@@ -3,7 +3,8 @@ import Foundation
 public struct ScoreReaction: Equatable, Sendable {
     public enum Character: String, Sendable {
         case albatross = "Albatross", eagle = "Eagle", birdie = "Birdie", par = "Par"
-        case bogey = "Bogey", doubleBogey = "DoubleBogey", tripleBogey = "TripleBogey", doublePar = "DoublePar"
+        case bogey = "Bogey", doubleBogey = "DoubleBogey", tripleBogey = "TripleBogey"
+        case quadrupleBogey = "QuadrupleBogey", doublePar = "DoublePar"
     }
 
     public let holeNumber: Int
@@ -20,6 +21,7 @@ public struct ScoreReaction: Equatable, Sendable {
         case 0: return .par
         case 1: return .bogey
         case 2: return .doubleBogey
+        case 4: return .quadrupleBogey
         default: return .tripleBogey
         }
     }

@@ -69,7 +69,6 @@ struct ScorecardApp: App {
             ClubhouseTabs(photo: homePhotos[deck.suffix] ?? deck.photos[0],
                           theme: $theme, almanac: almanac, rotation: rotation, today: today)
                 .environment(appState)
-                .environment(\.homePar, rotation.character(in: almanac, theme: theme))
                 .environment(\.clubPalette, palette)
                 .tint(palette.accent)
                 .allowsHitTesting(opening == .finished)

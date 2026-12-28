@@ -18,9 +18,9 @@ extension View {
 }
 
 extension ScoreReaction.Character {
-    func figure(in theme: ClubTheme, par: Int) -> Image {
-        if self == .par { return ParCharacter(par: par).figure(in: theme) }
-        return Image(rawValue + "Figure" + (theme.artwork ?? ""))
+    func figure(in theme: ClubTheme) -> Image {
+        let prefix = self == .par ? "ParLetter" : rawValue
+        return Image(prefix + "Figure" + (theme.artwork ?? ""))
     }
 }
 
@@ -55,7 +55,7 @@ struct ScoreReactionView: View {
             ZStack(alignment: .bottom) {
                 Ellipse().fill(palette.fairway.opacity(0.22))
                     .frame(width: 62 - pose.lift, height: 7)
-                score.character.figure(in: palette.theme, par: score.par).resizable().scaledToFit()
+                score.character.figure(in: palette.theme).resizable().scaledToFit()
                     .frame(width: score.character == .albatross ? 94 : 108, height: 100, alignment: .bottom)
                     .grayscale(palette.isMonochrome ? 1 : 0)
                     .scaleEffect(x: 1 + pose.squash, y: 1 - pose.squash, anchor: .bottom)
@@ -123,6 +123,10 @@ struct ScoreReactionView: View {
             case .tripleBogey:
                 tilt = 8 * hop - 10 * beat(0.72, 0.34) + 6 * beat(1.06, 0.32)
                 squash = 0.1 * settle
+            case .quadrupleBogey:
+                lift = 10 * hop
+                tilt = -7 * hop + 6 * settle
+                squash = 0.16 * beat(0.72, 0.65)
             case .doublePar:
                 let nod = beat(0.28, 1.12)
                 tilt = -9 * nod

@@ -26,7 +26,7 @@ extension ClubTheme {
         case .harvest: Season(greeting: "Grateful for another round.",
                               signoff: "Here’s to good company on the course.", texture: "MastersStock")
         case .christmas: Season(greeting: "Merry Christmas, golfer.",
-                                signoff: "Happy holidays from Par.", texture: "UsStock")
+                                signoff: "Happy holidays from Caddie.", texture: "UsStock")
         default: nil
         }
     }

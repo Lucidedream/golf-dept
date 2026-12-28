@@ -20,7 +20,7 @@ Automatic follows the local calendar and brings rain from the start of
 Open week, even if the championship crosses months. Warm Heritage and
 Monochrome keep red-capped Par 3 against the current seasonal backdrop.
 Choose a monthly theme and tap **Settings → Replay Opening** to preview
-its scene without affecting a saved round or Home’s rotating character.
+its scene without affecting a saved round.
 
 Tap to skip the 3.4-second putt. Reduce Motion shows a still instead.
 Clubhouse fades in before iOS can announce any pending icon change.
@@ -230,18 +230,14 @@ round has valid pars.
 - **The Open** posts gross strokes and OUT/IN subtotals in navy on yellow.
   “Champion Golfer of the Year” appears on Home only for a confirmed Open winner.
 
-Home assigns four months each to Par 3, Par 4 and Par 5 every local Gregorian
-year. **Settings → Clubhouse Almanac** shows each month’s assignment. Picking
-a monthly theme immediately shows that month’s Par on Home, including during
-a minimized round. This follows the year's schedule: in 2028, Endless Summer
-uses July’s Par and The Open uses August’s. Automatic, Warm Heritage and
-Monochrome use the current month’s Par. The installation seed keeps the
-lineup stable across theme changes, relaunches and calendar revisits.
+**Settings → Clubhouse Almanac** assigns four months each to Par 3, Par 4
+and Par 5 every local Gregorian year. The installation seed keeps the lineup
+stable across theme changes, relaunches and calendar revisits. These assignments
+are separate from Caddie, whose outfit follows the selected theme.
 
 **Settings → Match App Icon to Theme** dresses Par 3 for the effective theme,
 whether selected manually or automatically. Warm Heritage, Monochrome and
-matching off use the default icon. iOS announces icon changes. The monthly
-character on Home is independent of the Home Screen icon.
+matching off use the default icon. iOS announces icon changes.
 
 Run `python3 tools/golf_major_icons.py` from the repository root (requires
 Pillow and `rsvg-convert`) to rebuild the five opaque icons, portraits and
@@ -256,10 +252,12 @@ and drag the enlarged map. Each guide shows the hole from tee to green, key
 carries, and an enlarged green with contours and pin depth. Arcs measure
 yards to the pin; red labels show straight-line carries from the Club tee.
 No. 17, The Pendulum, shows the running line and direct carry instead of arcs.
-**Meet the members** takes you to each character’s home hole.
+**Meet the members** takes you to each of the 13 characters’ home holes.
+Find Caddie at West Terrace (9), Quadruple Bogey at Blind Side (13) and
+the P-shaped Par at Three Forty-Five (18).
 
 The clubhouse library opens History, the locker room opens Par’s Wardrobe,
-and the lounge opens Ask Par. Explore the cart barn or try distance drills at
+and the lounge opens Ask Caddie. Explore the cart barn or try distance drills at
 the putting green and range without starting a round. **Tee Off at Golf Dept.**
 uses normal round setup, scoring and history. An existing round takes priority.
 The course isn’t added to My Courses. The map follows the seasonal opening
@@ -276,43 +274,45 @@ to regenerate the iOS artwork after changing the routing or illustrations.
 
 Leave a scored hole or confirm **Finish Round** to see a two-second character
 pose in the selected theme. The reaction uses the active player’s gross score
-including penalties, or Par’s designated golfer when playing with the caddie.
+including penalties, or Caddie’s designated golfer when playing with the caddie.
 It appears on the recap or summary if one opens. The banner doesn’t block taps.
 Changing counters, reviewing an unchanged score and editing an archive don’t
 trigger it. Holes without a known par are skipped.
 
-Par uses the hole’s Par character. Under par brings out Birdie, Eagle or
-Albatross; over par brings out Bogey, Double Bogey or Triple Bogey. Exactly
-twice par always gets the Double Par tortoise, including a 6 on a par 3.
+Even par brings out the P-shaped Par. Under par brings out Birdie, Eagle
+or Albatross; over par brings out Bogey, Double Bogey, Triple Bogey or the
+Quadruple Bogey ostrich. Exactly twice par always gets the Double Par
+tortoise, including a 6 on a par 3 and an 8 on a par 4.
 Reduce Motion, Low Power Mode or disabling Seasonal Effects shows a still pose.
 
-The seven animal figures come from `art/score-family` at `390ac68`. With that
+The original seven animal figures come from `art/score-family` at `390ac68`. With that
 commit available locally and Pillow installed, regenerate them from the repo
 root with `python3 tools/golf_import_par_family.py --score-family`.
 
-## Par, the digital caddie
+## Caddie, the clubhouse hound
 
-The Par 4 and Par 5 figures and portraits use the approved artwork from
-`art/par-family-wardrobe` at `585d972`. On the course, the hole’s par picks
-the character, not the hole number or the player’s score. The recap shows
-the character for the hole just finished. Chat replies keep their original
-hole’s par on this device. Off-course chat and unknown or unsupported holes
-use the original Par 3. Playing a hole never changes Home’s monthly Par or
-the Home Screen icon.
+Caddie’s figure and profile picture follow the selected theme on Home,
+in scoring, chat, recaps and the clubhouse lounge. Warm Heritage and Monochrome
+use the classic outfit. The hound stays the same across holes, including in
+previous conversations. Par 3, 4 and 5 still appear in the wardrobe and
+on the course. With `art/new-characters` commit `2a6dad6` available locally,
+run `python3 tools/golf_import_par_family.py --new-characters` with Pillow
+to regenerate all thirteen outfits for P, Quadruple Bogey and Caddie, plus
+Caddie’s portraits.
 
-Outside a round, tap **Ask Par** on Home. Select a golfer to review their
+Outside a round, tap **Ask Caddie** on Home. Select a golfer to review their
 last five complete rounds or ask about practice. In **Round Setup**, enable
-**Bring Par** for this round, choose the golfer, and turn tee briefings and
+**Bring Caddie** for this round, choose the golfer, and turn tee briefings and
 hole feedback on or off separately. Text only is the default. **Mute**
 stops playback immediately; you can still type or dictate a question.
 
-Already playing? Use **Round Menu → Bring Par** or minimize the round and
-tap **Ask Par** above **Resume Round** on Home. Confirm the golfer and
-options to start at the current hole, even in a round saved before Par
-was added. Once enabled, both entries open **Ask Par** directly. Par is
+Already playing? Use **Round Menu → Bring Caddie** or minimize the round and
+tap **Ask Caddie** above **Resume Round** on Home. Confirm the golfer and
+options to start at the current hole, even in a round saved before Caddie
+was added. Once enabled, both entries open **Ask Caddie** directly. Caddie is
 unavailable while editing an archived round.
 
-Par uses the chosen player’s score and tee, even if you switch the scoring
+Caddie uses the chosen player’s score and tee, even if you switch the scoring
 cursor. Forward progress is tracked separately in private Application Support,
 not in X4 files or QR payloads. The recap follows a confirmed move off a
 scored hole. Dismiss it to continue or go back to edit. Revisiting holes and
@@ -320,17 +320,17 @@ editing an archive do not replay advice. Finish a scored last hole to see
 feedback on the summary.
 
 Tee length is **not** live distance. For example, ask “148 yards to the
-flag. My 7-iron carries 150 and my 6 carries 163. Which club?” Par has no
+flag. My 7-iron carries 150 and my 6 carries 163. Which club?” Caddie has no
 GPS, weather feed or course hazard map. The microphone asks for permission
 only on first use. Dictation requires on-device English recognition; stop
 to edit the transcript before sending, or cancel to discard it.
 
-**Ask Par** opens with your latest chats and a ready-to-type composer. Choose
+**Ask Caddie** opens with your latest chats and a ready-to-type composer. Choose
 **New Chat** to start fresh. The first sent question creates the chat. Open
 **Chat History** at the top left to search titles, course names and messages.
 Tap a chat to continue, or use its menu to rename, pin, unpin or delete it.
 Pinned chats lead in History; recent chats follow the latest activity.
-Use the options menu for spoken replies, mute and Par Settings.
+Use the options menu for spoken replies, mute and Caddie Settings.
 
 Chats are private to this installation. Sent text, replies and their display
 context are stored in protected Application Support, excluded from backup,
@@ -340,17 +340,17 @@ after relaunch. When the hole changes, earlier messages are still readable
 but don’t supply the new hole’s advice. Off the course, choose a golfer to
 revisit their chats, including those labeled as past rounds.
 
-**Ask Par → Options → Par Settings → Online chat** is optional. Enter a full HTTPS
+**Ask Caddie → Options → Caddie Settings → Online chat** is optional. Enter a full HTTPS
 `/v1/caddie` URL and a revocable access token for the service, not a model
 provider key. The setting and token are stored in Keychain. Save with
-online chat off to remove them. Only explicit questions Par cannot answer
+online chat off to remove them. Only explicit questions Caddie cannot answer
 locally use the service. It and its model can receive the sent text,
 up to three successful online exchanges from the same conversation and
 endpoint, and a limited numeric golf summary. Local-only exchanges, audio,
 player records and full scorecards are not included. Deleting a chat
 removes the local copy; the online service may have its own retention policy.
 
-Online replies appear as Par receives them. Tap Stop to cancel, or scroll up
+Online replies appear as Caddie receives them. Tap Stop to cancel, or scroll up
 to read without following each update. The down arrow returns to the latest
 message. Only a completed answer is saved, spoken or used in follow-ups.
 Stopping, leaving chat or going into the background discards the unfinished

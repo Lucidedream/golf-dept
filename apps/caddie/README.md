@@ -1,4 +1,7 @@
-# Par cloud caddie (optional)
+# Caddie cloud service (optional)
+
+The app calls the hound **Caddie**. The OpenClaw agent ID stays `par` for
+compatibility with existing deployments.
 
 Node 20+, no dependencies. From the repository root:
 
@@ -15,8 +18,8 @@ Choose **one** engine below. Neither follows redirects.
 ## Personal OpenClaw gateway
 
 **1. Configure the gateway host.** For always-on access, the OpenClaw operator
-runs the gateway, Par bridge and TLS reverse proxy on the Azure gateway host.
-Only the authenticated Par API is public. The phone does not need a VPN,
+runs the gateway, Caddie bridge and TLS reverse proxy on the Azure gateway host.
+Only the authenticated Caddie API is public. The phone does not need a VPN,
 an awake Mac or an SSH tunnel.
 
 Keep the gateway private and use `gateway.auth.mode: "token"` with its token
@@ -69,9 +72,9 @@ always targets `openclaw/par` and sends no `user` or session key, so each call
 starts a fresh session using the supplied history. OpenClaw and its provider
 may still retain transcripts.
 
-**3. Publish only Par over HTTPS.** The operator chooses a DNS hostname and
+**3. Publish only Caddie over HTTPS.** The operator chooses a DNS hostname and
 configures a reverse proxy with a publicly trusted, renewing TLS certificate.
-Use these rules for the Par host:
+Use these rules for the Caddie host:
 
 - Accept HTTPS on port 443. Forward only exact `POST /v1/caddie` requests
   without a query string to `http://127.0.0.1:8787/v1/caddie`, preserving the

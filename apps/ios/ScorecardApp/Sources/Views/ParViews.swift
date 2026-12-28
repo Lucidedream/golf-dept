@@ -13,29 +13,32 @@ extension ParCharacter {
     }
 }
 
-struct ParPortrait: View {
+extension ClubTheme {
+    var caddieFigure: Image { Image("CaddieFigure" + (artwork ?? "")) }
+    var caddiePortrait: Image { Image("CaddiePortrait" + (artwork ?? "")) }
+}
+
+struct CaddiePortrait: View {
     @Environment(\.clubPalette) private var palette
     let size: CGFloat
-    var par: Int?
 
     var body: some View {
-        ParCharacter(par: par).portrait(in: palette.theme).resizable().scaledToFit()
+        palette.theme.caddiePortrait.resizable().scaledToFit()
             .frame(width: size, height: size)
             .clipShape(Circle())
             .accessibilityHidden(true)
     }
 }
 
-struct ParCard<Content: View>: View {
+struct CaddieCard<Content: View>: View {
     @Environment(\.clubPalette) private var palette
     @Environment(\.dynamicTypeSize) private var typeSize
-    var par: Int?
     @ViewBuilder let content: () -> Content
 
     var body: some View {
         let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout()) : AnyLayout(HStackLayout(spacing: 12))
         layout {
-            ParCharacter(par: par).figure(in: palette.theme).resizable().scaledToFit()
+            palette.theme.caddieFigure.resizable().scaledToFit()
                 .frame(width: typeSize.isAccessibilitySize ? 76 : 104)
                 .accessibilityHidden(true)
             content().frame(maxWidth: .infinity, alignment: .leading)
@@ -47,19 +50,19 @@ struct ParCard<Content: View>: View {
     }
 }
 
-struct AskParButton: View {
+struct AskCaddieButton: View {
     @Environment(\.clubPalette) private var palette
-    let character: ParCharacter
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            ParCard(par: character.rawValue) {
+            CaddieCard {
                 VStack(alignment: .leading, spacing: 5) {
                     Text("Your caddie").clubLabel().foregroundStyle(palette.saddle)
                     HStack {
-                        Text("Ask Par").font(palette.displayFont(.title))
-                        Spacer()
+                        Text("Ask Caddie").font(palette.displayFont(.title))
+                            .minimumScaleFactor(0.8)
+                        Spacer(minLength: 0)
                         Image(systemName: "arrow.up.right").font(.headline)
                     }.foregroundStyle(palette.accent)
                     Text("Talk through your last round or plan your next practice.")
@@ -82,9 +85,9 @@ struct ParSetup: View {
         VStack(spacing: 14) {
             Toggle(isOn: $enabled) {
                 HStack(spacing: 10) {
-                    ParPortrait(size: 52)
+                    CaddiePortrait(size: 52)
                     VStack(alignment: .leading) {
-                        Text("Bring Par").font(palette.displayFont(.title2))
+                        Text("Bring Caddie").font(palette.displayFont(.title2))
                         Text("Just for this round").font(.caption).foregroundStyle(palette.graphite)
                     }
                 }
@@ -145,7 +148,7 @@ struct BringParView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 18) {
-                ParCard(par: round.currentPar) {
+                CaddieCard {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(round.courseName).font(palette.displayFont(.title2))
                         Text("Join at hole \(round.courseHoleNumber(for: round.currentHole)). Your scores stay as they are.")
@@ -159,14 +162,14 @@ struct BringParView: View {
                 Button {
                     appState.bringPar(options)
                 } label: {
-                    Text("Bring Par and open chat").font(.headline)
+                    Text("Bring Caddie and open chat").font(.headline)
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .buttonStyle(.borderedProminent).tint(palette.fairway)
             }.padding()
         }
         .clubPage(palette)
-        .navigationTitle("Bring Par")
+        .navigationTitle("Bring Caddie")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -193,12 +196,11 @@ struct ParPanel: View {
     @Environment(AppState.self) private var appState
     @Environment(\.clubPalette) private var palette
     let player: GolfPlayer
-    let holePar: Int?
     let ask: () -> Void
 
     var body: some View {
         HStack(spacing: 10) {
-            ParPortrait(size: 44, par: holePar)
+            CaddiePortrait(size: 44)
             VStack(alignment: .leading, spacing: 0) {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 9) {
@@ -227,7 +229,7 @@ struct ParPanel: View {
         HStack(spacing: 10) {
             ParMute()
             Divider().frame(height: 20)
-            Button("Ask Par", action: ask).frame(minHeight: 44)
+            Button("Ask Caddie", action: ask).frame(minHeight: 44)
         }.font(.subheadline.bold())
     }
 }
@@ -235,12 +237,11 @@ struct ParPanel: View {
 struct ParFeedback: View {
     @Environment(\.clubPalette) private var palette
     let message: String
-    let holePar: Int?
 
     var body: some View {
-        ParCard(par: holePar) {
+        CaddieCard {
             VStack(alignment: .leading, spacing: 7) {
-                Text("Par’s take").clubLabel().foregroundStyle(palette.saddle)
+                Text("Caddie’s take").clubLabel().foregroundStyle(palette.saddle)
                 Text(message).font(.body).fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -313,7 +314,7 @@ struct ParRecap: View {
                     }.fixedSize(horizontal: false, vertical: true).padding(.vertical, 14)
                 }
             }.golfSurface(palette)
-            ParFeedback(message: ParAdvice.feedback(round, slot: slot, hole: hole), holePar: round.holePar(at: hole))
+            ParFeedback(message: ParAdvice.feedback(round, slot: slot, hole: hole))
             VStack(alignment: .leading, spacing: 8) {
                 Text("Next tee").clubLabel().foregroundStyle(palette.graphite)
                 Label("Hole \(round.courseHoleNumber(for: next))", systemImage: "flag.fill").font(.club(.title3))

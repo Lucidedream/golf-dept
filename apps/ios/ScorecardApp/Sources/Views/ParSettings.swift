@@ -48,7 +48,7 @@ struct ParSettings: View {
             Section {
                 Toggle("Online chat", isOn: $enabled)
             } footer: {
-                Text("Par answers locally first. For other questions, sent text (including dictation), recent online messages and a limited golf summary may go to your service and its model. No audio, player names, IDs or full history are added. Don’t type personal details. Briefings and feedback stay offline.")
+                Text("Caddie answers locally first. For other questions, sent text (including dictation), recent online messages and a limited golf summary may go to your service and its model. No audio, player names, IDs or full history are added. Don’t type personal details. Briefings and feedback stay offline.")
             }
             if enabled {
                 Section {
@@ -65,7 +65,7 @@ struct ParSettings: View {
             }
             if let error { Text(error).foregroundStyle(.red) }
         }
-        .navigationTitle("Par Settings")
+        .navigationTitle("Caddie Settings")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }

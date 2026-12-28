@@ -163,13 +163,8 @@ struct MastersBoard: View {
     }
 }
 
-extension EnvironmentValues {
-    @Entry var homePar: ParCharacter = .three
-}
-
 struct HomeView: View {
     @Environment(\.clubPalette) private var palette
-    @Environment(\.homePar) private var homePar
     let photo: String
     let today: Date
     let openScoring: () -> Void
@@ -250,13 +245,13 @@ struct HomeView: View {
                 if let round = appState.activeRound, !appState.isEditingArchivedRound {
                     Button { askPar = true } label: {
                         HStack(spacing: 12) {
-                            ParPortrait(size: 46, par: homePar.rawValue)
+                            CaddiePortrait(size: 46)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Ask Par").font(palette.displayFont(.title2)).foregroundStyle(palette.accent)
+                                Text("Ask Caddie").font(palette.displayFont(.title2)).foregroundStyle(palette.accent)
                                 if let par = appState.par {
                                     Text("Caddie for \(round.players[par.options.slot].name)")
                                 } else {
-                                    Text("Bring Par into this round")
+                                    Text("Bring Caddie into this round")
                                 }
                             }
                             .font(.subheadline).foregroundStyle(palette.graphite)
@@ -270,7 +265,7 @@ struct HomeView: View {
                 }
                 hero
                 if appState.activeRound == nil {
-                    AskParButton(character: homePar) { askPar = true }
+                    AskCaddieButton { askPar = true }
                 }
                 if appState.activeRound == nil && !appState.recentCourses.isEmpty {
                     recentCourses
@@ -652,7 +647,7 @@ struct SettingsView: View {
             } header: {
                 Text("Clubhouse Almanac · \(String(almanac.year))").clubLabel().foregroundStyle(palette.graphite)
             } footer: {
-                Text("Choose a theme to see that month’s Par, even before earning its stamp. Automatic, Warm Heritage and Monochrome use the current month’s Par.")
+                Text("Choose a theme to see Caddie’s outfit, even before earning its stamp. Warm Heritage and Monochrome use the classic outfit.")
             }
             Section {
                 Toggle("Seasonal Effects", isOn: $seasonalEffects)

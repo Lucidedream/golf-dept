@@ -96,7 +96,7 @@ struct ScoringView: View {
     private var roundMenu: some View {
         Menu {
             if !appState.isEditingArchivedRound {
-                Button(appState.par == nil ? "Bring Par" : "Ask Par", systemImage: "bubble.left.and.bubble.right") {
+                Button(appState.par == nil ? "Bring Caddie" : "Ask Caddie", systemImage: "bubble.left.and.bubble.right") {
                     appState.voice.stopSpeaking()
                     panel = .chat
                 }
@@ -178,7 +178,7 @@ struct ScoringView: View {
             holeHeader(round, player: player)
                 .simultaneousGesture(holeSwipe(round))
             if let par = appState.par {
-                ParPanel(player: round.players[par.options.slot], holePar: round.currentPar) {
+                ParPanel(player: round.players[par.options.slot]) {
                     appState.voice.stopSpeaking()
                     panel = .chat
                 }
@@ -625,7 +625,7 @@ private struct AbandonRoundSheet: View {
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
                 : AnyLayout(HStackLayout(spacing: 14))
             header {
-                ParPortrait(size: 54, par: round.currentPar)
+                CaddiePortrait(size: 54)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(editing ? "Archived Round" : "Live Round")
                         .clubLabel().foregroundStyle(palette.graphite)

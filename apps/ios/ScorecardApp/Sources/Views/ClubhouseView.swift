@@ -222,7 +222,8 @@ struct WardrobeView: View {
                 } label: {
                     HStack(spacing: 6) {
                         if typeSize <= .xLarge {
-                            ParPortrait(size: 26, par: character.rawValue)
+                            character.portrait(in: palette.theme).resizable().scaledToFit()
+                                .frame(width: 26, height: 26).clipShape(Circle()).accessibilityHidden(true)
                         }
                         Text("Par \(character.rawValue)").font(.subheadline.weight(.semibold))
                     }

@@ -32,15 +32,16 @@ final class ParTests: XCTestCase {
 
     func testScoreReactionsUseGrossAndGiveDoubleParPriority() throws {
         var r = round()
-        var history = ScoreReaction.History()
         let cases: [(Int, Int, ScoreReaction.Character, String)] = [
             (5, 2, .albatross, "Albatross"), (3, 1, .eagle, "Hole in One"), (4, 3, .birdie, "Birdie"),
-            (4, 4, .par, "Par"), (4, 5, .bogey, "Bogey"), (4, 6, .doubleBogey, "Double Bogey"),
+            (3, 3, .par, "Par"), (4, 4, .par, "Par"), (5, 5, .par, "Par"),
+            (4, 5, .bogey, "Bogey"), (4, 6, .doubleBogey, "Double Bogey"),
             (4, 7, .tripleBogey, "Triple Bogey"), (3, 6, .doublePar, "Double Par"),
             (4, 8, .doublePar, "Double Par"), (5, 10, .doublePar, "Double Par"),
-            (5, 9, .tripleBogey, "Quadruple Bogey")
+            (5, 9, .quadrupleBogey, "Quadruple Bogey"), (3, 7, .quadrupleBogey, "Quadruple Bogey")
         ]
         for (par, gross, character, title) in cases {
+            var history = ScoreReaction.History()
             r.par[0] = par
             r.players[0].score.in100[0] = gross
             let reaction = try XCTUnwrap(history.leaving(r, slot: 0))

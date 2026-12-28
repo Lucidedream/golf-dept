@@ -27,7 +27,7 @@ struct ParChatView: View {
         content.alert("Couldn’t load saved chats", isPresented: $failed) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text("Your rounds are unaffected. Try opening Ask Par again.")
+            Text("Your rounds are unaffected. Try opening Ask Caddie again.")
         }
     }
 
@@ -296,8 +296,8 @@ struct ParTranscript: View {
                 if let answer = turn.answer ?? (streaming ? partial : nil) {
                     VStack(alignment: .leading, spacing: 9) {
                         HStack(spacing: 8) {
-                            ParPortrait(size: 30, par: turn.holePar)
-                            Text(streaming ? "Par · Replying…" : turn.online ? "Par · Online" : "Par")
+                            CaddiePortrait(size: 30)
+                            Text(streaming ? "Caddie · Replying…" : turn.online ? "Caddie · Online" : "Caddie")
                                 .font(.subheadline.weight(.semibold)).foregroundStyle(palette.accent)
                         }
                         ParAnswer(source: answer, streaming: streaming).equatable()
@@ -432,8 +432,8 @@ private struct ParConversation: View {
             }
             ToolbarItem(placement: .principal) {
                 HStack(spacing: 6) {
-                    ParPortrait(size: 30, par: scope.holePar)
-                    Text("Ask Par").font(.headline).lineLimit(1)
+                    CaddiePortrait(size: 30)
+                    Text("Ask Caddie").font(.headline).lineLimit(1).minimumScaleFactor(0.8)
                 }
             }
             ToolbarItemGroup(placement: .topBarTrailing) {
@@ -447,12 +447,12 @@ private struct ParConversation: View {
                             if !homeSpeech { voice.stopSpeaking() }
                         }
                     }
-                    Button("Par Settings", systemImage: "gearshape") {
+                    Button("Caddie Settings", systemImage: "gearshape") {
                         stop()
                         settings = true
                     }
                 } label: {
-                    Label("Par options", systemImage: "ellipsis.circle")
+                    Label("Caddie options", systemImage: "ellipsis.circle")
                 }
                 Button("Close", systemImage: "xmark") {
                     stop()
@@ -556,7 +556,7 @@ private struct ParConversation: View {
                 if history != nil { prompt("How was my last round?") }
             }
             prompt("How do I choose which club to use?")
-            Text("Par uses your scorecard, not GPS. Share a measured target and your usual carries for club advice.")
+            Text("Caddie uses your scorecard, not GPS. Share a measured target and your usual carries for club advice.")
                 .font(.footnote).foregroundStyle(palette.graphite)
         }
     }
@@ -594,7 +594,7 @@ private struct ParConversation: View {
                 }.padding().golfSurface(palette)
             } else {
                 HStack(alignment: .bottom, spacing: 4) {
-                    TextField("Ask Par", text: $draft, axis: .vertical)
+                    TextField("Ask Caddie", text: $draft, axis: .vertical)
                         .focused($typing).lineLimit(1...5).padding(.leading, 14).padding(.vertical, 11)
                     Button {
                         typing = false
