@@ -71,10 +71,60 @@ public struct ClubAlmanac: Sendable {
         return calendar.standaloneMonthSymbols
     }
 
+    public enum Clubhouse: Equatable, Sendable {
+        case venue(name: String, location: String)
+        case countryClub(scene: String)
+
+        public var name: String {
+            switch self {
+            case let .venue(name, _): name
+            case .countryClub: CountryClub.courseName
+            }
+        }
+    }
+
     // The illustrated clubhouse stays with its print, not the current tournament host.
-    public static func clubhouse(in poster: String) -> (name: String, location: String)? {
+    public static func clubhouse(in poster: String) -> Clubhouse? {
         let prefix = ClubTheme.parPrefix
-        return switch poster.hasPrefix(prefix) ? String(poster.dropFirst(prefix.count)) : poster {
+        let original = poster.hasPrefix(prefix) ? String(poster.dropFirst(prefix.count)) : poster
+        if let club = classicClubhouse(in: original) {
+            return .venue(name: club.name, location: club.location)
+        }
+        return switch poster {
+        case "ParFrostPoster": .countryClub(scene: "Alpine morning")
+        case "ParFrostPoster2": .countryClub(scene: "The lighthouse")
+        case "ParFrostPoster4": .countryClub(scene: "First tee")
+        case "ParHeartPoster": .countryClub(scene: "Rosewater green")
+        case "ParHeartPoster2": .countryClub(scene: "Blossom walk")
+        case "ParHeartPoster4": .countryClub(scene: "Two hearts")
+        case "ParCloverPoster": .countryClub(scene: "Castle cove")
+        case "ParCloverPoster3": .countryClub(scene: "Rainbow pasture")
+        case "ParCloverPoster4": .venue(name: "Royal Birkdale Golf Club", location: "Southport, England")
+        case "ParMastersPoster": .venue(name: "Augusta National Golf Club", location: "Augusta, Georgia")
+        case "ParPgaPoster": .venue(name: "Fields Ranch at PGA Frisco", location: "Frisco, Texas")
+        case "ParUsPoster": .venue(name: "The Lodge at Pebble Beach", location: "Pebble Beach, California")
+        case "ParSummerPoster": .countryClub(scene: "Summer terrace")
+        case "ParSummerPoster2": .venue(name: "Harbour Town Golf Links", location: "Hilton Head Island, South Carolina")
+        case "ParSummerPoster4": .countryClub(scene: "Island dusk")
+        case "ParClubPoster2": .countryClub(scene: "The gallery")
+        case "ParClubPoster3": .venue(name: "TPC Sawgrass", location: "Ponte Vedra Beach, Florida")
+        case "ParClubPoster4": .countryClub(scene: "Tournament lawn")
+        case "ParSpookyPoster": .countryClub(scene: "Pumpkin hollow")
+        case "ParSpookyPoster2": .countryClub(scene: "The old gates")
+        case "ParSpookyPoster4": .countryClub(scene: "Owl lake")
+        case "ParHarvestPoster": .countryClub(scene: "Mill crossing")
+        case "ParHarvestPoster2": .countryClub(scene: "The last putt")
+        case "ParHarvestPoster4": .countryClub(scene: "Autumn ridge")
+        case "ParChristmasPoster2": .countryClub(scene: "Covered bridge")
+        case "ParChristmasPoster3": .countryClub(scene: "Christmas dusk")
+        case "ParChristmasPoster4": .countryClub(scene: "Fireside")
+        default: nil
+        }
+    }
+
+    // tools/golf_par_ink_x4.py parses these twelve classic case labels verbatim.
+    private static func classicClubhouse(in poster: String) -> (name: String, location: String)? {
+        switch poster {
         case "FrostPoster3": ("Baltusrol Golf Club", "Springfield, New Jersey")
         case "HeartPoster3": ("The Riviera Country Club", "Pacific Palisades, California")
         case "CloverPoster2": ("Royal County Down Golf Club", "Newcastle, Northern Ireland")

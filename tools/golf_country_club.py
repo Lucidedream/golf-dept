@@ -1,4 +1,4 @@
-"""Build the Country Club map and room illustrations with Pillow and rsvg-convert."""
+"""Build the Bellwick Golf Club map and room illustrations with Pillow and rsvg-convert."""
 
 import io
 import json
@@ -564,21 +564,58 @@ def room(name):
     render(name, 920, 400, "".join(a))
 
 
+def club_kit():
+    def artwork_paths(name, variant="", stamp=False):
+        root = ET.parse(CATALOG / f"{name}.imageset/{name}{variant}.svg").getroot()
+        if stamp:
+            for shape in root:
+                shape.set("fill", "#103946")
+        return "".join(ET.tostring(shape, encoding="unicode") for shape in root)
+
+    marine, cream, glass = "#103946", "#fff5dd", "#93c9bc"
+    book = (
+        rect(8, 12, 258, 330, "#477f78", 8)
+        + rect(0, 0, 258, 330, marine, 8)
+        + rect(10, 0, 3, 330, "#267675")
+        + at(30, 32, 0.42, artwork_paths("ClubWordmark", "-dark"))
+        + f'<text x="136" y="134" font-family="sans-serif" font-weight="bold" '
+        f'font-size="14" letter-spacing="2" text-anchor="middle" fill="{cream}">YARDAGE BOOK</text>'
+        + oval(190, 213, 38, 38, cream)
+        + path("M0 234Q58 182 168 246T258 248V330H0Z", "#267675")
+        + path("M0 295Q84 293 161 256T258 234V330H0Z", glass)
+        + path("M28 330Q124 263 211 263Q142 286 112 330Z", cream)
+    )
+    tag = (
+        path("M8 72L68 12H158L218 72V297H8Z", "#477f78")
+        + path("M0 60L60 0H150L210 60V285H0Z", cream)
+        + oval(105, 30, 13, 13, "#71aa9e")
+        + path("M105 30C57 -75 142 -84 105 30", "none", marine, 10)
+        + path("M105 30C57 -75 142 -84 105 30", "none", "#eacf9f", 5)
+        + at(40, 55, 1.3, artwork_paths("ClubOystercatcher"))
+        + at(22, 194, 0.34, artwork_paths("ClubWordmark"))
+    )
+    ball = (
+        oval(8, 82, 88, 16, "#477f78")
+        + oval(0, 0, 90, 90, "#c9d9d0")
+        + oval(-3, -5, 86, 85, "#fffbf1")
+        + at(-51, -53, 1, artwork_paths("ClubOystercatcher", stamp=True))
+    )
+    return (
+        rect(0, 0, 880, 440, "#71aa9e")
+        + f'<g transform="translate(49 68) rotate(-6)">{book}</g>'
+        + f'<g transform="translate(395 92) rotate(8)">{tag}</g>'
+        + f'<g transform="translate(734 233) rotate(-12)">{ball}</g>'
+    )
+
+
 def generate():
     for name, file, size in [
         ("Turn", "identity/the-turn", 280),
-        ("Wordmark", "identity/wordmark", 820),
-        ("Seal", "identity/member-seal", 360),
-        ("Monogram", "identity/gd", 200),
         ("Pendulum", "pendulum/tee-view", 1440),
         ("Plan", "pendulum/plan", 1680),
         ("ParGreen", "pendulum/par-style", 1200),
-        ("Kit", "identity/applications", 1280),
-        ("Terrace", "clubhouse", 1560),
     ]:
         im = Image.open(io.BytesIO(club_file(file + ".png"))).convert("RGBA")
-        if name == "Terrace":
-            im = im.crop((56, 175, 1744, 826))
         im.thumbnail((size, size), LANCZOS)
         save_image("Club" + name, im)
     source = ET.fromstring(club_file("clubhouse.svg"))
@@ -603,6 +640,7 @@ def generate():
         room(name)
     render("Cart", 224, 156, cart())
     render("Bag", 128, 244, bag())
+    render("Kit", 880, 440, club_kit())
 
 
 if __name__ == "__main__":

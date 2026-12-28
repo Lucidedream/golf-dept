@@ -4,23 +4,23 @@ import UIKit
 
 @main
 struct ScorecardApp: App {
-    private enum Opening { case playing, fading, finished }
-
     private let rotation = MonthlyPar()
     // An absent override follows the calendar; stored manual themes keep their existing raw values.
     @AppStorage("scorecardTheme") private var theme: ClubTheme?
+    @AppStorage(Caddie.preferenceKey) private var defaultCaddie = Caddie.hound
+    @AppStorage(ClubL10n.preferenceKey) private var language = ClubLanguage.system
+    @State private var preferredLanguages = Locale.preferredLanguages
     @AppStorage("seasonalIcons") private var seasonalIcons = true
     @State private var updatingIcon = false
     @State private var today = Date.now
     @State private var appState: AppState
-    @State private var opening: Opening
+    @State private var opening = OpeningPolicy.launch
     @State private var homePhotos: [String: String] = [:]
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
         let state = AppState()
         _appState = State(initialValue: state)
-        _opening = State(initialValue: state.activeRound == nil ? .playing : .finished)
         let bar = UINavigationBar.appearance()
         bar.titleTextAttributes = Self.titleAttributes(.headline)
         bar.largeTitleTextAttributes = Self.titleAttributes(.largeTitle)
@@ -48,14 +48,16 @@ struct ScorecardApp: App {
         guard opening == .finished, app.supportsAlternateIcons, !updatingIcon else { return }
         updatingIcon = true
         defer { updatingIcon = false }
-        while scenePhase == .active {
+        while scenePhase == .active && opening == .finished {
             let icon = selectedIcon
             guard app.alternateIconName != icon else { return }
             do {
                 try await app.setAlternateIconName(icon)
                 guard app.alternateIconName == icon else { return }
             } catch {
-                if scenePhase == .active { appState.lastError = "Couldn’t change the app icon. \(error.localizedDescription)" }
+                if scenePhase == .active {
+                    appState.lastError = String(localized: "Couldn’t change the app icon. \(error.localizedDescription)", locale: appState.locale)
+                }
                 return
             }
         }
@@ -63,26 +65,36 @@ struct ScorecardApp: App {
 
     var body: some Scene {
         WindowGroup {
+            let locale = language.locale(preferredLanguages: preferredLanguages)
             let almanac = ClubAlmanac(on: today)
             let palette = (theme ?? almanac.current).palette(on: today)
             let deck = HomePhotoDeck(theme: palette.theme)
             ClubhouseTabs(photo: homePhotos[deck.suffix] ?? deck.photos[0],
                           theme: $theme, almanac: almanac, rotation: rotation, today: today)
                 .environment(appState)
+                .environment(\.caddie, appState.par?.options.caddie ?? defaultCaddie)
                 .environment(\.clubPalette, palette)
                 .tint(palette.accent)
                 .allowsHitTesting(opening == .finished)
                 .accessibilityHidden(opening != .finished)
                 .overlay {
-                    if opening != .finished {
+                    if opening == .launch && appState.activeRound == nil {
+                        Color("LaunchBackground").ignoresSafeArea()
+                    } else if opening == .playing || opening == .fading {
                         OpeningPutt(theme: palette.theme, season: almanac.openingSeason(for: theme), finish: finishOpening)
                             .opacity(opening == .playing ? 1 : 0)
                             .animation(.easeOut(duration: 0.35), value: opening)
                     }
                 }
+                .environment(\.locale, locale)
+                .onChange(of: locale, initial: true) { appState.locale = locale }
+                .onReceive(NotificationCenter.default.publisher(for: NSLocale.currentLocaleDidChangeNotification)) { _ in
+                    preferredLanguages = Locale.preferredLanguages
+                }
                 .task(id: opening) {
                     guard opening == .fading else { return }
                     do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
+                    guard opening == .fading else { return }
                     opening = .finished
                 }
                 .onChange(of: opening) { _, phase in
@@ -102,16 +114,19 @@ struct ScorecardApp: App {
                 .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
                     today = .now
                 }
-                .onChange(of: scenePhase) { oldPhase, newPhase in
-                    if oldPhase == .background {
+                .onChange(of: scenePhase, initial: true) { oldPhase, newPhase in
+                    if oldPhase == .background && newPhase != .background {
                         today = .now
                         let refreshed = HomePhotoDeck(theme: theme ?? ClubAlmanac(on: today).current)
                         homePhotos = [refreshed.suffix: refreshed.draw()]
                     }
                     if newPhase == .active {
+                        preferredLanguages = Locale.preferredLanguages
                         today = .now
+                        opening.activate(hasRound: appState.activeRound != nil || appState.isEditingArchivedRound)
                         Task { await syncIcon() }
-                    } else if newPhase == .inactive || newPhase == .background {
+                    } else if oldPhase != newPhase && (newPhase == .inactive || newPhase == .background) {
+                        if newPhase == .background { opening.enterBackground() }
                         if newPhase == .background || !appState.voice.requesting { appState.voice.stop() }
                         appState.flushActiveRound()
                     }

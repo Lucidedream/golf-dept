@@ -12,6 +12,7 @@ final class AlmanacTests: XCTestCase {
         XCTAssertEqual(club.course.tees.first?.yards.map { $0.reduce(0, +) }, [3360, 3520])
         let round = GolfRules.makeRound(course: club.course, frontNineIndex: 1, backNineIndex: nil,
                                         playerConfigs: [("Alex", "Club")])
+        XCTAssertEqual(round.courseName, "Bellwick Golf Club")
         XCTAssertEqual(round.courseHoleNumber(for: 7), 17)
         XCTAssertEqual(round.par[7], 3)
         XCTAssertEqual(round.players[0].yards[7], 150)
@@ -93,7 +94,7 @@ final class AlmanacTests: XCTestCase {
         XCTAssertEqual(openWeek.openingSeason(for: .summer), .summer)
     }
 
-    func testEveryAlmanacMonthHasAnIllustratedClubhouseAndMatchingFlagData() throws {
+    func testBothPosterSetsHaveMatchingFlagData() throws {
         struct Atlas: Decodable {
             struct Flag: Decodable { let width: Double }
             let posters: [String: [Flag]]
@@ -118,15 +119,66 @@ final class AlmanacTests: XCTestCase {
             }
         }
         XCTAssertTrue(ClubTheme.warmHeritage.posters.isEmpty && ClubTheme.monochrome.posters.isEmpty)
-        for year in [2018, 2020, 2027, 2028] {
-            let themes = ClubAlmanac.themes(in: year)
-            XCTAssertEqual(themes.count, 12)
-            for theme in themes {
-                let clubs = theme.posters.compactMap { ClubAlmanac.clubhouse(in: $0) }
-                XCTAssertFalse(clubs.isEmpty, "\(year) \(theme)")
-                XCTAssertTrue(clubs.allSatisfy { !$0.name.isEmpty && !$0.location.isEmpty })
+    }
+
+    func testVintagePostersKeepDeckSlotsAndOnlyShareOriginalClubhouses() throws {
+        let classic = ["FrostPoster3", "HeartPoster3", "CloverPoster2", "MastersPoster2",
+                       "PgaPoster2", "UsPoster2", "LinksPoster", "SummerPoster3", "ClubPoster",
+                       "SpookyPoster3", "HarvestPoster3", "ChristmasPoster"]
+        let themes = ClubAlmanac.themes(in: 2027)
+        XCTAssertEqual(themes.flatMap(\.classicPosters).filter { ClubAlmanac.clubhouse(in: $0) != nil }, classic)
+        var venues = [String]()
+        var scenes = [String]()
+        for (theme, anchor) in zip(themes, classic) {
+            let first = anchor.prefix { !$0.isNumber }
+            let count = theme == .theOpen ? 1 : (theme.major == nil ? 4 : 2)
+            let originals = (1...count).map { String(first) + ($0 == 1 ? "" : String($0)) }
+            XCTAssertEqual(theme.classicPosters, originals)
+            XCTAssertEqual(theme.posters, originals.map { "Par" + $0 })
+            for id in theme.posters {
+                let club = try XCTUnwrap(ClubAlmanac.clubhouse(in: id), id)
+                if id == "Par" + anchor {
+                    XCTAssertEqual(club, ClubAlmanac.clubhouse(in: anchor))
+                }
+                switch club {
+                case let .venue(name, location):
+                    XCTAssertFalse(name.isEmpty || location.isEmpty, id)
+                    venues.append(name)
+                case let .countryClub(scene):
+                    XCTAssertEqual(club.name, "Bellwick Golf Club")
+                    XCTAssertFalse(scene.isEmpty, id)
+                    scenes.append(scene)
+                }
             }
         }
+        XCTAssertEqual(venues.count, 18)
+        XCTAssertEqual(Set(venues).count, 17)
+        XCTAssertEqual(scenes.count, 21)
+        XCTAssertEqual(Set(scenes).count, 21)
+        XCTAssertNil(ClubAlmanac.clubhouse(in: "ParLinksPoster2"))
+    }
+
+    func testCaptionsFollowTheIllustrationNotTheHostOrMonth() {
+        let augusta = ClubAlmanac.Clubhouse.venue(name: "Augusta National Golf Club", location: "Augusta, Georgia")
+        XCTAssertEqual(ClubTheme.augusta.posters.compactMap(ClubAlmanac.clubhouse(in:)), [augusta, augusta])
+        XCTAssertEqual(ClubTheme.pgaChampionship.posters.compactMap(ClubAlmanac.clubhouse(in:)), [
+            .venue(name: "Fields Ranch at PGA Frisco", location: "Frisco, Texas"),
+            .venue(name: "Whistling Straits", location: "Haven, Wisconsin")
+        ])
+        XCTAssertEqual(ClubTheme.usOpen.posters.compactMap(ClubAlmanac.clubhouse(in:)), [
+            .venue(name: "The Lodge at Pebble Beach", location: "Pebble Beach, California"),
+            .venue(name: "Oakmont Country Club", location: "Oakmont, Pennsylvania")
+        ])
+        let moved = ClubAlmanac.themes(in: 2028)
+        XCTAssertEqual(moved[6].posters.compactMap(ClubAlmanac.clubhouse(in:)), [
+            .countryClub(scene: "Summer terrace"),
+            .venue(name: "Harbour Town Golf Links", location: "Hilton Head Island, South Carolina"),
+            .venue(name: "Dubai Creek Golf & Yacht Club", location: "Dubai, United Arab Emirates"),
+            .countryClub(scene: "Island dusk")
+        ])
+        XCTAssertEqual(moved[7].posters.compactMap(ClubAlmanac.clubhouse(in:)), [
+            .venue(name: "The Royal and Ancient Golf Club of St Andrews", location: "St Andrews, Scotland")
+        ])
     }
 
     func testWardrobeDerivesOneStampPerPlayerMonthFromArchivedScores() throws {

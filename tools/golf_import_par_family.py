@@ -13,7 +13,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[1]
 REVISION = "585d972bf0ba065acb48e564dd3bd343aa56967b"
 SCORE_REVISION = "390ac689c5bf371f02bbef4bd61f56b6d19f4493"
-CHARACTERS_REVISION = "2a6dad68db76ceb2b25511446eb91176eac64d71"
+CHARACTERS_REVISION = "72331d2a23d5af6a7c9e84179b1c8b2bbeaaa558"
 THEMES = {
     "00-classic": "",
     "01-fresh-start": "Frost",
@@ -66,17 +66,22 @@ def score_figures():
     import_figures(SCORE_REVISION, "score-family", {name: name.title().replace("-", "") for name in names})
 
 
-def new_characters():
-    import_figures(CHARACTERS_REVISION, "new-characters", {"par": "ParLetter", "quadruple-bogey": "QuadrupleBogey"})
+def import_caddie(name, asset):
     for folder, suffix in THEMES.items():
         for kind, side in (("figure", 600), ("portrait", 384)):
-            path = f"shared/artwork/new-characters/{folder}/caddie-{kind}.png"
+            path = f"shared/artwork/new-characters/{folder}/{name}-{kind}.png"
             with Image.open(io.BytesIO(artwork(CHARACTERS_REVISION, path))) as source:
                 if source.format != "PNG" or source.width != source.height:
                     raise ValueError(f"Unexpected Caddie artwork: {path}")
                 image = source.convert("RGBA")
                 image.thumbnail((side, side), LANCZOS)
-                save_image(f"Caddie{kind.title()}{suffix}", image)
+                save_image(f"{asset}{kind.title()}{suffix}", image)
+
+
+def new_characters():
+    import_figures(CHARACTERS_REVISION, "new-characters", {"par": "ParLetter", "quadruple-bogey": "QuadrupleBogey"})
+    import_caddie("caddie", "Caddie")
+    import_caddie("caddie-whippet", "Whippet")
 
 
 def generate(*, icons_only=False):
@@ -102,7 +107,7 @@ if __name__ == "__main__":
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--icons-only", action="store_true", help="Leave the in-app figures and portraits unchanged.")
     group.add_argument("--score-family", action="store_true", help="Import only the seven score reaction characters.")
-    group.add_argument("--new-characters", action="store_true", help="Import P, Quadruple Bogey and Caddie.")
+    group.add_argument("--new-characters", action="store_true", help="Import P, Quadruple Bogey and both caddies.")
     args = parser.parse_args()
     if args.score_family:
         score_figures()

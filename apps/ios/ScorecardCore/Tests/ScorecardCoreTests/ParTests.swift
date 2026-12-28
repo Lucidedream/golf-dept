@@ -51,25 +51,110 @@ final class ParTests: XCTestCase {
         }
     }
 
-    func testScoreReactionsSkipBlankHolesAndUnchangedReviewsPerPlayer() throws {
+    func testScoreReactionsOnlyConsumePlaybackPerPlayerAndHole() throws {
         var r = round()
         var history = ScoreReaction.History()
         XCTAssertNil(history.leaving(r, slot: 0))
         r.players[1].score.in100[0] = 3
+        XCTAssertNil(history.leaving(r, slot: 3))
+        r.par[0] = 2
+        XCTAssertNil(history.leaving(r, slot: 1))
         r.par[0] = 0
         XCTAssertNil(history.leaving(r, slot: 1))
         r.par[0] = 4
         let first = try XCTUnwrap(history.leaving(r, slot: 1))
         XCTAssertEqual(first.holeNumber, 10)
         XCTAssertEqual(first.playerName, "Sam")
+        XCTAssertTrue(history.playbackStarted(first))
+        XCTAssertFalse(history.playbackStarted(first))
         XCTAssertNil(history.leaving(r, slot: 1))
         r.players[0].score.in100[0] = 3
-        XCTAssertEqual(history.leaving(r, slot: 0)?.character, .birdie)
+        let other = try XCTUnwrap(history.leaving(r, slot: 0))
+        XCTAssertEqual(other.character, .birdie)
+        XCTAssertTrue(history.playbackStarted(other))
         r.players[1].score.penalties[0] = [GolfPenaltyEvent(field: .out100, kind: .ob)]
-        XCTAssertEqual(history.leaving(r, slot: 1)?.character, .bogey)
+        XCTAssertNil(history.leaving(r, slot: 1))
         r.currentHole = 8
         r.players[1].score.in100[8] = 3
-        XCTAssertEqual(history.leaving(r, slot: 1)?.holeNumber, 18)
+        r.players[1].score.penalties[8] = [GolfPenaltyEvent(field: .out100, kind: .ob)]
+        let last = try XCTUnwrap(history.leaving(r, slot: 1))
+        XCTAssertEqual(last.holeNumber, 18)
+        XCTAssertEqual(last.character, .bogey)
+        XCTAssertTrue(history.playbackStarted(last))
+        r.currentHole = 0
+        r.players[1].score.penalties[0] = []
+        r.players[1].score.in100[0] = 0
+        XCTAssertNil(history.leaving(r, slot: 1))
+        r.players[1].score.in100[0] = 4
+        XCTAssertNil(history.leaving(r, slot: 1))
+    }
+
+    func testScoreReactionsRejectCancelledAndSupersededStarts() throws {
+        var r = round()
+        r.players[0].score.in100[0] = 3
+        var history = ScoreReaction.History()
+        let cancelled = try XCTUnwrap(history.leaving(r, slot: 0))
+        history.cancelPending()
+        XCTAssertFalse(history.playbackStarted(cancelled))
+
+        let superseded = try XCTUnwrap(history.leaving(r, slot: 0))
+        r.currentHole = 1
+        XCTAssertNil(history.leaving(r, slot: 0))
+        XCTAssertFalse(history.playbackStarted(superseded))
+
+        r.currentHole = 0
+        let retry = try XCTUnwrap(history.leaving(r, slot: 0))
+        let latest = try XCTUnwrap(history.leaving(r, slot: 0))
+        XCTAssertFalse(history.playbackStarted(retry))
+        XCTAssertTrue(history.playbackStarted(latest))
+        XCTAssertNil(history.leaving(r, slot: 0))
+    }
+
+    func testScoreReactionsRestoreLegacyHistoryWithoutPendingPlayback() throws {
+        var r = round()
+        r.players[0].score.in100[0] = 3
+        r.players[1].score.in100[0] = 3
+        let legacy = Data(#"{"shown":{"1":[0]}}"#.utf8)
+        var history = try JSONDecoder().decode(ScoreReaction.History.self, from: legacy)
+        let pending = try XCTUnwrap(history.leaving(r, slot: 0))
+        let saved = try JSONEncoder().encode(history)
+        var restored = try JSONDecoder().decode(ScoreReaction.History.self, from: saved)
+        XCTAssertFalse(restored.playbackStarted(pending))
+        XCTAssertNil(restored.leaving(r, slot: 1))
+        XCTAssertNotNil(restored.leaving(r, slot: 0))
+    }
+
+    func testScoreReactionsResumeAcrossSavesButNotAnIdenticalNewRound() throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: base) }
+        let store = GolfLocalStore(rootURL: base)
+        let support = base.appendingPathComponent("private")
+        let sidecar = ScoreReaction.History.Store(directory: support, active: store.activeRoundURL)
+        var r = round()
+        r.players[0].score.in100[0] = 3
+        var history = ScoreReaction.History()
+        let pending = try XCTUnwrap(history.leaving(r, slot: 0))
+        try store.saveActiveRound(r)
+        sidecar.save(history)
+        var resumed = sidecar.load()
+        XCTAssertFalse(resumed.playbackStarted(pending))
+        XCTAssertNotNil(resumed.leaving(r, slot: 0))
+        XCTAssertTrue(history.playbackStarted(pending))
+        try store.saveActiveRound(r)
+        sidecar.save(history)
+        r.players[0].score.in100[0] = 5
+        try store.saveActiveRound(r)
+        sidecar.save(history)
+
+        let loaded = try XCTUnwrap(store.loadActiveRound())
+        var restored = ScoreReaction.History.Store(directory: support, active: store.activeRoundURL).load()
+        XCTAssertNil(restored.leaving(loaded, slot: 0))
+        try store.saveActiveRound(r)
+        var fresh = sidecar.load()
+        let next = try XCTUnwrap(fresh.leaving(r, slot: 0))
+        XCTAssertEqual(next.character, .bogey)
+        XCTAssertFalse(fresh.playbackStarted(pending))
+        XCTAssertTrue(fresh.playbackStarted(next))
     }
 
     func testConfirmedMovesUseDesignatedSlotAndNeverReplay() throws {
@@ -119,13 +204,43 @@ final class ParTests: XCTestCase {
         XCTAssertNil(ParRound(r, options: options))
     }
 
+    func testExistingSessionWithoutCaddieRestoresHoundAndOptions() throws {
+        let legacy = """
+        {"id":"98BD8782-296F-4F3A-9362-3F7510B670D0","furthestHole":3,
+         "options":{"slot":1,"speak":true,"briefings":false,"feedback":true}}
+        """
+        let session = try JSONDecoder().decode(ParRound.self, from: Data(legacy.utf8))
+        XCTAssertEqual(session.options.caddie, .hound)
+        XCTAssertEqual(session.options.slot, 1)
+        XCTAssertTrue(session.options.speak)
+        XCTAssertFalse(session.options.briefings)
+        XCTAssertEqual(session.furthestHole, 3)
+    }
+
+    func testCaddieOverrideAndChangedDefaultAreIndependent() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        XCTAssertEqual(Caddie.preferred(in: defaults), .hound)
+        defaults.set(Caddie.whippet.rawValue, forKey: Caddie.preferenceKey)
+        var options = ParOptions(caddie: .preferred(in: defaults))
+        let first = try XCTUnwrap(ParRound(round(), options: options))
+        options.caddie = .hound
+        let override = try XCTUnwrap(ParRound(round(), options: options))
+        XCTAssertEqual(override.options.caddie, .hound)
+        XCTAssertEqual(Caddie.preferred(in: defaults), .whippet)
+        defaults.set(Caddie.hound.rawValue, forKey: Caddie.preferenceKey)
+        XCTAssertEqual(first.options.caddie, .whippet)
+        XCTAssertEqual(ParOptions(caddie: .preferred(in: defaults)).caddie, .hound)
+    }
+
     func testResumeAndIdenticalNewRoundDoNotShareSession() throws {
         let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: base) }
         let store = GolfLocalStore(rootURL: base)
         let par = ParRoundStore(directory: base.appendingPathComponent("private"), active: store.activeRoundURL)
         var r = round()
-        var session = try XCTUnwrap(ParRound(r, options: ParOptions()))
+        var session = try XCTUnwrap(ParRound(r, options: ParOptions(caddie: .whippet)))
         session.options.speak = true
         r.currentHole = 4
         _ = session.moved(from: 0, to: r)
@@ -137,6 +252,7 @@ final class ParTests: XCTestCase {
         XCTAssertNotEqual(r.id, loaded.id)
         var restored = try XCTUnwrap(par.load(for: loaded))
         XCTAssertEqual(restored.id, session.id)
+        XCTAssertEqual(restored.options.caddie, .whippet)
         XCTAssertTrue(restored.options.speak)
         XCTAssertNil(restored.moved(from: 4, to: loaded))
         XCTAssertEqual(try Data(contentsOf: store.activeRoundURL), original)

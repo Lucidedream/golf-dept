@@ -10,8 +10,12 @@ Native SwiftUI companion & backup app for the X4 Pro Golf Scorecard firmware. Sh
 
 ## Opening animation
 
-On a cold launch without an active round, Par 3 holes a putt on an island
-green. The twelve Almanac scenes change the surroundings as well as Par’s
+Par 3 holes a putt on an island green on a fresh launch or after at least
+five minutes in the background. Playing or editing a round skips the automatic
+opening, even when the round is minimized. Brief interruptions such as Control
+Center or a permission prompt don’t count as time away.
+
+The twelve Almanac scenes change the surroundings as well as Par’s
 outfit. The same green changes from mown, dormant turf between snowdrifts
 to spring clover and azalea banks, tournament stripes, dry summer rough,
 rain-darkened links and a leaf-strewn autumn fringe. The weather is
@@ -24,7 +28,6 @@ its scene without affecting a saved round.
 
 Tap to skip the 3.4-second putt. Reduce Motion shows a still instead.
 Clubhouse fades in before iOS can announce any pending icon change.
-Resuming a round or returning from the background skips the opening.
 
 [OpeningPutt](ScorecardApp/Sources/Views/OpeningPutt.swift) draws the stroke;
 [PuttWeather](ScorecardApp/Sources/Views/PuttWeather.swift) draws the surroundings.
@@ -42,9 +45,9 @@ when a championship moves: `07` is The Open and `08` is Endless Summer.
 
 All twelve Almanac themes show only illustrated posters on Home, including
 tournament week. The Masters, PGA Championship and U.S. Open alternate
-between their original print and a clubhouse scene. The Open keeps its
+between two clubhouse scenes. The Open keeps its
 St Andrews print. The eight seasonal themes each shuffle four scenes,
-starting with the original poster and showing every scene before repeating.
+starting with scene one and showing every scene before repeating.
 They avoid back-to-back repeats between cycles. Only Warm Heritage and
 Monochrome show photographs. Shuffles advance on launch and on return from
 the background, whether the theme is selected automatically or manually.
@@ -57,7 +60,7 @@ to pause the background without stopping the posters. **Seasonal Effects**
 is the master switch for both. Reduce Motion, Low Power Mode and an inactive
 app also pause motion.
 
-The original major posters depict the 2027 hosts. **Clubhouse → Champions & Courses**
+The original major posters depict the 2027 hosts. **Clubhouse → Personal Majors → Champions & Courses**
 keeps four archive photographs for each major: Augusta National (Masters),
 Whistling Straits (PGA Championship), Pebble Beach (U.S. Open), and the Old
 Course at St Andrews (The Open).
@@ -65,34 +68,47 @@ The crops and color grades retain the individual Creative Commons licenses liste
 the photographers and original image links in [HomePhotoDeck](ScorecardApp/Sources/Views/HomeView.swift)
 and **Settings → Major Photo Credits**.
 
-Every month has a named clubhouse on Home and in Travel Posters. Captions
-identify the building in the illustration, not the tournament’s current host.
-The prints follow their theme when a championship moves to another month.
+All 39 vintage Par prints show a clubhouse on Home and in Travel Posters.
+Eighteen depict the 17 venues below (Augusta appears twice). The other 21
+show the fictional Bellwick Golf Club pavilion with a seasonal subtitle
+instead of a location. Captions keep club and place names in English and
+translate the scene descriptions. They follow the print, not the current
+host or month: in 2028, St Andrews moves to August and summer to July.
 
 | Theme | Scene | Clubhouse and architectural reference | Location |
 | --- | --- | --- | --- |
 | Fresh Start | 3 | [Baltusrol Golf Club](https://npgallery.nps.gov/AssetDetail/NRIS/05000374) | Springfield, New Jersey |
 | Love of the Game | 3 | [The Riviera Country Club](https://www.therivieracountryclub.com/our-club) | Pacific Palisades, California |
 | Lucky Links | 2 | [Royal County Down Golf Club](https://apps.communities-ni.gov.uk/Buildings/buildview.aspx?id=4995) | Newcastle, Northern Ireland |
-| The Masters | 2 | [Augusta National Golf Club](https://www.masters.com/en_US/news/articles/2017-04-07/inside_the_iconic_clubhouse.html?external=true) | Augusta, Georgia |
+| Lucky Links | 4 | [Royal Birkdale Golf Club](https://royalbirkdale.com/the-clubhouse/) ([location](https://royalbirkdale.com/contact-us/), [Art Deco details](https://kingdom.golf/whitewash-windows/)) | Southport, England |
+| The Masters | 1, 2 | [Augusta National Golf Club](https://www.masters.com/en_US/news/articles/2017-04-07/inside_the_iconic_clubhouse.html?external=true) ([archive](https://dlg.usg.edu/record/dlg_larc_jlc0619)) | Augusta, Georgia |
+| PGA Championship | 1 | [Fields Ranch at PGA Frisco](https://fieldsranch.com/default.aspx?p=dynamicmodule&ns=true&pageID=16&ssid=100031) ([PGA](https://www.pga.com/story/a-closer-look-at-fields-ranch-host-of-the-2024-pga-professional-championship)) | Frisco, Texas |
 | PGA Championship | 2 | [Whistling Straits](https://kohlerarchives.com/places/the-story-of-straits/) | Haven, Wisconsin |
+| U.S. Open | 1 | [The Lodge at Pebble Beach](https://www.pebblebeach.com/accommodations/the-lodge-at-pebble-beach/) ([balconies](https://www.pressbeyond.com/hotels/united-states/california/carmel-by-the-sea-california/the-lodge-at-pebble-beach)) | Pebble Beach, California |
 | U.S. Open | 2 | [Oakmont Country Club](https://npgallery.nps.gov/GetAsset?assetID=81c4f364-c4e7-4210-ba2c-70b77704d8b8) | Oakmont, Pennsylvania |
 | The Open | 1 | [The Royal and Ancient Golf Club of St Andrews](https://scotlandsarchitecture.org/heritage/royal-and-ancient-golf-clubhouse/) | St Andrews, Scotland |
+| Endless Summer | 2 | [Harbour Town Golf Links](https://www.seapines.com/golf/information/harbour-town-clubhouse) ([design](https://nicklausdesign.com/2015/04/07/new-harbour-town-clubhouse/), [tour](https://www.bestclubhouse.com/harbour-town-clubhouse-tour/)) | Hilton Head Island, South Carolina |
 | Endless Summer | 3 | [Dubai Creek Golf & Yacht Club](https://www.dubaigolf.com/dcgyc/about/) | Dubai, United Arab Emirates |
 | The Club Championship | 1 | [Shinnecock Hills Golf Club](https://www.shinnecockhillsgolfclub.org/) | Southampton, New York |
+| The Club Championship | 3 | [TPC Sawgrass](https://tpc.com/sawgrass/clubhouse/) ([tour](https://www.bestclubhouse.com/tpc-sawgrass-clubhouse-tour/)) | Ponte Vedra Beach, Florida |
 | Spooky Links | 3 | [Medinah Country Club](https://www.medinahcc.org/About.aspx) | Medinah, Illinois |
 | Thanksgiving | 3 | [Merion Golf Club (East)](https://www.kloverinc.com/project-gallery/merion-golf-club-historic-clubhouse-renovation) | Ardmore, Pennsylvania |
 | Christmas | 1 | [Winged Foot Golf Club](https://wfgc.org/club-history) | Mamaroneck, New York |
+
+The Augusta bridge and clubhouse, Pebble Beach coastal point and Lodge,
+Harbour Town shoreline and TPC Sawgrass trophy are illustrative montages,
+not views from particular holes. The Frisco gables and terrace are an
+interpretation, not a measured elevation.
 
 The R&A drawing uses the west elevation in the credited
 [Swilcan Bridge photograph](https://commons.wikimedia.org/wiki/File:R%26A_Clubhouse,_Old_Course,_Swilcan_Burn_bridge.jpg)
 and [Historic Environment Scotland listing](https://portal.historicenvironment.scot/apex/f?p=1505:300:::::VIEWTYPE,VIEWREF:designation,LB40820).
 
-There are two sets of 39 prints with the same scenes and coordinates. The app shows the
-Par family set, named `Par…Poster`: a dark ink line in each month's Par outline color,
-flat colors, rounded lettering, and Par 3, 4 and 5 in place of the golfers. The original
-grained prints keep their names and files. `ClubTheme.posters` chooses the set;
-`classicPosters` lists the originals.
+`ClubTheme.posters` selects the vintage Par family set. Its 39 `Par…Poster`
+IDs keep the same shuffle slots as the originals in `classicPosters`.
+The classic artwork keeps its own flag coordinates and only its original
+twelve clubhouse captions, one per theme. `tools/golf_par_ink_x4.py` reads
+those twelve cases from `ClubAlmanac.swift`; Par-only scenes are separate.
 
 Run `uv run --no-project --with pillow --with fonttools python tools/golf_par_posters.py`
 from the repository root to rebuild the Par family set with `ParFlagGround.imageset` and
@@ -111,7 +127,7 @@ This refreshes `FlagGround.imageset`, `FlagPositions.dataset` and the small
 flags and original R&A drawing with motion on or off. `tools/golf_poster_flags.py`
 and `tools/golf_links_clubhouse.py` leave the shared X4 JPEGs untouched. Scene details
 in `PosterDetails.swift` use the same 1440 × 612 coordinates. `make test-ios`
-checks each month's clubhouse coverage and both 39-print flag inventories,
+checks every Par caption, classic coverage and both 39-print flag inventories,
 including the July/August switch in 2028.
 
 Warm Heritage and Monochrome share the 12 vintage photographs below. New photos join
@@ -165,15 +181,22 @@ separate bundle ID together. Normal builds use Par and keep the original data.
 
 Home, Clubhouse and Settings each have their own tab and navigation history.
 Open **Clubhouse → History** for past rounds or **Clubhouse → Courses** to
-browse courses and import JSON. Scan QR stays on Home. On iOS 26 and later the system
-minimizes the tab bar when scrolling down and expands it when scrolling up.
+browse courses and import JSON. Scan QR stays on Home. On iOS 26 and later,
+the floating tabs use a house, a 3:45 clock for Clubhouse and a gear for
+Settings. VoiceOver announces the localized tab names.
 During a round, tap the down chevron to browse without finishing. Tap the
-live score above the tabs to resume from any section. On iOS 26.1 and later
-the score moves inline when the bar minimizes. Earlier versions keep it
-above the tabs.
+live score to resume from any section. Scrolling down moves the score beside
+the selected tab; scroll up or tap that tab to expand the bar. VoiceOver and
+accessibility text sizes keep it expanded. Earlier iOS versions keep the
+score above the native tabs.
 
-**Settings → Automatic** (default) follows the local Gregorian month. Settings
-shows the current choice and this year's Clubhouse Almanac. Choose any of the
+**Settings → Language** defaults to **Follow iPhone** (English for unsupported
+languages). Choose **English**, **简体中文** or **繁體中文** to switch immediately.
+The choice persists across launches. Caddie advice, speech and dictation stay
+in English; iOS controls the language of system permission prompts.
+
+**Settings → Theme → Automatic** (default) follows the local Gregorian month. Tap
+the current theme in Settings to see this year's Clubhouse Almanac. Choose any of the
 twelve themes, **Warm Heritage** or **Monochrome** to keep a fixed theme.
 Existing manual selections stay in effect until you choose Automatic.
 
@@ -230,7 +253,7 @@ round has valid pars.
 - **The Open** posts gross strokes and OUT/IN subtotals in navy on yellow.
   “Champion Golfer of the Year” appears on Home only for a confirmed Open winner.
 
-**Settings → Clubhouse Almanac** assigns four months each to Par 3, Par 4
+**Settings → Theme → Clubhouse Almanac** assigns four months each to Par 3, Par 4
 and Par 5 every local Gregorian year. The installation seed keeps the lineup
 stable across theme changes, relaunches and calendar revisits. These assignments
 are separate from Caddie, whose outfit follows the selected theme.
@@ -244,21 +267,21 @@ Pillow and `rsvg-convert`) to rebuild the five opaque icons, portraits and
 four uniforms from `ParFigure.imageset/ParFigure.png` in the iOS asset
 catalog. The generator leaves the source figure and Preview icon untouched.
 
-## Golf Dept. Country Club
+## Bellwick Golf Club
 
-Open **Clubhouse → Explore Golf Dept.** for the fictional par-72 course.
+Open **Clubhouse → Explore Bellwick** for the fictional par-72 course.
 Tap a numbered tee or red flag, or use the course directory. Pinch to zoom
 and drag the enlarged map. Each guide shows the hole from tee to green, key
 carries, and an enlarged green with contours and pin depth. Arcs measure
 yards to the pin; red labels show straight-line carries from the Club tee.
 No. 17, The Pendulum, shows the running line and direct carry instead of arcs.
-**Meet the members** takes you to each of the 13 characters’ home holes.
-Find Caddie at West Terrace (9), Quadruple Bogey at Blind Side (13) and
+**Meet the members** takes you to each of the 14 characters’ home holes.
+Find Hound at West Terrace (9), Whippet at The Ladder (6), Quadruple Bogey at Blind Side (13) and
 the P-shaped Par at Three Forty-Five (18).
 
 The clubhouse library opens History, the locker room opens Par’s Wardrobe,
 and the lounge opens Ask Caddie. Explore the cart barn or try distance drills at
-the putting green and range without starting a round. **Tee Off at Golf Dept.**
+the putting green and range without starting a round. **Tee Off at Bellwick**
 uses normal round setup, scoring and history. An existing round takes priority.
 The course isn’t added to My Courses. The map follows the seasonal opening
 calendar, with weather and cart motion controlled by Seasonal Effects.
@@ -268,46 +291,58 @@ yardages. The generator updates its tee, flag, carry and green data from the
 same routing in `tools/golf_club_routing.py` that draws the maps and guides.
 With `art/clubhouse-identity` commit `1a5bcf1` available
 locally, run `python3 tools/golf_country_club.py` with Pillow and `rsvg-convert`
-to regenerate the iOS artwork after changing the routing or illustrations.
+to regenerate the maps, guides, rooms and equipment. The cart-barn kit uses
+the `ClubWordmark` and `ClubOystercatcher` SVGs in the app catalog as inputs.
+The terrace is generated separately by `tools/golf_bellwick_terrace.py`.
 
 ## Hole reactions
 
-Leave a scored hole or confirm **Finish Round** to see a two-second character
-pose in the selected theme. The reaction uses the active player’s gross score
+Leave a scored hole or confirm **Finish Round** to see a short foreground
+animation in the selected theme. Eagle flaps its wings and flies up, Birdie
+hops and takes off, and Par jumps into a spin. The reaction uses the active player’s gross score
 including penalties, or Caddie’s designated golfer when playing with the caddie.
-It appears on the recap or summary if one opens. The banner doesn’t block taps.
-Changing counters, reviewing an unchanged score and editing an archive don’t
-trigger it. Holes without a known par are skipped.
+If Clubhouse asks about the fairway, the reaction waits until the prompt closes.
+It plays over the hole page, recap or round summary without blocking taps.
+Each golfer gets one reaction per hole per round, even after reopening the app.
+Editing a score, adding penalties, clearing and re-entering a score or finishing
+on a previously visited scored hole won’t replay the animation or still card.
+Blank holes and holes without a valid par stay eligible until scored with a
+known par. Editing an archive never triggers a reaction.
 
 Even par brings out the P-shaped Par. Under par brings out Birdie, Eagle
 or Albatross; over par brings out Bogey, Double Bogey, Triple Bogey or the
 Quadruple Bogey ostrich. Exactly twice par always gets the Double Par
 tortoise, including a 6 on a par 3 and an 8 on a par 4.
-Reduce Motion, Low Power Mode or disabling Seasonal Effects shows a still pose.
+Reduce Motion, Low Power Mode or disabling Seasonal Effects shows a compact still card.
 
 The original seven animal figures come from `art/score-family` at `390ac68`. With that
 commit available locally and Pillow installed, regenerate them from the repo
 root with `python3 tools/golf_import_par_family.py --score-family`.
 
-## Caddie, the clubhouse hound
+## Caddie: Hound and Whippet
 
-Caddie’s figure and profile picture follow the selected theme on Home,
-in scoring, chat, recaps and the clubhouse lounge. Warm Heritage and Monochrome
-use the classic outfit. The hound stays the same across holes, including in
-previous conversations. Par 3, 4 and 5 still appear in the wardrobe and
-on the course. With `art/new-characters` commit `2a6dad6` available locally,
+Choose Hound (the original default) or grey Whippet in **Settings → Default Caddie**.
+This doesn’t opt you in. **Bring Caddie** lets you switch for one round without
+changing the default. The private round session keeps that choice through
+minimizing, relaunch and final feedback, even if you change Settings. Existing
+sessions use Hound. Both share the same advice, voice and conversations.
+
+The selected caddie’s figure and portrait follow the theme on Home, in scoring,
+chat, recaps and the clubhouse lounge. Warm Heritage and Monochrome use the
+classic outfit. Par 3, 4 and 5 still appear in the wardrobe and on the course.
+With the `art/new-characters` revision pinned in the importer available locally,
 run `python3 tools/golf_import_par_family.py --new-characters` with Pillow
-to regenerate all thirteen outfits for P, Quadruple Bogey and Caddie, plus
-Caddie’s portraits.
+to regenerate all thirteen outfits for P, Quadruple Bogey and both caddies,
+plus the caddies’ portraits.
 
 Outside a round, tap **Ask Caddie** on Home. Select a golfer to review their
 last five complete rounds or ask about practice. In **Round Setup**, enable
-**Bring Caddie** for this round, choose the golfer, and turn tee briefings and
+**Bring Caddie** for this round, choose the caddie and golfer, and turn tee briefings and
 hole feedback on or off separately. Text only is the default. **Mute**
 stops playback immediately; you can still type or dictate a question.
 
 Already playing? Use **Round Menu → Bring Caddie** or minimize the round and
-tap **Ask Caddie** above **Resume Round** on Home. Confirm the golfer and
+tap **Ask Caddie** above **Resume Round** on Home. Confirm the caddie, golfer and
 options to start at the current hole, even in a round saved before Caddie
 was added. Once enabled, both entries open **Ask Caddie** directly. Caddie is
 unavailable while editing an archived round.
@@ -370,7 +405,7 @@ scores do not count. Progress updates when history changes.
 
 **Clubhouse → Travel Posters** displays all 39 illustrations without advancing
 the Home shuffle. Use the list menu to jump to a theme. Vintage Photographs has the
-original 12 images. Choose a major under Champions & Courses for its emblem,
+original 12 images. Tap any stamp under Champions & Courses, earned or not, for its emblem,
 photographs, host courses and results. The offline collection covers 2021–26
 and also shows later results cached by Home. Historical references:
 [Masters](https://www.masters.com/en_US/tournament/past_winners.html),

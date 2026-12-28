@@ -1,5 +1,38 @@
 import ScorecardCore
 import SwiftUI
+import UIKit
+
+private enum ClubTab: CaseIterable {
+    case home, clubhouse, settings
+
+    var title: Text {
+        switch self {
+        case .home: Text("Home")
+        case .clubhouse: Text("Clubhouse")
+        case .settings: Text("Settings")
+        }
+    }
+
+    private var symbol: Image {
+        switch self {
+        case .home: Image(systemName: "house")
+        case .clubhouse: Image(systemName: "building.columns")
+        case .settings: Image(systemName: "gearshape")
+        }
+    }
+
+    var label: Label<Text, Image> {
+        Label { title } icon: { symbol }
+    }
+
+    @ViewBuilder var glassIcon: some View {
+        if self == .clubhouse {
+            Image("Clock345").resizable().scaledToFit().frame(width: 27, height: 27)
+        } else {
+            symbol.symbolVariant(.fill).font(.system(size: 22, weight: .medium))
+        }
+    }
+}
 
 struct ClubhouseTabs: View {
     @Environment(AppState.self) private var appState
@@ -10,15 +43,11 @@ struct ClubhouseTabs: View {
     let rotation: MonthlyPar
     let today: Date
 
-    private enum Section: Hashable {
-        case home, clubhouse, settings
-    }
-
-    @State private var selection = Section.home
+    @State private var selection = ClubTab.home
     @State private var showingScoring = false
 
     var body: some View {
-        adaptiveTabs
+        tabs
             .fullScreenCover(isPresented: $showingScoring) {
                 NavigationStack {
                     ScoringView {
@@ -27,10 +56,8 @@ struct ClubhouseTabs: View {
                     }
                     .toolbar {
                         ToolbarItem(placement: .topBarLeading) {
-                            Button("Minimize Round", systemImage: "chevron.down") {
-                                showingScoring = false
-                            }
-                            .tint(palette.scoringBarInk)
+                            Button("Minimize Round", systemImage: "chevron.down", action: minimizeScoring)
+                                .tint(palette.scoringBarInk)
                         }
                     }
                 }
@@ -41,44 +68,33 @@ struct ClubhouseTabs: View {
             .modifier(ClubhouseErrors(enabled: !showingScoring))
     }
 
-    @ViewBuilder
-    private var adaptiveTabs: some View {
-        if #available(iOS 26.1, *) {
-            tabs
-                .tabBarMinimizeBehavior(.onScrollDown)
-                .tabViewBottomAccessory(isEnabled: appState.activeRound != nil) {
-                    RoundAccessory(openScoring: openScoring)
-                }
-        } else if #available(iOS 26.0, *) {
-            tabs.tabBarMinimizeBehavior(.onScrollDown)
-        } else {
-            tabs
-        }
-    }
-
     private func openScoring() {
         guard appState.activeRound != nil else { return }
         showingScoring = true
+    }
+
+    private func minimizeScoring() {
+        showingScoring = false
     }
 
     private var tabs: some View {
         TabView(selection: $selection) {
             HomeView(photo: photo, today: today, openScoring: openScoring,
                      isForegroundTab: selection == .home && !showingScoring)
-                .modifier(RoundInset(openScoring: openScoring))
-                .tabItem { Label("Home", systemImage: "house") }
-                .tag(Section.home)
+                .modifier(TabInset(selection: $selection, openScoring: openScoring))
+                .tabItem { ClubTab.home.label }
+                .tag(ClubTab.home)
 
             NavigationStack { ClubhouseView(today: today, onStartEdit: openScoring) }
                 .modifier(SeasonalEffects(visible: selection == .clubhouse && !showingScoring && appState.lastError == nil))
-                .modifier(RoundInset(openScoring: openScoring))
-                .tabItem { Label("Clubhouse", systemImage: "building.columns") }
-                .tag(Section.clubhouse)
+                .modifier(TabInset(selection: $selection, openScoring: openScoring))
+                .tabItem { ClubTab.clubhouse.label }
+                .tag(ClubTab.clubhouse)
 
             NavigationStack { SettingsView(theme: $theme, almanac: almanac, rotation: rotation) }
-                .modifier(RoundInset(openScoring: openScoring))
-                .tabItem { Label("Settings", systemImage: "gearshape") }
-                .tag(Section.settings)
+                .modifier(TabInset(selection: $selection, openScoring: openScoring))
+                .tabItem { ClubTab.settings.label }
+                .tag(ClubTab.settings)
         }
     }
 }
@@ -99,43 +115,282 @@ private struct ClubhouseErrors: ViewModifier {
     }
 }
 
-@available(iOS 26.0, *)
-private struct RoundAccessory: View {
-    @Environment(\.tabViewBottomAccessoryPlacement) private var placement
-    let openScoring: () -> Void
+struct ClubTabsHidden: PreferenceKey {
+    static let defaultValue = false
 
-    var body: some View {
-        LiveRoundBar(inline: placement == .inline, openScoring: openScoring)
+    static func reduce(value: inout Bool, nextValue: () -> Bool) {
+        value = value || nextValue()
     }
 }
 
-// Earlier iOS versions need an inset inside each tab to keep the last row reachable.
-private struct RoundInset: ViewModifier {
+private struct TabInset: ViewModifier {
     @Environment(AppState.self) private var appState
+    @Binding var selection: ClubTab
     let openScoring: () -> Void
 
-    @ViewBuilder
     func body(content: Content) -> some View {
-        if #available(iOS 26.1, *) {
+        if #available(iOS 26, *) {
             content
+                .toolbar(.hidden, for: .tabBar)
+                .modifier(FloatingTabs(selection: $selection, openScoring: openScoring))
         } else {
-            legacyTabs(content).safeAreaInset(edge: .bottom, spacing: 0) {
-                if appState.activeRound != nil {
-                    LiveRoundBar(inline: false, openScoring: openScoring)
-                        .padding(.vertical, 6)
-                        .background(.regularMaterial)
-                        .overlay(alignment: .top) { Divider() }
+            content
+                .toolbarBackground(.thinMaterial, for: .tabBar)
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if appState.activeRound != nil {
+                        LiveRoundBar(inline: false, openScoring: openScoring)
+                            .padding(.vertical, 6)
+                            .background(.regularMaterial)
+                            .overlay(alignment: .top) { Divider() }
+                    }
                 }
-            }
+        }
+    }
+}
+
+struct ClubTabRoot<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        if #available(iOS 26, *) {
+            RootScroll(content: content)
+        } else {
+            ScrollView { content }
+        }
+    }
+}
+
+@available(iOS 26, *)
+@MainActor @Observable
+private final class TabNavigation {
+    var position = ScrollPosition()
+    var glassTop: CGFloat?
+    @ObservationIgnored weak var stack: UINavigationController?
+
+    func reselect(animated: Bool) {
+        if let stack, stack.viewControllers.count > 1 {
+            stack.popToRootViewController(animated: animated)
+        } else {
+            withAnimation(animated ? .default : nil) { position.scrollTo(edge: .top) }
+        }
+    }
+}
+
+@available(iOS 26, *)
+private struct RootScroll<Content: View>: View {
+    let content: Content
+    @Environment(TabNavigation.self) private var navigation
+    @State private var viewportBottom: CGFloat = 0
+    @State private var bottom = ScrollBottom()
+
+    private struct ScrollBottom: Equatable {
+        var inset: CGFloat = 0
+        var pinned = false
+    }
+
+    var body: some View {
+        @Bindable var navigation = navigation
+        // NavigationStack can drop the outer safe-area inset. Reserve only the
+        // part of the scrollable viewport still covered by the floating controls.
+        let clearance = navigation.glassTop.map { max(0, viewportBottom - bottom.inset - $0) } ?? 0
+        ScrollView {
+            content.padding(.bottom, clearance)
+        }
+        .scrollPosition($navigation.position)
+        .defaultScrollAnchor(bottom.pinned ? .bottom : nil, for: .sizeChanges)
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { viewportBottom = $0 }
+        .onScrollGeometryChange(for: ScrollBottom.self) { geometry in
+            let lastOffset = geometry.contentSize.height + geometry.contentInsets.bottom - geometry.containerSize.height
+            return ScrollBottom(inset: geometry.contentInsets.bottom,
+                                pinned: lastOffset > 0 && geometry.contentOffset.y >= lastOffset - 1)
+        } action: { _, value in
+            bottom = value
+        }
+        .background(RootAnchor(navigation: navigation))
+    }
+}
+
+// Destination-based NavigationLinks have no path binding to clear on reselect.
+@available(iOS 26, *)
+private struct RootAnchor: UIViewControllerRepresentable {
+    let navigation: TabNavigation
+
+    final class Anchor: UIViewController {
+        weak var navigation: TabNavigation?
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            navigation?.stack = navigationController
         }
     }
 
-    @ViewBuilder
-    private func legacyTabs(_ content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content
+    func makeUIViewController(context: Context) -> Anchor {
+        let anchor = Anchor()
+        anchor.view.isUserInteractionEnabled = false
+        anchor.navigation = navigation
+        return anchor
+    }
+
+    func updateUIViewController(_ controller: Anchor, context: Context) {}
+}
+
+@available(iOS 26, *)
+private struct FloatingTabs: ViewModifier {
+    @Environment(AppState.self) private var appState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Binding var selection: ClubTab
+    let openScoring: () -> Void
+    @State private var navigation = TabNavigation()
+    @State private var setup = false
+    @State private var keyboard = false
+    @State private var collapsed = false
+    @State private var turningPoint: CGFloat?
+
+    private var canCollapse: Bool {
+        appState.activeRound != nil && !voiceOver && !typeSize.isAccessibilitySize
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .environment(navigation)
+            .onPreferenceChange(ClubTabsHidden.self) { setup = $0 }
+            .onScrollPhaseChange { _, phase, context in
+                if canCollapse && phase == .interacting {
+                    turningPoint = context.geometry.contentOffset.y + context.geometry.contentInsets.top
+                } else if phase != .decelerating {
+                    turningPoint = nil
+                }
+            }
+            .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                let offset = geometry.contentOffset.y + geometry.contentInsets.top
+                let end = geometry.contentSize.height + geometry.contentInsets.top
+                    + geometry.contentInsets.bottom - geometry.containerSize.height
+                return max(0, min(offset, end))
+            } action: { _, offset in
+                updateCollapse(offset)
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                VStack(spacing: 0) {
+                    if !keyboard && !setup {
+                        GlassTabs(selection: selection, inline: canCollapse && collapsed,
+                                  openScoring: openScoring, select: select)
+                            .animation(reduceMotion ? nil : .snappy, value: collapsed)
+                    }
+                }
+                .onGeometryChange(for: CGFloat?.self) {
+                    $0.size.height > 0 ? $0.frame(in: .global).minY : nil
+                } action: { top in
+                    navigation.glassTop = top
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+                keyboard = true
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+                keyboard = false
+            }
+            .onChange(of: selection) { expand() }
+            .onChange(of: canCollapse) { expand() }
+    }
+
+    private func updateCollapse(_ offset: CGFloat) {
+        guard canCollapse, let start = turningPoint else { return }
+        if collapsed && (offset <= 0 || start - offset > 12) {
+            expand()
+        } else if !collapsed && offset - start > 40 {
+            collapsed = true
+            // The shorter footer can move a pinned scroll view back up without a new drag.
+            turningPoint = nil
         } else {
-            content.toolbarBackground(.thinMaterial, for: .tabBar)
+            turningPoint = collapsed ? max(start, offset) : min(start, offset)
+        }
+    }
+
+    private func expand() {
+        collapsed = false
+        turningPoint = nil
+    }
+
+    private func select(_ tab: ClubTab) {
+        if canCollapse && collapsed {
+            expand()
+        } else if tab == selection {
+            navigation.reselect(animated: !reduceMotion)
+        } else {
+            selection = tab
+        }
+    }
+}
+
+@available(iOS 26, *)
+private struct GlassTabs: View {
+    @Environment(AppState.self) private var appState
+    @Environment(\.clubPalette) private var palette
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+    @ScaledMetric(relativeTo: .caption2) private var target: CGFloat = 244
+    let selection: ClubTab
+    let inline: Bool
+    let openScoring: () -> Void
+    let select: (ClubTab) -> Void
+
+    private var pillWidth: CGFloat {
+        if inline { return target / 3 }
+        return appState.activeRound == nil ? target : target * 1.34
+    }
+
+    var body: some View {
+        VStack(spacing: 8) {
+            if appState.activeRound != nil && !inline {
+                glass {
+                    LiveRoundBar(inline: false, openScoring: openScoring)
+                        .frame(minHeight: 48)
+                }
+            }
+            HStack(spacing: 8) {
+                glass {
+                    HStack(spacing: 0) {
+                        ForEach(ClubTab.allCases, id: \.self) { tab in
+                            if !inline || selection == tab {
+                                Button { select(tab) } label: {
+                                    tab.glassIcon
+                                        .foregroundStyle(selection == tab ? palette.accent : Color.primary)
+                                        .frame(maxWidth: .infinity, minHeight: 54)
+                                        .background {
+                                            if selection == tab {
+                                                Capsule().fill(.black.opacity(scheme == .dark ? 0.36 : 0.09))
+                                            }
+                                        }
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(tab.title)
+                                .accessibilityAddTraits(selection == tab ? .isSelected : [])
+                            }
+                        }
+                    }
+                    .padding(4)
+                    .frame(maxWidth: pillWidth)
+                }
+                if inline {
+                    glass {
+                        LiveRoundBar(inline: true, openScoring: openScoring)
+                            .frame(minHeight: 48)
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.bottom, 10)
+    }
+
+    @ViewBuilder private func glass<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        if opaque {
+            content().background(palette.paper, in: Capsule())
+        } else {
+            content().glassEffect(.regular, in: Capsule())
         }
     }
 }

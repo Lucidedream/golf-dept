@@ -1,11 +1,5 @@
-"""The Par family drawing style for the Par family posters.
+"""Screen-print scenery and type at 2x, then apply paper grain and the original Par figures."""
 
-Scenes call the shape helpers on Print. It adds the dark ink line, brightens the
-flat colors, letters the title and frames the sheet, at 1440 x 612 throughout.
-"""
-
-import base64
-import colorsys
 import functools
 import io
 import json
@@ -20,7 +14,7 @@ from pathlib import Path
 
 from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.ttLib import TTFont
-from PIL import Image
+from PIL import Image, ImageChops
 
 from golf_major_icons import CATALOG, LANCZOS
 
@@ -102,13 +96,15 @@ def line_weight(width, height):
     return 0
 
 
-def brighten(color):
-    r, g, b = (int(color[i:i+2], 16)/255 for i in (1, 3, 5))
-    h, l, s = colorsys.rgb_to_hls(r, g, b)
-    if l > .88:
-        return color
-    rgb = colorsys.hls_to_rgb(h, min(1, l*1.03+.01), min(1, s*1.28+.04))
-    return "#%02X%02X%02X" % tuple(round(v*255) for v in rgb)
+def tone(c):
+    if c == "none":
+        return c
+    rgb = bytes.fromhex(c[1:])
+    if min(rgb) > 191 and max(rgb) > 238:
+        return "#FFF3D6"
+    return "#%02X%02X%02X" % tuple(
+        round(v * 0.89 + 0.055 * sum(rgb) / 3 + 0.055 * w) for v, w in zip(rgb, (255, 223, 159))
+    )
 
 
 def inked(weight, detail=None):
@@ -138,14 +134,14 @@ def inked(weight, detail=None):
 
 class Print:
     # Scenes draw in order; their sheets render side by side.
-    pool = ThreadPoolExecutor(6)
+    pool = ThreadPoolExecutor(4)
     sheets = []
 
     def __init__(self, sky, horizon, ink, seed):
         self.rng = random.Random(seed)
         self.sky, self.horizon, self.ink = sky, horizon, ink
         self.detail, self.grouped = None, False
-        self.shapes, self.flags = [], []
+        self.shapes, self.flags, self.figures = [], [], []
 
     def add(self, geometry, fill, size=(0, 0), stroke="none", width=0, scale=1, cloth=False):
         # Shapes in the ink color are already shadows or silhouettes.
@@ -173,7 +169,7 @@ class Print:
                  color, (w*scale, h*scale), scale=scale)
 
     def print_color(self, color):
-        return color if color in ("none", self.ink, CREAM) else brighten(color)
+        return color if color == self.ink else tone(color)
 
     def cloth(self, x, y, width, color, style, d, units):
         """A flag. The app animates it, so the ground beneath is rendered separately."""
@@ -191,8 +187,7 @@ class Print:
 
     def par(self, number, x, y, height):
         """One of the family in this month's kit, standing at x, y. Call after the scenery."""
-        self.oval(x, y-3, height*.34, height*.035, self.ink)
-        self.shapes.append(dict(figure=number, box=(x-height*.68, y-height*1.2, height*1.36, height*1.2)))
+        self.figures.append((number,x,y,height))
 
     def birds(self, x, y, ink):
         for dx, dy, s in ((0, 0, 1), (48, -25, .73), (72, 4, .54)):
@@ -237,51 +232,52 @@ class Print:
             self.oval(x+u*spread, y-self.rng.uniform(0, .44)*spread*(1-u*u),
                       self.rng.uniform(.11, .31)*spread, self.rng.uniform(.06, .24)*spread, color)
 
-    def element(self, shape, key):
-        if "figure" in shape:
-            number = shape["figure"]
-            name = f"Par{'' if number == 3 else number}Figure{key}"
-            data = base64.b64encode((CATALOG/f"{name}.imageset/{name}.png").read_bytes()).decode()
-            x, y, w, h = shape["box"]
-            return (f'<image href="data:image/png;base64,{data}" x="{x}" y="{y}" width="{w}" '
-                    f'height="{h}" preserveAspectRatio="xMidYMax meet"/>')
-        fill, stroke = self.print_color(shape["fill"]), self.print_color(shape["stroke"])
+    def element(self, shape, *, raw=False):
+        if "svg" in shape:
+            return shape["svg"]
+        if raw:
+            fill, stroke = shape["fill"], shape["stroke"]
+        else:
+            fill, stroke = self.print_color(shape["fill"]), self.print_color(shape["stroke"])
         width = shape["width"]
         if stroke == "none" and shape["line"]:
             stroke, width = self.ink, shape["line"]/shape["scale"]
         return f'<{shape["geometry"]} fill="{fill}" stroke="{stroke}" stroke-width="{width:.2f}"/>'
 
-    def lettering(self, title, x, y, size, tracking):
-        font = TTFont(str(FONT))
-        glyphs, names, metrics = font.getGlyphSet(), font.getBestCmap(), font["hmtx"]
-        scale = size/font["head"].unitsPerEm
-        advances = [metrics[names[ord(c)]][0]*scale + tracking for c in title]
-        width = sum(advances)-tracking
-        x -= width/2
-        assert x >= 34 and x+width <= 1406, title
-        letters = ""
-        for c, advance in zip(title, advances):
-            pen = SVGPathPen(glyphs)
-            glyphs[names[ord(c)]].draw(pen)
-            letters += f'<path transform="translate({x:.2f} {y+size*.34:.2f}) scale({scale:.5f} {-scale:.5f})" d="{pen.getCommands()}"/>'
-            x += advance
-        block = f'<g fill="{self.ink}" stroke="{self.ink}" stroke-width="{11/scale:.1f}">{letters}</g>'
-        shadow = "".join(f'<g transform="translate({i} {i*1.15:.2f})">{block}</g>' for i in range(0, 9, 2))
-        return f'{shadow}<g fill="{CREAM}">{letters}</g>'
+    def sheet_element(self, shape):
+        if "svg" in shape:
+            return shape["svg"]
+        line = shape["line"]
+        if line >= 5:
+            line = 4.4
+        if line and shape["geometry"].startswith('path d="M0 ') and "612" not in shape["geometry"]:
+            line = 0
+        body = self.element(dict(shape, line=line))
+        if (
+            shape["geometry"].startswith('path d="M0 ')
+            and line == 0
+            and shape["fill"] not in ("none", self.ink)
+            and "V" in shape["geometry"]
+            and len(shape["geometry"]) > 47
+        ):
+            body += f'<{shape["geometry"]} fill="url(#dots)" opacity=".58"/>'
+        return body
 
-    def save(self, key, title, x, y, size, tracking, edition=""):
+    def save(self, key, title, x, y, width, edition=""):
         name = f"Par{key}Poster{edition}"
-
-        def sheet(cloth):
-            scene = "".join(self.element(s, key) for s in self.shapes if cloth or not s.get("cloth"))
-            return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 612" width="1440" height="612" style="display:block">
-              <rect width="1440" height="612" fill="{brighten(self.sky)}"/>
-              <path d="M0 214Q360 176 720 206T1440 190V612H0Z" fill="{brighten(self.horizon)}"/>
-              <g stroke-linejoin="round" stroke-linecap="round">{scene}{self.lettering(title, x, y, size*1.1, tracking*.12)}</g>
-              <path fill="{CREAM}" fill-rule="evenodd" d="M0 0H1440V612H0Z M34 14H1406Q1426 14 1426 34V578Q1426 598 1406 598H34Q14 598 14 578V34Q14 14 34 14Z"/>
-              <rect x="14" y="14" width="1412" height="584" rx="20" fill="none" stroke="{self.ink}" stroke-width="6"/></svg>"""
-
-        self.sheets.append((name, self.flags, self.ink, self.pool.submit(render, [sheet(False), sheet(True)])))
+        board = Plate(key, tone(self.sky), 1000 + sum(map(ord, name)))
+        assert board.k == self.ink
+        board.path("M0 224Q384 184 717 214T1440 189V612H0Z", tone(self.horizon))
+        for shape in self.shapes:
+            svg = self.sheet_element(shape)
+            if shape.get("cloth"):
+                board.cloth.append((len(board.art), len(board.art) + len(svg)))
+            board.art += svg
+        board.flags = self.flags
+        board.art += letters(title, x, y, width, self.ink, board.spot)
+        for number, cx, cy, h in self.figures:
+            board.oval(cx + (27 if number == 3 else 0), cy - 3, h * (0.32 if number != 5 else 0.4), h * 0.034, self.ink)
+        board.queue(name, self.figures)
 
     @classmethod
     def publish(cls, atlas):
@@ -290,11 +286,185 @@ class Print:
             clean, art = job.result()
             dest = CATALOG / f"{name}.imageset"
             dest.mkdir(exist_ok=True)
-            art.save(dest/f"{name}.jpg", quality=90, optimize=True, subsampling=0)
-            (dest/"Contents.json").write_bytes((json.dumps({
-                "images": [{"filename": f"{name}.jpg", "idiom": "universal"}],
-                "info": {"author": "xcode", "version": 1}
-            }, indent=2)+"\n").encode())
+            art.save(dest / f"{name}.jpg", quality=96, optimize=True, subsampling=0)
+            (dest / "Contents.json").write_bytes(
+                (
+                    json.dumps(
+                        {
+                            "images": [{"filename": f"{name}.jpg", "idiom": "universal"}],
+                            "info": {"author": "xcode", "version": 1},
+                        },
+                        indent=2,
+                    )
+                    + "\n"
+                ).encode()
+            )
             for flag in flags:
                 atlas.add(name, clean, *flag, ink)
         atlas.save()
+
+
+STOCK = "#FFF0CD"
+WHITE = "#FFF5DD"
+DOT = "url(#dots)"
+PIGMENTS = {
+    "Masters": ("#073E2D", "#FFE04B", "#008856"),
+    "Clover": ("#073F30", "#F6BC40", "#078657"),
+    "Summer": ("#063F4A", "#FF7553", "#07B2A6"),
+    "Christmas": ("#113E32", "#CE303A", "#186446"),
+    "Frost": ("#102C4B", "#7FB2D3", "#224E77"),
+    "Heart": ("#5F1731", "#F08C9E", "#9F2946"),
+    "Pga": ("#081F3A", "#E3AF53", "#173E67"),
+    "Us": ("#0B274A", "#D92E42", "#143F75"),
+    "Links": ("#032D46", "#FFDD22", "#00638A"),
+    "Club": ("#102F24", "#E8B95A", "#24553C"),
+    "Spooky": ("#261C34", "#FE852E", "#4A3560"),
+    "Harvest": ("#49261F", "#F9B647", "#B84D28"),
+}
+CAPRASIMO = TTFont(str(FONT))
+
+
+def letters(title, x, base, width, dark, spot):
+    glyphs, names = CAPRASIMO.getGlyphSet(), CAPRASIMO.getBestCmap()
+    adv = [CAPRASIMO["hmtx"][names[ord(c)]][0] for c in title]
+    scale = width / sum(adv)
+    cursor = -width / 2
+    shapes = ""
+    for c, step in zip(title, adv):
+        pen = SVGPathPen(glyphs)
+        glyphs[names[ord(c)]].draw(pen)
+        t = 2 * (cursor + step * scale / 2) / width
+        shapes += (
+            f'<path transform="translate({x + cursor} {base + 17 * t * t - 9 * t}) '
+            f'rotate({t * 6 - 2}) skewX(-6) scale({scale} {-scale})" d="{pen.getCommands()}"/>'
+        )
+        cursor += scale * step
+    return "".join(
+        f'<g transform="translate({a} {b})" fill="{color}" stroke="{color}" stroke-width="{line / scale}">{shapes}</g>'
+        for a, b, color, line in [(5, 10, dark, 11), (3, 5, spot, 8), (0, 0, dark, 8), (0, 0, WHITE, 0)]
+    )
+
+
+class Plate:
+    """A spot-color sheet or a transparent scenery layer when sky is None."""
+
+    def __init__(self, key, sky, seed):
+        self.key = key
+        self.cloth, self.flags = [], []
+        self.k, self.spot, self.trim = PIGMENTS[key]
+        self.r = random.Random(seed)
+        if sky is None:
+            self.art = ""
+            return
+        self.art = f'''<svg xmlns="http://www.w3.org/2000/svg" style="display:block" width="1440" height="612" viewBox="0 0 1440 612">
+        <defs><pattern id="dots" patternUnits="userSpaceOnUse" width="8" height="8" patternTransform="rotate(18)">
+        <circle cx="4" cy="4" r="1.65" fill="{self.k}" opacity=".53"/></pattern>
+        <clipPath id="frame"><rect x="16" y="16" width="1408" height="580" rx="27"/></clipPath></defs>
+        <rect width="1440" height="612" fill="{STOCK}"/>
+        <g clip-path="url(#frame)" stroke-linejoin="round" stroke-linecap="round">
+        <rect width="1440" height="612" fill="{sky}"/>'''
+
+    def path(self, d, color, w=0):
+        self.art += f'<path d="{d}" fill="{color}" stroke="{self.k if w else "none"}" stroke-width="{w}"/>'
+
+    def oval(self, x, y, w, h, color):
+        self.art += f'<ellipse cx="{x}" cy="{y}" rx="{w}" ry="{h}" fill="{color}"/>'
+
+    def motif(self, d, x, y, s, color, a=0, w=0):
+        self.art += f'<g transform="translate({x} {y}) rotate({a}) scale({s})">'
+        self.path(d, color, w)
+        self.art += "</g>"
+
+    def cloud(self, x, y, s):
+        self.motif(
+            "M-175 0Q-163-9-108-9Q-89-32-59-23C-34-83 28-68 46-27Q79-36 96-11Q132-13 154-2Q27 7-175 0M-77 13Q20 8 73 14Q-6 20-77 13",
+            x,
+            y,
+            s,
+            WHITE,
+        )
+
+    def gulls(self, x, y):
+        for u, v, z in [(0, 0, 1), (49, -21, 0.72), (81, 7, 0.52)]:
+            self.motif("M-31-11Q-8-13 0-3Q10-16 29-12Q9-9 1 5Q-13-8-31-11", x + u, y + v, z, self.k, -5)
+
+    def tuft(self, x, y, s, color):
+        self.motif(
+            "M-43 3Q-41-17-28-15Q-33-32-36-39Q-20-34-14-14Q-15-47-6-57Q6-36 1-17Q10-44 32-44L17-13Q29-27 46-20L27 2Z",
+            x,
+            y,
+            s,
+            color,
+        )
+
+    def hedge(self, x, y, s, color):
+        self.motif(
+            "M-112 0Q-117-16-94-17Q-93-33-69-28Q-55-56-29-42Q-16-68 13-44Q33-58 53-33Q78-44 84-20Q104-20 112-2Q68 10-112 0",
+            x,
+            y,
+            s,
+            color,
+            0,
+            5,
+        )
+        self.motif(
+            "M-103-4Q-79-7-69-16Q-56-7-35-20Q-20-11-8-18Q-3-7 17-15Q40-6 68-21L100-4Q5 11-103-4", x, y, s, self.k
+        )
+
+    def house(self, draw, transform, swaps):
+        p = Print(WHITE, WHITE, self.k, 3)
+        draw(p)
+        svg = "".join(p.element(shape, raw=True) for shape in p.shapes)
+        for old, new in swaps.items():
+            svg = svg.replace(old, new)
+        self.art += f'<g transform="{transform}">{svg}</g>'
+
+    def pin(self, x, y, h, color):
+        self.oval(x, y, 17, 4, self.k)
+        self.path(f"M{x - 3} {y}l-2 -{h}h9l-1 {h}Z", WHITE, 4)
+        start = len(self.art)
+        self.motif("M0 2C-24 0-36 19-72 6Q-42 46 0 30Z", x, y - h, h / 240, color, 0, 4.2 * 240 / h)
+        self.cloth.append((start, len(self.art)))
+        self.flags.append((x, y - h, round(h * 0.3, 2), color, "pin", 4.2))
+
+    def green(self, x, y, s, color):
+        self.motif("M-262 4C-230-40 126-47 232-17C358 25 32 40-96 30Q-273 24-262 4", x, y, s, color, 0, 4)
+        self.motif("M-236 6Q-177-15-79-14Q-156-8-236 6", x, y, s, WHITE)
+
+    def finish(self, title, tx, ty, tw, figure, x, y, h, edition=""):
+        actor = figure_image(self.key, figure, h)
+        self.oval(x + (32 if figure == 3 else 0), y - 3, actor.width * (0.31 if figure == 3 else 0.48), 13, self.k)
+        self.art += letters(title, tx, ty, tw, self.k, self.spot)
+        self.queue(f"Par{self.key}Poster{edition}", [(figure, x, y, h)])
+
+    def queue(self, name, figures):
+        self.art += f'</g><rect x="16" y="16" width="1408" height="580" rx="27" fill="none" stroke="{self.k}" stroke-width="7"/></svg>'
+        assert len(self.flags) == len(self.cloth) > 0
+        ground = self.art
+        # Remove only recorded cloth spans, never a building's static pennant.
+        for start, end in reversed(self.cloth):
+            ground = ground[:start] + ground[end:]
+        job = Print.pool.submit(print_pair, [ground, self.art], self.key, figures, self.r)
+        Print.sheets.append((name, self.flags, self.k, job))
+
+
+def figure_image(key, number, height):
+    name = f"Par{'' if number == 3 else number}Figure{key}"
+    actor = Image.open(CATALOG / f"{name}.imageset/{name}.png").convert("RGBA")
+    actor = actor.crop(actor.getbbox())
+    return actor.resize((round(actor.width * height / actor.height), height), LANCZOS)
+
+
+def print_pair(svgs, key, figures, rng):
+    # Clean patches must carry the same grain as the finished print under the moving cloth.
+    grain = (
+        Image.frombytes("L", SIZE, rng.randbytes(math.prod(SIZE)))
+        .point(lambda n: 128 + (n - 128) * 0.0625)
+        .convert("RGB")
+    )
+    pair = [ImageChops.add(art, grain, offset=-128) for art in render(svgs)]
+    for number, x, y, h in figures:
+        actor = figure_image(key, number, h)
+        for art in pair:
+            art.paste(actor, (x - actor.width // 2, y - h), actor)
+    return pair

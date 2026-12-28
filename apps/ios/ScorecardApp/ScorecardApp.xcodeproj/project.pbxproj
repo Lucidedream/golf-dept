@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		DAFB93430000000000000001 /* ClubL10n.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAFB93430000000000000004 /* ClubL10n.swift */; };
+		DAFB93430000000000000002 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = DAFB93430000000000000005 /* Localizable.strings */; };
+		DAFB93430000000000000003 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = DAFB93430000000000000006 /* InfoPlist.strings */; };
 		FB11AC8EEA1749A5AA0BFE01 /* ParVoice.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB11AC8EEA1749A5AA0BFF01 /* ParVoice.swift */; };
 		FB11AC8EEA1749A5AA0BFE02 /* ParViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB11AC8EEA1749A5AA0BFF02 /* ParViews.swift */; };
 		FB11AC8EEA1749A5AA0BFE03 /* ParChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB11AC8EEA1749A5AA0BFF03 /* ParChatView.swift */; };
@@ -14,6 +17,7 @@
 		B87A1F6E57A64C758C7E820A /* Golf.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 86613FAF0B1F4FC0A95D760B /* Golf.xcassets */; };
 		14206CC4EC6643B38987387A /* ClubhouseTabs.swift in Sources */ = {isa = PBXBuildFile; fileRef = E50838A838C8440282A3DC1F /* ClubhouseTabs.swift */; };
 		4F4D40C853834BB9BD89DF21 /* ClubhouseView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46633BA550074D9E904CA0A3 /* ClubhouseView.swift */; };
+		5CC4AA93D09742E08FAD3521 /* BellwickTerrace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 143ED490975A446787C75ECC /* BellwickTerrace.swift */; };
 		7B2D94E16C0A4F5E9A31D801 /* GolfDesign.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B2D94E16C0A4F5E9A31D802 /* GolfDesign.swift */; };
 		A41D7C0E5B2F4E6F8C93D101 /* OpeningPutt.swift in Sources */ = {isa = PBXBuildFile; fileRef = A41D7C0E5B2F4E6F8C93D102 /* OpeningPutt.swift */; };
 		A41D7C0E5B2F4E6F8C93D103 /* PuttWeather.swift in Sources */ = {isa = PBXBuildFile; fileRef = A41D7C0E5B2F4E6F8C93D104 /* PuttWeather.swift */; };
@@ -23,6 +27,7 @@
 		F1B867E302D443BEB879B824 /* PosterDetails.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1B867E302D443BEB879B825 /* PosterDetails.swift */; };
 		56BEBB72C4674430A12226C5 /* ScoringView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50E2AE4E1C824F53B0671489 /* ScoringView.swift */; };
 		E35CF8529A23420E9375A001 /* ScoreReactionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E35CF8529A23420E9375A002 /* ScoreReactionView.swift */; };
+		E35CF8529A23420E9375A201 /* ScoreCelebration.swift in Sources */ = {isa = PBXBuildFile; fileRef = E35CF8529A23420E9375A202 /* ScoreCelebration.swift */; };
 		E35CF8529A23420E9375A101 /* CountryClubView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E35CF8529A23420E9375A102 /* CountryClubView.swift */; };
 		E35CF8529A23420E9375A103 /* EstateMap.swift in Sources */ = {isa = PBXBuildFile; fileRef = E35CF8529A23420E9375A104 /* EstateMap.swift */; };
 		5821E6E224F448419F3767A3 /* HistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07410A20581747D4A7106827 /* HistoryView.swift */; };
@@ -37,6 +42,13 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		DAFB93430000000000000004 /* ClubL10n.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClubL10n.swift; sourceTree = "<group>"; };
+		DAFB93430000000000000007 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
+		DAFB93430000000000000008 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/Localizable.strings"; sourceTree = "<group>"; };
+		DAFB93430000000000000009 /* zh-Hant */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hant"; path = "zh-Hant.lproj/Localizable.strings"; sourceTree = "<group>"; };
+		DAFB9343000000000000000A /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		DAFB9343000000000000000B /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
+		DAFB9343000000000000000C /* zh-Hant */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hant"; path = "zh-Hant.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
 		FB11AC8EEA1749A5AA0BFF01 /* ParVoice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParVoice.swift; sourceTree = "<group>"; };
 		FB11AC8EEA1749A5AA0BFF02 /* ParViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParViews.swift; sourceTree = "<group>"; };
 		FB11AC8EEA1749A5AA0BFF03 /* ParChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParChatView.swift; sourceTree = "<group>"; };
@@ -44,6 +56,7 @@
 		86613FAF0B1F4FC0A95D760B /* Golf.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = ../../../shared/artwork/Golf.xcassets; sourceTree = SOURCE_ROOT; };
 		E50838A838C8440282A3DC1F /* ClubhouseTabs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClubhouseTabs.swift; sourceTree = "<group>"; };
 		46633BA550074D9E904CA0A3 /* ClubhouseView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClubhouseView.swift; sourceTree = "<group>"; };
+		143ED490975A446787C75ECC /* BellwickTerrace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BellwickTerrace.swift; sourceTree = "<group>"; };
 		00740000898C49CEB57C1875 /* CoursesAndImportViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoursesAndImportViews.swift; sourceTree = "<group>"; };
 		07410A20581747D4A7106827 /* HistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryView.swift; sourceTree = "<group>"; };
 		28D9E52F49244AD591F6F543 /* Scorecard.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Scorecard.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -52,6 +65,7 @@
 		4AECB84A20644AF1BCA05769 /* StatisticsAndTrendsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatisticsAndTrendsViews.swift; sourceTree = "<group>"; };
 		50E2AE4E1C824F53B0671489 /* ScoringView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScoringView.swift; sourceTree = "<group>"; };
 		E35CF8529A23420E9375A002 /* ScoreReactionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScoreReactionView.swift; sourceTree = "<group>"; };
+		E35CF8529A23420E9375A202 /* ScoreCelebration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScoreCelebration.swift; sourceTree = "<group>"; };
 		E35CF8529A23420E9375A102 /* CountryClubView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountryClubView.swift; sourceTree = "<group>"; };
 		E35CF8529A23420E9375A104 /* EstateMap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EstateMap.swift; sourceTree = "<group>"; };
 		555C54AA61844B2A880E273E /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -102,9 +116,11 @@
 				F1B867E302D443BEB879B825 /* PosterDetails.swift */,
 				E50838A838C8440282A3DC1F /* ClubhouseTabs.swift */,
 				46633BA550074D9E904CA0A3 /* ClubhouseView.swift */,
+				143ED490975A446787C75ECC /* BellwickTerrace.swift */,
 				C2F0589465B844889A6F183C /* NewRoundView.swift */,
 				50E2AE4E1C824F53B0671489 /* ScoringView.swift */,
 				E35CF8529A23420E9375A002 /* ScoreReactionView.swift */,
+				E35CF8529A23420E9375A202 /* ScoreCelebration.swift */,
 				E35CF8529A23420E9375A102 /* CountryClubView.swift */,
 				E35CF8529A23420E9375A104 /* EstateMap.swift */,
 				6A447AB641F643D294C5BB37 /* ScorecardTableView.swift */,
@@ -121,6 +137,8 @@
 				555C54AA61844B2A880E273E /* Assets.xcassets */,
 				86613FAF0B1F4FC0A95D760B /* Golf.xcassets */,
 				4A6A824E86D748EE89CF8EDA /* Info.plist */,
+				DAFB93430000000000000005 /* Localizable.strings */,
+				DAFB93430000000000000006 /* InfoPlist.strings */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
@@ -130,6 +148,7 @@
 			children = (
 				83C20FE84D984AB297BF9040 /* ScorecardApp.swift */,
 				3F662914368F429E853F598C /* AppState.swift */,
+				DAFB93430000000000000004 /* ClubL10n.swift */,
 				FB11AC8EEA1749A5AA0BFF01 /* ParVoice.swift */,
 				4F42BDB4B83A4B2A9FEB2EB2 /* Views */,
 			);
@@ -189,6 +208,8 @@
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				en,
+				"zh-Hans",
+				"zh-Hant",
 				Base,
 			);
 			mainGroup = D67B4FB7C59F4198A23CBE03;
@@ -210,6 +231,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				B0823E06EE1844279B94AADB /* Assets.xcassets in Resources */,
+				DAFB93430000000000000002 /* Localizable.strings in Resources */,
+				DAFB93430000000000000003 /* InfoPlist.strings in Resources */,
 				B87A1F6E57A64C758C7E820A /* Golf.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -223,6 +246,7 @@
 			files = (
 				6FE982B5759A499FAB7E1F88 /* ScorecardApp.swift in Sources */,
 				C17B96F1103E45D0A47BF187 /* AppState.swift in Sources */,
+				DAFB93430000000000000001 /* ClubL10n.swift in Sources */,
 				FB11AC8EEA1749A5AA0BFE01 /* ParVoice.swift in Sources */,
 				FB11AC8EEA1749A5AA0BFE02 /* ParViews.swift in Sources */,
 				FB11AC8EEA1749A5AA0BFE03 /* ParChatView.swift in Sources */,
@@ -236,9 +260,11 @@
 				F1B867E302D443BEB879B824 /* PosterDetails.swift in Sources */,
 				14206CC4EC6643B38987387A /* ClubhouseTabs.swift in Sources */,
 				4F4D40C853834BB9BD89DF21 /* ClubhouseView.swift in Sources */,
+				5CC4AA93D09742E08FAD3521 /* BellwickTerrace.swift in Sources */,
 				7E07D12449FF4A39BD90629B /* NewRoundView.swift in Sources */,
 				56BEBB72C4674430A12226C5 /* ScoringView.swift in Sources */,
 				E35CF8529A23420E9375A001 /* ScoreReactionView.swift in Sources */,
+				E35CF8529A23420E9375A201 /* ScoreCelebration.swift in Sources */,
 				E35CF8529A23420E9375A101 /* CountryClubView.swift in Sources */,
 				E35CF8529A23420E9375A103 /* EstateMap.swift in Sources */,
 				9F4B1E2BAD5B4DEA8E30C4FF /* ScorecardTableView.swift in Sources */,
@@ -249,6 +275,29 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXVariantGroup section */
+		DAFB93430000000000000005 /* Localizable.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				DAFB93430000000000000007 /* en */,
+				DAFB93430000000000000008 /* zh-Hans */,
+				DAFB93430000000000000009 /* zh-Hant */,
+			);
+			name = Localizable.strings;
+			sourceTree = "<group>";
+		};
+		DAFB93430000000000000006 /* InfoPlist.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				DAFB9343000000000000000A /* en */,
+				DAFB9343000000000000000B /* zh-Hans */,
+				DAFB9343000000000000000C /* zh-Hant */,
+			);
+			name = InfoPlist.strings;
+			sourceTree = "<group>";
+		};
+/* End PBXVariantGroup section */
 
 /* Begin XCBuildConfiguration section */
 		677CE14A108C443B941F5836 /* Debug */ = {

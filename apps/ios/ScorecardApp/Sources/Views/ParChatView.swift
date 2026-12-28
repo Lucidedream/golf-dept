@@ -272,6 +272,7 @@ private struct ParAnswerBlock: View {
 
 struct ParTranscript: View {
     @Environment(\.clubPalette) private var palette
+    @Environment(\.locale) private var locale
     let turns: [ParChat.Turn]
     let waiting: Bool
     var partial = ""
@@ -322,8 +323,10 @@ struct ParTranscript: View {
             ForEach(rounds.indices, id: \.self) { index in
                 let item = rounds[index]
                 Divider()
-                LabeledContent(item.date.isEmpty ? "Undated" : item.date) {
+                LabeledContent {
                     Text("\(item.threePutts) with 3+ putts / \(item.holes) holes")
+                } label: {
+                    Text(ClubL10n.displayDate(GolfDateCodec.parse(item.date) ?? 0, locale: locale))
                 }
             }
         }
@@ -333,6 +336,7 @@ struct ParTranscript: View {
 }
 
 private struct ParConversation: View {
+    @Environment(\.locale) private var locale
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
     @Environment(\.clubPalette) private var palette
@@ -488,8 +492,9 @@ private struct ParConversation: View {
             let hole = round.currentHole
             VStack(alignment: .leading, spacing: 5) {
                 Text("\(player.name) · Hole \(round.courseHoleNumber(for: hole))").font(.club(.headline))
-                let parts = [player.tee + " tee", round.par[hole] > 0 ? "Par \(round.par[hole])" : nil,
-                             player.yards[hole] > 0 ? "\(player.yards[hole]) yd" : nil]
+                let parts = [String(localized: "\(player.tee) tee", locale: locale),
+                             round.par[hole] > 0 ? String(localized: "Par \(round.par[hole])", locale: locale) : nil,
+                             player.yards[hole] > 0 ? String(localized: "\(player.yards[hole]) yd", locale: locale) : nil]
                 Text(parts.compactMap { $0 }.joined(separator: " · ")).font(.subheadline)
             }
             .frame(maxWidth: .infinity, alignment: .leading).padding().clubCover(palette).id("start")
@@ -507,7 +512,7 @@ private struct ParConversation: View {
                         Button("Guest") { stop(); selected = nil }
                     }
                 } label: {
-                    Label(scope.golfer ?? "Guest", systemImage: "person.circle")
+                    Label(scope.golfer ?? String(localized: "Guest", locale: locale), systemImage: "person.circle")
                 }
                 .disabled(golfers.isEmpty)
                 Spacer()
@@ -525,7 +530,7 @@ private struct ParConversation: View {
         let recent = appState.chats.sessions(in: scope).prefix(3)
         return VStack(alignment: .leading, spacing: 14) {
             if round == nil {
-                Text(palette.theme.season?.greeting ?? "Let’s talk golf.")
+                Text(ClubL10n.text(palette.theme.season?.greeting ?? "Let’s talk golf.", locale: locale))
                     .font(palette.displayFont(.title2)).foregroundStyle(palette.ink)
             }
             HStack {
@@ -564,7 +569,7 @@ private struct ParConversation: View {
     private func prompt(_ text: String) -> some View {
         Button { send(text) } label: {
             HStack {
-                Text(text).multilineTextAlignment(.leading)
+                Text(ClubL10n.text(text, locale: locale)).multilineTextAlignment(.leading)
                 Spacer()
                 Image(systemName: "arrow.up.right")
             }
@@ -575,11 +580,11 @@ private struct ParConversation: View {
     private var composer: some View {
         VStack(spacing: 8) {
             if let notice = voice.notice {
-                Text(notice).font(.footnote).foregroundStyle(palette.graphite)
+                Text(ClubL10n.text(notice, locale: locale)).font(.footnote).foregroundStyle(palette.graphite)
             }
             if voice.listening || voice.requesting || voice.finishing {
                 VStack(alignment: .leading, spacing: 10) {
-                    let status = voice.listening ? "Listening…" : (voice.finishing ? "Finishing transcript…" : "Preparing microphone…")
+                    let status: LocalizedStringKey = voice.listening ? "Listening…" : (voice.finishing ? "Finishing transcript…" : "Preparing microphone…")
                     Label(status, systemImage: "waveform")
                         .font(.headline)
                     if !voice.transcript.isEmpty { Text(voice.transcript).lineLimit(4) }

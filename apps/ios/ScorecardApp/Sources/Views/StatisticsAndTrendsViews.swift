@@ -4,11 +4,15 @@ import SwiftUI
 
 // MARK: - Shared Formatting & Styling Helpers
 
+func roundCountLabel(_ count: Int) -> LocalizedStringKey {
+    count == 1 ? "1 round" : "\(count) rounds"
+}
+
 private struct MetricCard: View {
     @Environment(\.clubPalette) private var palette
-    let title: String
+    let title: LocalizedStringKey
     let value: String
-    var subtitle: String?
+    var subtitle: LocalizedStringKey?
     var valueColor: Color?
 
     var body: some View {
@@ -37,7 +41,7 @@ private struct MetricCard: View {
 
 private struct AccuracyProgressCard: View {
     @Environment(\.clubPalette) private var palette
-    let title: String
+    let title: LocalizedStringKey
     let systemImage: String
     let made: Int
     let total: Int
@@ -68,7 +72,7 @@ private struct AccuracyProgressCard: View {
                     .font(.club(.title2).monospacedDigit())
                     .foregroundStyle(percent == nil ? palette.graphite : palette.ink)
                 Spacer(minLength: 4)
-                Text(total > 0 ? "\(made)/\(total)" : "No data")
+                (total > 0 ? Text("\(made)/\(total)") : Text("No data"))
                     .font(.caption.weight(.semibold).monospacedDigit())
                     .foregroundStyle(palette.graphite)
             }
@@ -84,7 +88,7 @@ private struct AccuracyProgressCard: View {
 
 private struct StatDetailRow: View {
     @Environment(\.clubPalette) private var palette
-    let label: String
+    let label: LocalizedStringKey
     let value: String
     var valueColor: Color?
 
@@ -104,8 +108,8 @@ private struct StatDetailRow: View {
 
 private struct InsightCard<Content: View>: View {
     @Environment(\.clubPalette) private var palette
-    let title: String
-    var trailing: String?
+    let title: LocalizedStringKey
+    var trailing: LocalizedStringKey?
     @ViewBuilder let content: Content
 
     var body: some View {
@@ -139,7 +143,7 @@ struct RoundStatisticsView: View {
 
     private struct StrokeSegment: Identifiable {
         let id: String
-        let label: String
+        let label: LocalizedStringKey
         let count: Int
         let color: Color
     }
@@ -151,7 +155,7 @@ struct RoundStatisticsView: View {
         let showStanding = palette.showsStanding(round, s)
         let gross = GolfStats.score(round, s)
         let toParValue = GolfStats.toPar(round, s)
-        let standingLabel = toParValue == 0 ? "Even" : (toParValue < 0 ? "Under par" : "Over par")
+        let standingLabel: LocalizedStringKey = toParValue == 0 ? "Even" : (toParValue < 0 ? "Under par" : "Over par")
         let thru = GolfStats.thru(round, s)
 
         let toScoreZone = GolfStats.longTotal(round, s)
@@ -185,7 +189,7 @@ struct RoundStatisticsView: View {
                     MetricCard(
                         title: "Gross Score",
                         value: "\(gross)",
-                        subtitle: hasPar ? "Par \(GolfStats.parTotal(round, s))" : player.tee
+                        subtitle: hasPar ? "Par \(GolfStats.parTotal(round, s))" : "\(player.tee)"
                     )
                     MetricCard(
                         title: "To Par",
@@ -346,6 +350,7 @@ struct RoundStatisticsView: View {
 // MARK: - Trends View
 
 struct TrendsView: View {
+    @Environment(\.locale) private var locale
     @Environment(\.clubPalette) private var palette
     let rounds: [(round: GolfRound, slot: Int)]
 
@@ -371,7 +376,7 @@ struct TrendsView: View {
                 TrendPoint(
                     id: idx,
                     date: item.date,
-                    shortDate: Self.compactDateLabel(item.date, fallbackIndex: idx + 1),
+                    shortDate: compactDateLabel(item.date, fallbackIndex: idx + 1),
                     course: item.course,
                     score: item.score,
                     toPar: item.toPar
@@ -394,12 +399,12 @@ struct TrendsView: View {
                         MetricCard(
                             title: "Avg Score",
                             value: summary.averageScore.map { String(format: "%.1f", $0) } ?? "—",
-                            subtitle: summary.averagePutts.map { String(format: "Avg Putts %.1f", $0) }
+                            subtitle: summary.averagePutts.map { "Avg Putts \(String(format: "%.1f", $0))" }
                         )
                         MetricCard(
                             title: "Best 18",
                             value: summary.bestScore.map { "\($0)" } ?? "—",
-                            subtitle: "\(summary.complete18Rounds) round\(summary.complete18Rounds == 1 ? "" : "s")",
+                            subtitle: roundCountLabel(summary.complete18Rounds),
                             valueColor: palette.accent
                         )
                         MetricCard(
@@ -419,7 +424,7 @@ struct TrendsView: View {
                     // Native Swift Charts Score Trend Line Chart
                     InsightCard(
                         title: "Score Trend",
-                        trailing: "Last \(chronological.count) round\(chronological.count == 1 ? "" : "s")"
+                        trailing: chronological.count == 1 ? "Last 1 round" : "Last \(chronological.count) rounds"
                     ) {
                         Chart {
                             if let avg = summary.averageScore {
@@ -427,7 +432,7 @@ struct TrendsView: View {
                                     .foregroundStyle(palette.saddle)
                                     .lineStyle(StrokeStyle(lineWidth: 1.25, dash: [5, 4]))
                                     .annotation(position: .top, alignment: .trailing, spacing: 2) {
-                                        Text(String(format: "Avg %.1f", avg))
+                                        Text("Avg \(String(format: "%.1f", avg))")
                                             .font(.caption2.weight(.semibold).monospacedDigit())
                                             .foregroundStyle(palette.graphite)
                                             .padding(.horizontal, 6)
@@ -515,7 +520,7 @@ struct TrendsView: View {
                                             .font(.subheadline.weight(.semibold))
                                             .foregroundStyle(palette.ink)
                                             .lineLimit(1)
-                                        Text(item.date)
+                                        Text(displayDate(item.date))
                                             .font(.caption)
                                             .foregroundStyle(palette.graphite)
                                     }
@@ -547,19 +552,25 @@ struct TrendsView: View {
         }
     }
 
-    private static func compactDateLabel(_ date: String, fallbackIndex: Int) -> String {
+    private func displayDate(_ date: String) -> String {
+        rounds.first { $0.round.dateString == date }?.round.displayDate(locale: locale)
+            ?? String(localized: "Undated", locale: locale)
+    }
+
+    private func compactDateLabel(_ date: String, fallbackIndex: Int) -> String {
         // Format "YYYY-MM-DD" as "MM/DD" for compact chart labels.
         let parts = date.split(separator: "-")
         if parts.count == 3, parts[1].count == 2, parts[2].count == 2 {
             return "\(parts[1])/\(parts[2])"
         }
-        return "R\(fallbackIndex)"
+        return String(localized: "R\(fallbackIndex)", locale: locale)
     }
 }
 
 // MARK: - Career Stats View
 
 struct CareerStatsView: View {
+    @Environment(\.locale) private var locale
     @Environment(\.clubPalette) private var palette
     let rounds: [(round: GolfRound, slot: Int)]
 
@@ -594,6 +605,7 @@ struct CareerStatsView: View {
 
             let totalDistHoles = tally.distribution.reduce(0, +)
             let labels = ["Eagle+", "Birdie", "Par", "Bogey", "Double", "Triple+"]
+                .map { ClubL10n.text($0, locale: locale) }
             let colors: [Color] = palette.theme.isMajor
                 ? (-2...3).map { palette.scoreInk($0) }
                 : [palette.sage, palette.accent, palette.ink, palette.ochre, palette.saddle, palette.claret]
@@ -715,7 +727,7 @@ struct CareerStatsView: View {
                             recordTile(
                                 title: "Lowest 18",
                                 value: tally.lowestRound > 0 ? "\(tally.lowestRound)" : "—",
-                                detail: tally.lowestRound > 0 ? tally.lowestCourse : "No record",
+                                detail: tally.lowestRound > 0 ? "\(tally.lowestCourse)" : "No record",
                                 icon: "trophy.fill",
                                 tint: palette.saddle
                             )
@@ -756,7 +768,7 @@ struct CareerStatsView: View {
         }
     }
 
-    private func careerProgressRow(label: String, made: Int, total: Int, tint: Color) -> some View {
+    private func careerProgressRow(label: LocalizedStringKey, made: Int, total: Int, tint: Color) -> some View {
         let fraction = total > 0 ? Double(made) / Double(total) : 0
         let detail = total > 0
             ? "\(made)/\(total) (\(GolfStats.nearestPercent(made: made, total: total))%)"
@@ -785,7 +797,9 @@ struct CareerStatsView: View {
                 Text("Putts per GIR")
                     .font(.subheadline.weight(.medium))
                 Spacer()
-                Text(avg.map { String(format: "%.2f (%d GIR)", $0, girHoles) } ?? "—")
+                Text(avg.map { value -> LocalizedStringKey in
+                    "\(String(format: "%.2f", value)) (\(girHoles) GIR)"
+                } ?? "—")
                     .font(.subheadline.weight(.bold).monospacedDigit())
                     .foregroundStyle(avg == nil ? palette.graphite : palette.ink)
             }
@@ -795,7 +809,7 @@ struct CareerStatsView: View {
         }
     }
 
-    private func recordTile(title: String, value: String, detail: String, icon: String, tint: Color) -> some View {
+    private func recordTile(title: LocalizedStringKey, value: String, detail: LocalizedStringKey, icon: String, tint: Color) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Image(systemName: icon)

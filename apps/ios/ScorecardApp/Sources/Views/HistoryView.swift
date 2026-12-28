@@ -64,7 +64,7 @@ struct HistoryView: View {
                                 }
                             }
                             Spacer()
-                            Text("\(group.rounds.count) round\(group.rounds.count == 1 ? "" : "s")")
+                            Text(roundCountLabel(group.rounds.count))
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(palette.graphite)
                                 .padding(.horizontal, 9)
@@ -83,6 +83,7 @@ struct HistoryView: View {
 }
 
 struct PlayerHistoryDetailView: View {
+    @Environment(\.locale) private var locale
     @Environment(\.clubPalette) private var palette
     @Environment(AppState.self) private var appState
     let group: PlayerHistoryGroup
@@ -125,9 +126,9 @@ struct PlayerHistoryDetailView: View {
         .navigationTitle(currentGroup.name)
         .navigationBarTitleDisplayMode(.inline)
         .confirmationDialog(
-            pendingRemoval.map {
-                $0.isMultiplayer
-                    ? "Remove \($0.playerName) from this round?"
+            pendingRemoval.map { removal -> LocalizedStringKey in
+                removal.isMultiplayer
+                    ? "Remove \(removal.playerName) from this round?"
                     : "Delete this archived round?"
             } ?? "",
             isPresented: Binding(
@@ -137,7 +138,7 @@ struct PlayerHistoryDetailView: View {
             titleVisibility: .visible
         ) {
             if let removal = pendingRemoval {
-                Button(removal.isMultiplayer ? "Remove Player" : "Delete Round", role: .destructive) {
+                Button(removal.isMultiplayer ? "Remove Player" as LocalizedStringKey : "Delete Round", role: .destructive) {
                     if removal.isMultiplayer {
                         appState.removePlayer(slot: removal.slot, from: removal.entry.filename)
                     } else {
@@ -180,7 +181,7 @@ struct PlayerHistoryDetailView: View {
                                 .lineLimit(1)
 
                             HStack(spacing: 6) {
-                                Text(round.dateString ?? "Undated")
+                                Text(round.displayDate(locale: locale))
                                     .font(.caption.weight(.medium))
                                     .foregroundStyle(palette.graphite)
                                 Text("·")
@@ -239,7 +240,7 @@ struct PlayerHistoryDetailView: View {
                                 isMultiplayer: isMultiplayer
                             )
                         } label: {
-                            Label(isMultiplayer ? "Remove" : "Delete", systemImage: "trash")
+                            Label(isMultiplayer ? "Remove" as LocalizedStringKey : "Delete", systemImage: "trash")
                         }
                         .tint(palette.isMonochrome ? palette.claret : .red)
                     }
@@ -251,6 +252,7 @@ struct PlayerHistoryDetailView: View {
 }
 
 struct ArchivedRoundMenuView: View {
+    @Environment(\.locale) private var locale
     @Environment(\.clubPalette) private var palette
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
@@ -266,6 +268,11 @@ struct ArchivedRoundMenuView: View {
     enum Modal: Identifiable {
         case stats, holes, share
         var id: Int { hashValue }
+    }
+
+    private var cardSubtitle: LocalizedStringKey {
+        guard let edition = entry.edition else { return "Full scorecard" }
+        return "\(edition.imprint(locale: locale))"
     }
 
     var body: some View {
@@ -287,7 +294,7 @@ struct ArchivedRoundMenuView: View {
                             Text(round.courseName)
                                 .font(palette.displayFont(.title2))
                                 .foregroundStyle(palette.ink)
-                            Text("\(round.dateString ?? "Undated") · \(player.name)")
+                            Text("\(round.displayDate(locale: locale)) · \(player.name)")
                                 .font(.subheadline)
                                 .foregroundStyle(palette.graphite)
                             HStack(spacing: 6) {
@@ -345,7 +352,7 @@ struct ArchivedRoundMenuView: View {
                     columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)],
                     spacing: 12
                 ) {
-                    menuTile("View Card", subtitle: entry.edition?.imprint ?? "Full scorecard", icon: "tablecells") {
+                    menuTile("View Card", subtitle: cardSubtitle, icon: "tablecells") {
                         showCard = true
                     }
                     menuTile("Hole by Hole", subtitle: "\(round.holeCount) holes", icon: "list.number") {
@@ -368,7 +375,7 @@ struct ArchivedRoundMenuView: View {
                         dismiss()
                         onStartEdit()
                     } label: {
-                        Label(appState.editingFilename == entry.filename ? "Resume Editing" : "Edit Round", systemImage: "pencil")
+                        Label(appState.editingFilename == entry.filename ? "Resume Editing" as LocalizedStringKey : "Edit Round", systemImage: "pencil")
                             .font(.headline)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 12)
@@ -379,7 +386,7 @@ struct ArchivedRoundMenuView: View {
                     Button(role: .destructive) {
                         confirmDelete = true
                     } label: {
-                        Label(isMultiplayer ? "Remove Player" : "Delete Round", systemImage: "trash")
+                        Label(isMultiplayer ? "Remove Player" as LocalizedStringKey : "Delete Round", systemImage: "trash")
                             .font(.headline)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 12)
@@ -408,11 +415,11 @@ struct ArchivedRoundMenuView: View {
             }
         }
         .confirmationDialog(
-            isMultiplayer ? "Remove \(player.name) from this round?" : "Delete this archived round?",
+            isMultiplayer ? "Remove \(player.name) from this round?" as LocalizedStringKey : "Delete this archived round?",
             isPresented: $confirmDelete,
             titleVisibility: .visible
         ) {
-            Button(isMultiplayer ? "Remove Player" : "Delete Round", role: .destructive) {
+            Button(isMultiplayer ? "Remove Player" as LocalizedStringKey : "Delete Round", role: .destructive) {
                 if isMultiplayer {
                     appState.removePlayer(slot: playerSlot, from: entry.filename)
                 } else {
@@ -424,7 +431,7 @@ struct ArchivedRoundMenuView: View {
         }
     }
 
-    private func heroStat(label: String, value: String) -> some View {
+    private func heroStat(label: LocalizedStringKey, value: String) -> some View {
         VStack(spacing: 2) {
             Text(value)
                 .font(.club(.headline).monospacedDigit())
@@ -437,8 +444,8 @@ struct ArchivedRoundMenuView: View {
     }
 
     private func menuTile(
-        _ title: String,
-        subtitle: String,
+        _ title: LocalizedStringKey,
+        subtitle: LocalizedStringKey,
         icon: String,
         action: @escaping () -> Void
     ) -> some View {

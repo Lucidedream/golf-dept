@@ -9,7 +9,9 @@ struct CountryClubView: View {
     @Binding var playerName: String?
     let openScoring: () -> Void
     @Environment(AppState.self) private var appState
+    @Environment(\.caddie) private var caddie
     @Environment(\.clubPalette) private var palette
+    @Environment(\.colorScheme) private var colorScheme
     @State private var stop: ClubStop?
     @State private var setup = false
 
@@ -21,11 +23,13 @@ struct CountryClubView: View {
         ScrollView {
             VStack(spacing: 16) {
                 HStack(spacing: 16) {
-                    Image("ClubTurn").resizable().scaledToFit().frame(width: 56)
-                    Image("ClubWordmark").resizable().scaledToFit().frame(maxWidth: 202)
+                    Image(decorative: "ClubOystercatcher").resizable().scaledToFit().frame(width: 56)
+                    Image(decorative: "ClubWordmark").resizable().scaledToFit().frame(maxWidth: 202)
                 }
                 .frame(maxWidth: .infinity).padding(.vertical, 12)
-                .background(Color(red: 0.99, green: 0.96, blue: 0.89), in: RoundedRectangle(cornerRadius: 10))
+                .background(colorScheme == .dark ? Color(red: 0.063, green: 0.224, blue: 0.275)
+                                                 : Color(red: 0.99, green: 0.96, blue: 0.89),
+                            in: RoundedRectangle(cornerRadius: 10))
                 .accessibilityElement(children: .ignore).accessibilityLabel(club.course.name)
                 EstateMap(club: club, season: season, stop: $stop)
                 Text("Tap a numbered tee, flag or building. Pinch to zoom, then drag to explore.")
@@ -37,13 +41,13 @@ struct CountryClubView: View {
                 }
                 if appState.activeRound == nil {
                     Button { setup = true } label: {
-                        Label("Tee Off at Golf Dept.", systemImage: "flag.fill")
+                        Label("Tee Off at Bellwick", systemImage: "flag.fill")
                             .foregroundStyle(palette.linen)
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }
                     .buttonStyle(.borderedProminent).tint(palette.fairway)
                 } else {
-                    Button(appState.isEditingArchivedRound ? "Resume Editing" : "Resume Round", action: openScoring)
+                    Button(appState.isEditingArchivedRound ? "Resume Editing" as LocalizedStringKey : "Resume Round", action: openScoring)
                         .foregroundStyle(palette.linen)
                         .buttonStyle(.borderedProminent).tint(palette.fairway)
                 }
@@ -56,7 +60,7 @@ struct CountryClubView: View {
             .padding(16).frame(maxWidth: 650)
         }
         .clubPage(palette)
-        .navigationTitle("Country Club")
+        .navigationTitle(club.course.name)
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(item: $stop) { place in
             switch place {
@@ -146,7 +150,7 @@ struct CountryClubView: View {
                     NavigationLink {
                         ParChatView()
                     } label: {
-                        room("Lounge", art: "ClubLounge", action: "Ask Caddie", host: palette.theme.caddieFigure)
+                        room("Lounge", art: "ClubLounge", action: "Ask Caddie", host: caddie.figure(in: palette.theme))
                     }
                 }
                 NavigationLink {
@@ -154,7 +158,7 @@ struct CountryClubView: View {
                 } label: {
                     Label("Starter’s desk · Courses", systemImage: "map").frame(minHeight: 44)
                 }
-                Image("ClubSeal").resizable().scaledToFit().frame(width: 105).accessibilityHidden(true)
+                Image(decorative: "ClubOystercatcher").resizable().scaledToFit().frame(width: 105)
             }
             .buttonStyle(.plain)
             .frame(maxWidth: 620).padding()
@@ -162,7 +166,7 @@ struct CountryClubView: View {
         .clubPage(palette).navigationTitle("Inside the Clubhouse")
     }
 
-    private func room(_ title: String, art: String, action: String, host: Image) -> some View {
+    private func room(_ title: LocalizedStringKey, art: String, action: LocalizedStringKey, host: Image) -> some View {
         VStack(spacing: 0) {
             Image(art).resizable().scaledToFit()
                 .overlay(alignment: .bottomLeading) {
@@ -186,7 +190,7 @@ private struct Member {
     enum Character {
         case number(ParCharacter)
         case score(ScoreReaction.Character)
-        case caddie
+        case caddie(Caddie)
     }
 
     let name: String
@@ -200,7 +204,7 @@ private struct Member {
     }
 
     static let all = [
-        Member("Par", .score(.par), 18), Member("Caddie", .caddie, 9),
+        Member("Par", .score(.par), 18), Member("Hound", .caddie(.hound), 9), Member("Whippet", .caddie(.whippet), 6),
         Member("Par 3", .number(.three), 17), Member("Par 4", .number(.four), 1), Member("Par 5", .number(.five), 2),
         Member("Albatross", .score(.albatross), 15), Member("Eagle", .score(.eagle), 3), Member("Birdie", .score(.birdie), 7),
         Member("Bogey", .score(.bogey), 5), Member("Double Bogey", .score(.doubleBogey), 11),
@@ -212,12 +216,13 @@ private struct Member {
         switch character {
         case .number(let par): par.figure(in: theme)
         case .score(let score): score.figure(in: theme)
-        case .caddie: theme.caddieFigure
+        case .caddie(let caddie): caddie.figure(in: theme)
         }
     }
 }
 
 private struct HoleWalk: View {
+    @Environment(\.locale) private var locale
     let club: CountryClub
     let season: ClubTheme
     @State var index: Int
@@ -238,11 +243,11 @@ private struct HoleWalk: View {
                             Text(member.name).font(.caption.bold()).multilineTextAlignment(.center)
                         } else {
                             ParCharacter(par: hole.par).figure(in: palette.theme).resizable().scaledToFit()
-                            Text("Par \(hole.par)").font(.caption.bold())
+                            Text(verbatim: "Par \(hole.par)").font(.caption.bold())
                         }
                     }
                     .frame(width: 92, height: 126)
-                    Text(hole.note).font(.body).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(ClubL10n.text(hole.note, locale: locale)).font(.body).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding().golfSurface(palette, textured: true)
                 if index == 16 || index == 17 {
@@ -272,7 +277,9 @@ private struct HoleWalk: View {
     private func yardageBook(_ hole: CountryClub.Hole) -> some View {
         let suffix = String(format: "%02d", index + 1) + EstateMap.landscape(season)
         return VStack(alignment: .leading, spacing: 12) {
-            Text(index == 16 ? "Solid: running line · Dashed: direct carry" : "Arcs: yards to pin · Red: carry from tee")
+            let legend: LocalizedStringKey = index == 16
+                ? "Solid: running line · Dashed: direct carry" : "Arcs: yards to pin · Red: carry from tee"
+            Text(legend)
                 .font(.footnote.weight(.medium)).foregroundStyle(palette.graphite)
                 .frame(maxWidth: .infinity)
             Image("ClubGuide" + suffix).resizable().scaledToFit()
@@ -284,7 +291,7 @@ private struct HoleWalk: View {
                 Text("From the Club tee").clubLabel().foregroundStyle(palette.graphite)
                 ForEach(hole.carries, id: \.title) { carry in
                     HStack {
-                        Text(carry.title)
+                        Text(ClubL10n.text(carry.title, locale: locale))
                         Spacer()
                         Text("\(carry.yards) yd").bold().monospacedDigit()
                     }
@@ -298,9 +305,9 @@ private struct HoleWalk: View {
                 .clipShape(RoundedRectangle(cornerRadius: 8))
                 .accessibilityLabel("Putting contours and pin location")
             HStack {
-                GolfMetric("Width", "\(hole.green.width) yd")
-                GolfMetric("Depth", "\(hole.green.depth) yd")
-                GolfMetric("Pin in", "\(hole.green.pinIn) yd")
+                GolfMetric("Width", String(localized: "\(hole.green.width) yd", locale: locale))
+                GolfMetric("Depth", String(localized: "\(hole.green.depth) yd", locale: locale))
+                GolfMetric("Pin in", String(localized: "\(hole.green.pinIn) yd", locale: locale))
                     .accessibilityLabel("Pin \(hole.green.pinIn) yards from the front")
             }
         }
@@ -325,7 +332,11 @@ private struct CartBarn: View {
                         Circle()
                             .fill(.radialGradient(colors: [.white, .white, .gray.opacity(0.4)],
                                                   center: .topLeading, startRadius: 25, endRadius: 220))
-                            .overlay { Image("ClubMonogram").resizable().scaledToFit().padding(48) }
+                            .overlay {
+                                Image(decorative: "ClubOystercatcher").renderingMode(.template)
+                                    .resizable().scaledToFit().padding(48)
+                                    .foregroundStyle(Color(red: 0.063, green: 0.224, blue: 0.275))
+                            }
                     } else {
                         Image(gear == 0 ? "ClubCart" : "ClubBag").resizable().scaledToFit()
                     }
@@ -333,12 +344,15 @@ private struct CartBarn: View {
                 .frame(height: 200).padding(24).frame(maxWidth: .infinity)
                 .background(Color(red: 0.93, green: 0.87, blue: 0.71), in: RoundedRectangle(cornerRadius: 12))
                 .accessibilityHidden(true)
-                Text(["The last cart returns to the terrace at 3:45.",
-                      "A red staff bag with a brass band and a set of irons.",
-                      "The GD stamp marks the club ball."][gear])
+                let descriptions: [LocalizedStringKey] = [
+                    "The last cart returns to the terrace at 3:45.",
+                    "A red staff bag with a brass band and a set of irons.",
+                    "Bellwick’s oystercatcher marks the club ball."
+                ]
+                Text(descriptions[gear])
                     .font(.club(.headline)).multilineTextAlignment(.center)
                 Image("ClubKit").resizable().scaledToFit()
-                    .accessibilityLabel("The club flag, leather bag tag and member card")
+                    .accessibilityLabel("Bellwick yardage book, bag tag and golf ball")
             }
             .foregroundStyle(palette.ink).padding().frame(maxWidth: 600)
         }
@@ -364,6 +378,7 @@ private struct PracticeBall: View, Animatable {
 }
 
 private struct PracticeGround: View {
+    @Environment(\.locale) private var locale
     let putting: Bool
     @Environment(\.clubPalette) private var palette
     @Environment(\.seasonalEffectsActive) private var animated
@@ -374,7 +389,7 @@ private struct PracticeGround: View {
     @State private var progress = 0.0
 
     private var targets: [Int] { putting ? [6, 12, 17] : [90, 150, 210] }
-    private var unit: String { putting ? "ft" : "yd" }
+    private var unit: String { ClubL10n.text(putting ? "ft" : "yd", locale: locale) }
     private var reach: Double { putting ? 20 : 250 }
     private var target: Int { targets[targetIndex] }
 
@@ -400,7 +415,9 @@ private struct PracticeGround: View {
                 .accessibilityHidden(true)
                 if let shot, !playing {
                     let difference = Int(shot.rounded()) - target
-                    Text(difference == 0 ? "On target!" : "\(abs(difference)) \(unit) \(difference < 0 ? "short" : "long")")
+                    let result: LocalizedStringKey = difference == 0 ? "On target!" :
+                        (difference < 0 ? "\(abs(difference)) \(unit) short" : "\(difference) \(unit) long")
+                    Text(result)
                         .font(palette.displayFont(.title2))
                 }
                 Text("Full power · \(Int(reach)) \(unit)").clubLabel()
@@ -411,7 +428,8 @@ private struct PracticeGround: View {
                     shot = reach * power / 100
                     playing = true
                 } label: {
-                    Text("\(putting ? "Putt" : "Swing") · \(Int(power))%")
+                    let action: LocalizedStringKey = putting ? "Putt · \(Int(power))%" : "Swing · \(Int(power))%"
+                    Text(action)
                         .foregroundStyle(palette.linen)
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
@@ -427,7 +445,7 @@ private struct PracticeGround: View {
             .foregroundStyle(palette.ink).padding().frame(maxWidth: 600)
         }
         .clubPage(palette)
-        .navigationTitle(putting ? "Putting Green" : "Driving Range")
+        .navigationTitle(putting ? Text("Putting Green") : Text("Driving Range"))
         .task(id: playing) {
             guard playing else { return }
             withAnimation(animated ? .easeOut(duration: 0.7) : nil) { progress = 1 }

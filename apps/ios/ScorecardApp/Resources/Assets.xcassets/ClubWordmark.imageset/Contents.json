@@ -1,12 +1,21 @@
 {
-  "images": [
+  "images" : [
     {
-      "filename": "ClubWordmark.png",
-      "idiom": "universal"
+      "filename" : "ClubWordmark.svg",
+      "idiom" : "universal"
+    },
+    {
+      "appearances" : [ { "appearance" : "luminosity", "value" : "dark" } ],
+      "filename" : "ClubWordmark-dark.svg",
+      "idiom" : "universal"
     }
   ],
-  "info": {
-    "author": "xcode",
-    "version": 1
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  },
+  "properties" : {
+    "preserves-vector-representation" : true,
+    "template-rendering-intent" : "original"
   }
 }

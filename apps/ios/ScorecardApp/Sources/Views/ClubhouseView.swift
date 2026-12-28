@@ -2,6 +2,7 @@ import ScorecardCore
 import SwiftUI
 
 struct MajorStamp: View {
+    @Environment(\.locale) private var locale
     let major: GolfMajor
     let earned: Bool
     var size: CGFloat = 54
@@ -17,13 +18,46 @@ struct MajorStamp: View {
             }
             .frame(width: size, height: size)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(colors.theme.title)
-            .accessibilityValue(earned ? "Stamp earned" : "Not yet earned")
+            .accessibilityLabel(ClubL10n.text(colors.theme.title, locale: locale))
+            .accessibilityValue(earned ? Text("Stamp earned") : Text("Not yet earned"))
+    }
+}
+
+private struct SeasonalTerrace: View {
+    @Environment(\.seasonalEffectsActive) private var active
+    @State private var attached = false
+    @State private var visible = false
+    let artwork: String
+
+    var body: some View {
+        let sky = Image(decorative: "BellwickSky" + artwork)
+        let land = Image(decorative: "BellwickLand" + artwork)
+        Color.clear.aspectRatio(900.0 / 350, contentMode: .fit)
+            .overlay {
+                if active && attached && visible {
+                    TimelineView(.animation(minimumInterval: 1.0 / 24)) { tick in
+                        BellwickTerrace(artwork: artwork, sky: sky, land: land,
+                                        time: tick.date.timeIntervalSinceReferenceDate)
+                    }
+                } else {
+                    BellwickTerrace(artwork: artwork, sky: sky, land: land, time: 0)
+                }
+            }
+            .onGeometryChange(for: Bool.self) { proxy in
+                guard let size = proxy.bounds(of: .scrollView)?.size else { return true }
+                return proxy.frame(in: .scrollView).intersects(CGRect(origin: .zero, size: size))
+            } action: { visible = $0 }
+            .onAppear { attached = true }
+            .onDisappear { attached = false }
+            .clipped()
+            .allowsHitTesting(false)
     }
 }
 
 struct ClubhouseView: View {
+    @Environment(\.locale) private var locale
     @Environment(\.clubPalette) private var palette
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(AppState.self) private var appState
     @State private var playerName: String?
     let today: Date
@@ -36,54 +70,53 @@ struct ClubhouseView: View {
     var body: some View {
         let day = GolfDateCodec.today(calendar: Calendar(identifier: .gregorian), now: today)
         let passport = MajorPassport(player: player, through: day)
-        List {
-            Section {
-                NavigationLink {
-                    HistoryView(onStartEdit: onStartEdit)
-                } label: {
-                    Label("History", systemImage: "clock.arrow.circlepath")
-                }
-                NavigationLink {
-                    CoursesView()
-                } label: {
-                    Label("Courses", systemImage: "map")
-                }
-            }
-            .listRowBackground(palette.stock)
-
-            if let club = CountryClubView.club {
-                Section {
-                    NavigationLink {
-                        CountryClubView(club: club, today: today, playerName: $playerName, openScoring: onStartEdit)
-                    } label: {
-                        VStack(spacing: 0) {
-                            Image("ClubTerrace").resizable().scaledToFit().accessibilityHidden(true)
-                            HStack {
-                                Image("ClubTurn").resizable().scaledToFit().frame(width: 36).accessibilityHidden(true)
-                                Text("Explore Golf Dept.").font(palette.displayFont(.title3))
-                                Spacer()
-                                Text("18 holes").font(.caption.bold())
-                            }
-                            .foregroundStyle(Color(red: 0.06, green: 0.24, blue: 0.2))
-                            .padding(10).background(Color(red: 0.99, green: 0.96, blue: 0.89))
+        ClubTabRoot {
+            VStack(alignment: .leading, spacing: 18) {
+                VStack(spacing: 6) {
+                    if let club = CountryClubView.club {
+                        NavigationLink {
+                            CountryClubView(club: club, today: today, playerName: $playerName, openScoring: onStartEdit)
+                        } label: {
+                            terrace
                         }
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                    }
+                    let layout = typeSize > .xxLarge ? AnyLayout(VStackLayout()) : AnyLayout(HStackLayout())
+                    layout {
+                        NavigationLink {
+                            HistoryView(onStartEdit: onStartEdit)
+                        } label: {
+                            shortcut("History", symbol: "clock.arrow.circlepath")
+                        }
+                        Divider()
+                        NavigationLink {
+                            CoursesView()
+                        } label: {
+                            shortcut("Courses", symbol: "map")
+                        }
                     }
                 }
-                .listRowBackground(palette.stock)
-            }
 
-            Section {
-                if let player, appState.playerGroups.count > 1 {
-                    Picker("Player", selection: Binding(get: { player.name }, set: { playerName = $0 })) {
-                        ForEach(appState.playerGroups) { group in Text(group.name).tag(group.name) }
-                    }
-                }
-                VStack(spacing: 14) {
-                    HStack {
-                        ForEach(GolfMajor.allCases, id: \.self) { major in
-                            MajorStamp(major: major, earned: passport.stamps.contains(major))
-                                .frame(maxWidth: .infinity)
+                VStack(alignment: .leading, spacing: 8) {
+                    let layout = typeSize > .large ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
+                    layout {
+                        heading("Personal Majors")
+                        if let player, appState.playerGroups.count > 1 {
+                            Menu {
+                                Picker("Player", selection: Binding(get: { player.name }, set: { playerName = $0 })) {
+                                    ForEach(appState.playerGroups) { group in Text(group.name).tag(group.name) }
+                                }
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Text(player.name)
+                                    Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+                                }
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(palette.accent)
+                                .frame(minWidth: GolfSpace.target, minHeight: GolfSpace.target)
+                                .contentShape(Rectangle())
+                            }
+                            .accessibilityLabel("Player")
+                            .accessibilityValue(player.name)
                         }
                     }
                     if passport.hasGrandSlam {
@@ -91,69 +124,163 @@ struct ClubhouseView: View {
                             .font(palette.displayFont(.title3)).foregroundStyle(palette.accent)
                     } else {
                         Text("\(passport.stamps.count) of 4 stamps · Career Grand Slam")
-                            .font(.subheadline).foregroundStyle(palette.graphite)
+                            .font(.subheadline.weight(.medium))
+                    }
+                    archives(passport)
+                    Text("Finish 9 or 18 holes during major week (Monday–Sunday). Collect all four stamps across any years.")
+                        .font(.footnote).foregroundStyle(palette.graphite)
+                    if !passport.scores.isEmpty {
+                        NavigationLink {
+                            MajorScoresView(passport: passport)
+                        } label: {
+                            row("Major Week Scores", symbol: "list.number")
+                        }
                     }
                 }
-                .padding(.vertical, 8)
-                if !passport.scores.isEmpty {
-                    NavigationLink("Major Week Scores") {
-                        MajorScoresView(passport: passport)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    heading("Collection")
+                    NavigationLink {
+                        WardrobeView(today: today, playerName: $playerName)
+                    } label: {
+                        row("Par’s Wardrobe", symbol: "tshirt")
+                    }
+                    Divider()
+                    NavigationLink {
+                        TravelPostersView(almanac: ClubAlmanac(on: today))
+                    } label: {
+                        row("Travel Posters", symbol: "paintpalette")
+                    }
+                    Divider()
+                    NavigationLink {
+                        VintageAlbumView()
+                    } label: {
+                        row("Vintage Photographs", symbol: "photo.on.rectangle")
                     }
                 }
-            } header: {
-                Text("Personal Majors").clubLabel()
-            } footer: {
-                Text("Finish 9 or 18 holes from Monday through Sunday of a major. Collect all four stamps across any years.")
             }
-            .listRowBackground(palette.stock)
+            .padding(20)
+            .buttonStyle(.plain)
+            .foregroundStyle(palette.ink)
+        }
+        .clubPage(palette)
+        .navigationTitle("Clubhouse")
+        .navigationBarTitleDisplayMode(.inline)
+    }
 
-            Section {
-                NavigationLink {
-                    WardrobeView(today: today, playerName: $playerName)
-                } label: {
-                    Label("Par’s Wardrobe", systemImage: "tshirt")
+    private var terrace: some View {
+        VStack(spacing: 0) {
+            let season = ClubAlmanac(on: today).openingSeason(for: palette.theme)
+            SeasonalTerrace(artwork: season.artwork ?? "Summer")
+                .grayscale(palette.isMonochrome ? 1 : 0)
+                .accessibilityHidden(true)
+            HStack(spacing: 10) {
+                Image(decorative: "ClubOystercatcher").resizable().scaledToFit().frame(width: 30)
+                    .padding(4)
+                let title = Text("Explore Bellwick").font(palette.displayFont(.title3))
+                ViewThatFits(in: .horizontal) {
+                    HStack {
+                        title
+                        Spacer()
+                        Text("18 holes").font(.caption.bold()).foregroundStyle(palette.graphite)
+                    }
+                    title.frame(maxWidth: .infinity, alignment: .leading)
                 }
-                NavigationLink {
-                    TravelPostersView(almanac: ClubAlmanac(on: today))
-                } label: {
-                    Label("Travel Posters", systemImage: "paintpalette")
-                }
-                NavigationLink {
-                    VintageAlbumView()
-                } label: {
-                    Label("Vintage Photographs", systemImage: "photo.on.rectangle")
-                }
-            } header: {
-                Text("Collection").clubLabel()
+                disclosure
             }
-            .listRowBackground(palette.stock)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 5))
+        .golfSurface(palette)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
 
-            Section {
+    private func shortcut(_ title: LocalizedStringKey, symbol: String) -> some View {
+        Label(title, systemImage: symbol)
+            .font(palette.displayFont(.headline))
+            .foregroundStyle(palette.accent)
+            .frame(maxWidth: .infinity, minHeight: GolfSpace.target)
+            .contentShape(Rectangle())
+    }
+
+    private func archives(_ passport: MajorPassport) -> some View {
+        let count = typeSize.isAccessibilitySize ? 1 : (typeSize > .large ? 2 : 4)
+        return VStack(spacing: 8) {
+            Text("Champions & Courses").font(palette.displayFont(.headline))
+                .multilineTextAlignment(.center)
+            let column = GridItem(.flexible(), spacing: 4, alignment: .top)
+            LazyVGrid(columns: Array(repeating: column, count: count), spacing: 12) {
                 ForEach(GolfMajor.allCases, id: \.self) { major in
                     let theme = ClubTheme.forMajor(major)
+                    let earned = passport.stamps.contains(major)
                     NavigationLink {
                         MajorArchiveView(major: major, today: today)
                             .environment(\.clubPalette, theme.palette)
                             .tint(theme.palette.accent)
                     } label: {
-                        HStack(spacing: 14) {
-                            theme.palette.emblem(size: 28)
-                            Text(theme.title).font(theme.palette.displayFont(.headline))
+                        VStack(spacing: 5) {
+                            MajorStamp(major: major, earned: earned, size: 48)
+                            HStack(spacing: 3) {
+                                Text(ClubL10n.text(count == 4 ? shortTitle(major) : theme.title, locale: locale))
+                                Image(systemName: "chevron.forward").imageScale(.small)
+                            }
+                            .font(.caption.weight(.semibold)).foregroundStyle(palette.accent)
+                            .multilineTextAlignment(.center)
                         }
-                        .padding(.vertical, 5)
+                        .frame(maxWidth: .infinity)
+                        .contentShape(Rectangle())
                     }
+                    .accessibilityLabel("\(ClubL10n.text(theme.title, locale: locale)), Champions & Courses")
+                    .accessibilityValue(earned ? Text("Stamp earned") : Text("Not yet earned"))
                 }
-            } header: {
-                Text("Champions & Courses").clubLabel()
             }
-            .listRowBackground(palette.stock)
         }
-        .clubList(palette)
-        .navigationTitle("Clubhouse")
+        .padding(.vertical, 10)
+        .golfSurface(palette)
+    }
+
+    private func shortTitle(_ major: GolfMajor) -> String {
+        switch major {
+        case .masters: "Masters"
+        case .pgaChampionship: "PGA"
+        case .usOpen: "U.S. Open"
+        case .theOpen: "The Open"
+        }
+    }
+
+    private func heading(_ title: LocalizedStringKey) -> some View {
+        HStack(spacing: 12) {
+            Text(title).clubLabel().foregroundStyle(palette.graphite)
+                .layoutPriority(1)
+                .accessibilityAddTraits(.isHeader)
+            if !typeSize.isAccessibilitySize {
+                Rectangle().fill(palette.brass).frame(height: 1)
+            }
+        }
+    }
+
+    private var disclosure: some View {
+        Image(systemName: "chevron.forward").foregroundStyle(palette.graphite).accessibilityHidden(true)
+    }
+
+    private func row(_ title: LocalizedStringKey, symbol: String) -> some View {
+        HStack(spacing: 12) {
+            if !typeSize.isAccessibilitySize {
+                Image(systemName: symbol).frame(minWidth: 22).foregroundStyle(palette.accent).accessibilityHidden(true)
+            }
+            Text(title)
+            Spacer(minLength: 0)
+            disclosure
+        }
+        .frame(minHeight: GolfSpace.target)
+        .contentShape(Rectangle())
     }
 }
 
 struct WardrobeView: View {
+    @Environment(\.locale) private var locale
     @Environment(\.clubPalette) private var palette
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(AppState.self) private var appState
@@ -171,7 +298,9 @@ struct WardrobeView: View {
 
     private var collection: some View {
         let player = appState.playerGroups.first { $0.name == playerName } ?? appState.playerGroups.first
-        let calendar = Calendar(identifier: .gregorian)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = locale
+        let months = calendar.standaloneMonthSymbols
         let current = calendar.component(.year, from: today)
         let wardrobe = ParWardrobe(player: player, through: GolfDateCodec.today(calendar: calendar, now: today))
         let years = wardrobe.years.union([current]).sorted(by: >)
@@ -205,7 +334,7 @@ struct WardrobeView: View {
             previewSelector
             LazyVGrid(columns: columns, spacing: 12) {
                 ForEach(themes.indices, id: \.self) { index in
-                    outfit(themes[index], month: ClubAlmanac.monthNames[index], earned: earned.contains(index + 1))
+                    outfit(themes[index], month: months[index], earned: earned.contains(index + 1))
                 }
             }
         }
@@ -225,7 +354,7 @@ struct WardrobeView: View {
                             character.portrait(in: palette.theme).resizable().scaledToFit()
                                 .frame(width: 26, height: 26).clipShape(Circle()).accessibilityHidden(true)
                         }
-                        Text("Par \(character.rawValue)").font(.subheadline.weight(.semibold))
+                        Text(verbatim: "Par \(character.rawValue)").font(.subheadline.weight(.semibold))
                     }
                     .frame(maxWidth: .infinity, minHeight: GolfSpace.target)
                     .foregroundStyle(selected ? palette.paper : palette.ink)
@@ -246,9 +375,9 @@ struct WardrobeView: View {
             Text(month).clubLabel().foregroundStyle(colors.saddle)
             preview.figure(in: theme).resizable().scaledToFit()
                 .frame(height: 115).accessibilityHidden(true)
-            Text(theme.title).font(.club(.subheadline)).foregroundStyle(colors.ink)
+            Text(ClubL10n.text(theme.title, locale: locale)).font(.club(.subheadline)).foregroundStyle(colors.ink)
                 .fixedSize(horizontal: false, vertical: true)
-            Label(earned ? "Earned" : "Locked", systemImage: earned ? "checkmark.seal.fill" : "lock")
+            Label(earned ? "Earned" as LocalizedStringKey : "Locked", systemImage: earned ? "checkmark.seal.fill" : "lock")
                 .font(.caption.bold()).foregroundStyle(earned ? colors.accent : colors.graphite)
         }
         .multilineTextAlignment(.center)
@@ -259,6 +388,7 @@ struct WardrobeView: View {
 }
 
 private struct MajorScoresView: View {
+    @Environment(\.locale) private var locale
     @Environment(\.clubPalette) private var palette
     let passport: MajorPassport
     @State private var selected: ArchivedRoundEntry?
@@ -271,9 +401,9 @@ private struct MajorScoresView: View {
                 HStack(spacing: 12) {
                     MajorStamp(major: item.major, earned: true, size: 40)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(ClubTheme.forMajor(item.major).title).font(.caption).foregroundStyle(palette.accent)
+                        Text(ClubL10n.text(ClubTheme.forMajor(item.major).title, locale: locale)).font(.caption).foregroundStyle(palette.accent)
                         Text(round.courseName).font(.club(.headline))
-                        Text("\(round.dateString ?? "") · \(round.holeCount) holes")
+                        Text("\(round.displayDate(locale: locale)) · \(round.holeCount) holes")
                             .font(.caption).foregroundStyle(palette.graphite)
                     }
                     Spacer()
@@ -301,6 +431,7 @@ private struct MajorScoresView: View {
 }
 
 private struct TravelPostersView: View {
+    @Environment(\.locale) private var locale
     @Environment(\.clubPalette) private var palette
     let almanac: ClubAlmanac
 
@@ -318,7 +449,7 @@ private struct TravelPostersView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu("Jump to Theme", systemImage: "list.bullet") {
                         ForEach(almanac.themes, id: \.self) { theme in
-                            Button(theme.title) { scroll.scrollTo(theme, anchor: .top) }
+                            Button(ClubL10n.text(theme.title, locale: locale)) { scroll.scrollTo(theme, anchor: .top) }
                         }
                     }
                 }
@@ -338,7 +469,7 @@ private struct TravelPostersView: View {
                         .accessibilityHidden(true)
                     HStack {
                         theme.palette.emblem(size: 22)
-                        Text(theme.title).font(theme.palette.displayFont(.headline))
+                        Text(ClubL10n.text(theme.title, locale: locale)).font(theme.palette.displayFont(.headline))
                         if posters.count > 1 {
                             Spacer()
                             Text("Scene \(index + 1) of \(posters.count)")
@@ -346,7 +477,7 @@ private struct TravelPostersView: View {
                         }
                     }
                     if let club = ClubAlmanac.clubhouse(in: posters[index]) {
-                        Text("\(club.name) · \(club.location)")
+                        club.caption(locale: locale)
                             .font(.subheadline).foregroundStyle(palette.graphite)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -360,7 +491,7 @@ private struct TravelPostersView: View {
 
 private struct VintageAlbumView: View {
     @Environment(\.clubPalette) private var palette
-    private let captions = [
+    private let captions: [String: LocalizedStringKey] = [
         "FairwayPrint": "Pebble Beach · Seventh hole",
         "HomeWaterford": "Waterford · Ninth tee, 1929",
         "HomeSeattle": "Seattle Golf Club · The Highlands, c. 1925",
@@ -393,6 +524,7 @@ private struct VintageAlbumView: View {
 }
 
 private struct MajorArchiveView: View {
+    @Environment(\.locale) private var locale
     @Environment(\.clubPalette) private var palette
     let major: GolfMajor
     let today: Date
@@ -409,7 +541,7 @@ private struct MajorArchiveView: View {
         List {
             HStack(spacing: 14) {
                 palette.emblem(size: 56)
-                Text(palette.theme.title).font(palette.displayFont(.title2))
+                Text(ClubL10n.text(palette.theme.title, locale: locale)).font(palette.displayFont(.title2))
             }
             .padding(.vertical, 8)
             .listRowBackground(palette.stock)

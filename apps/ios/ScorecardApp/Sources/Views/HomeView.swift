@@ -119,7 +119,7 @@ struct GolfMetric: View {
 
     var body: some View {
         VStack(spacing: 2) {
-            Text(title).clubLabel().foregroundStyle(posted ? palette.fairway : palette.graphite)
+            Text(LocalizedStringKey(title)).clubLabel().foregroundStyle(posted ? palette.fairway : palette.graphite)
             Text(value).font((posted ? Font.title2.weight(.black) : .club(.title2)).monospacedDigit())
         }
         .lineLimit(1).minimumScaleFactor(0.7)
@@ -130,6 +130,7 @@ struct GolfMetric: View {
 
 struct MastersBoard: View {
     @Environment(\.clubPalette) private var palette
+    @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var typeSize
     let round: GolfRound
     let score: GolfPlayerScore
@@ -152,7 +153,7 @@ struct MastersBoard: View {
             Divider()
             GolfMetric("To Par", delta.map(GolfStats.formatToPar) ?? "—")
                 .foregroundStyle(delta.map { $0 < 0 ? palette.claret : palette.accent } ?? palette.graphite)
-                .accessibilityLabel("Round to par, \(delta.map(GolfStats.toParWords) ?? "unavailable")")
+                .accessibilityLabel(standingLabel(delta))
         }
         .fixedSize(horizontal: false, vertical: true)
         .foregroundStyle(palette.ink)
@@ -161,10 +162,26 @@ struct MastersBoard: View {
         .overlay(alignment: .top) { palette.accent.frame(height: 2) }
         .overlay(alignment: .bottom) { palette.accent.frame(height: 1) }
     }
+
+    private func standingLabel(_ delta: Int?) -> Text {
+        guard let delta else { return Text("Round to par, unavailable") }
+        return Text("Round to par, \(GolfStats.localizedToParWords(delta, locale: locale))")
+    }
+}
+
+extension ClubAlmanac.Clubhouse {
+    func caption(locale: Locale) -> Text {
+        let subtitle = switch self {
+        case let .venue(_, location): location
+        case let .countryClub(scene): ClubL10n.text(scene, locale: locale)
+        }
+        return Text("Pictured: \(name) · \(subtitle)")
+    }
 }
 
 struct HomeView: View {
     @Environment(\.clubPalette) private var palette
+    @Environment(\.locale) private var locale
     let photo: String
     let today: Date
     let openScoring: () -> Void
@@ -194,7 +211,7 @@ struct HomeView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            ScrollView {
+            ClubTabRoot {
                 homeContent
             }
             .safeAreaInset(edge: .top, spacing: 0) {
@@ -222,12 +239,12 @@ struct HomeView: View {
             .sheet(isPresented: $askPar) {
                 NavigationStack { ParChatView() }
             }
-            .alert(qrResult?.alreadySynced == true ? "Already synced" : "Synced",
+            .alert(qrResult?.alreadySynced == true ? Text("Already synced") : Text("Synced"),
                    isPresented: $showQrResult, presenting: qrResult) { result in
                 Button("View Card") { syncedCard = result.entry }
                 Button("Done", role: .cancel) {}
             } message: { result in
-                Text("\(result.entry.round.courseName) · \(result.entry.round.dateString ?? "Undated")")
+                Text("\(result.entry.round.courseName) · \(result.entry.round.displayDate(locale: locale))")
             }
             .fullScreenCover(item: $syncedCard) { entry in
                 let colors = entry.cardPalette(fallback: palette)
@@ -293,11 +310,11 @@ struct HomeView: View {
     @ViewBuilder
     private var calendarHeader: some View {
         if let major = palette.theme.major, let tournament = palette.tournament {
-            let dates = (tournament.openingDay..<tournament.finalDay).formatted(.interval.year().month(.abbreviated).day())
+            let dates = (tournament.openingDay..<tournament.finalDay).formatted(.interval.year().month(.abbreviated).day().locale(locale))
             let final = major.recentFinal(on: today)
             let champion = result?.date == final?.finalDate ? result?.champion : nil
             VStack(alignment: .leading, spacing: 4) {
-                Text(palette.theme.title)
+                Text(LocalizedStringKey(palette.theme.title))
                     .font(palette.displayFont(.title2)).foregroundStyle(palette.linen)
                 if let champion {
                     if major == .theOpen {
@@ -355,8 +372,8 @@ struct HomeView: View {
                     Text(today, format: Date.FormatStyle(calendar: Calendar(identifier: .gregorian))
                         .weekday(.wide).day().month(.wide).year())
                         .font(.caption.weight(.semibold)).foregroundStyle(palette.coverAccent)
-                    Text(palette.theme.title).font(palette.displayFont(.title2))
-                    Text(season.greeting).font(.subheadline)
+                    Text(LocalizedStringKey(palette.theme.title)).font(palette.displayFont(.title2))
+                    Text(LocalizedStringKey(season.greeting)).font(.subheadline)
                 }
                 Spacer(minLength: 0)
                 palette.emblem(size: 34, onCover: true)
@@ -392,7 +409,7 @@ struct HomeView: View {
                         }
                     }
                     .accessibilityHidden(true)
-                    Text(number == 4 ? "Final round" : "Round \(number)")
+                    if number == 4 { Text("Final round") } else { Text("Round \(number)") }
                 }
             }
         }
@@ -436,7 +453,7 @@ struct HomeView: View {
                     .accessibilityLabel("Tee off, start a new round")
                 }
                 if let club = ClubAlmanac.clubhouse(in: photo) {
-                    Text("Pictured: \(club.name) · \(club.location)")
+                    club.caption(locale: locale)
                         .font(.caption2.weight(.medium))
                         .foregroundStyle(palette.linen)
                         .multilineTextAlignment(.center)
@@ -450,7 +467,7 @@ struct HomeView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
                             palette.emblem(size: 24, onCover: true)
-                            Text(appState.isEditingArchivedRound ? "Resume Editing" : "Resume Round")
+                            (appState.isEditingArchivedRound ? Text("Resume Editing") : Text("Resume Round"))
                                 .clubLabel()
                         }
                         HStack {
@@ -466,7 +483,9 @@ struct HomeView: View {
                                 VStack(alignment: .trailing) {
                                     Text("\(GolfStats.score(round, player.score))").font(.club(.largeTitle))
                                     if palette.showsStanding(round, player.score) {
-                                        Text(GolfStats.formatToPar(GolfStats.toPar(round, player.score)))
+                                        let delta = GolfStats.toPar(round, player.score)
+                                        Text(GolfStats.formatToPar(delta))
+                                            .accessibilityLabel(GolfStats.localizedToParWords(delta, locale: locale))
                                     }
                                 }.monospacedDigit()
                             }
@@ -573,7 +592,7 @@ struct HomeView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(round.courseName).font(.club(.headline))
-                    Text("\(round.dateString ?? "Undated") · \(player.name) · \(player.tee)")
+                    Text("\(round.displayDate(locale: locale)) · \(player.name) · \(player.tee)")
                         .font(.subheadline).foregroundStyle(palette.graphite)
                 }
                 Spacer()
@@ -582,6 +601,7 @@ struct HomeView: View {
                     let delta = GolfStats.toPar(round, player.score)
                     let color = palette.scoreInk(delta, doubleAt: 10)
                     Text(GolfStats.formatToPar(delta))
+                        .accessibilityLabel(GolfStats.localizedToParWords(delta, locale: locale))
                         .font(.subheadline.bold()).foregroundStyle(color).padding(8)
                         .background(color.opacity(0.12), in: Capsule())
                 }
@@ -621,7 +641,11 @@ private extension MajorFinal {
 }
 
 struct SettingsView: View {
+    @AppStorage(Caddie.preferenceKey) private var defaultCaddie = Caddie.hound
     @Environment(\.clubPalette) private var palette
+    @Environment(\.locale) private var locale
+    @AppStorage(ClubL10n.preferenceKey) private var language = ClubLanguage.system
+    @Environment(\.dynamicTypeSize) private var typeSize
     @AppStorage("seasonalIcons") private var seasonalIcons = true
     @AppStorage("seasonalEffects") private var seasonalEffects = true
     @AppStorage("homeEffects") private var homeEffects = true
@@ -631,73 +655,189 @@ struct SettingsView: View {
     let rotation: MonthlyPar
 
     var body: some View {
+        ClubTabRoot {
+            VStack(alignment: .leading, spacing: 24) {
+                Menu {
+                    Picker("Language", selection: $language) {
+                        ForEach(ClubLanguage.allCases, id: \.self) { option in
+                            languageName(option).tag(option)
+                        }
+                    }
+                } label: {
+                    HStack {
+                        Label("Language", systemImage: "globe")
+                        Spacer()
+                        languageName(language).foregroundStyle(palette.accent)
+                        Image(systemName: "chevron.up.chevron.down").font(.caption).accessibilityHidden(true)
+                    }
+                    .frame(minHeight: GolfSpace.target)
+                    .contentShape(Rectangle())
+                }
+                VStack(spacing: 0) {
+                    NavigationLink {
+                        themePicker
+                    } label: {
+                        themePreview
+                    }
+                    Toggle(isOn: $seasonalIcons) {
+                        setting("Match App Icon to Theme", detail: "Dress Par 3 in the current theme.")
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                }
+                .golfSurface(palette)
+                VStack(alignment: .leading, spacing: 8) {
+                    heading("Default Caddie")
+                    CaddiePicker(selection: $defaultCaddie)
+                    Text("You can switch when you bring a caddie. This won’t change an active round.")
+                        .font(.footnote).foregroundStyle(palette.graphite)
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    heading("Motion")
+                    Toggle(isOn: $seasonalEffects) {
+                        setting("Seasonal Effects", detail: "Animate posters and seasonal scenes.")
+                    }
+                    .padding(.vertical, 6)
+                    Divider()
+                    Toggle("Home Effects", isOn: $homeEffects)
+                        .frame(minHeight: GolfSpace.target)
+                        .disabled(!seasonalEffects)
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    heading("Clubhouse")
+                    Button {
+                        replayOpening = true
+                    } label: {
+                        action("Replay Opening", symbol: "play.circle")
+                    }
+                    Divider()
+                    NavigationLink {
+                        photoCredits
+                    } label: {
+                        action("Major Photo Credits", symbol: "photo", disclosure: true)
+                    }
+                }
+            }
+            .padding(20)
+            .buttonStyle(.plain)
+            .foregroundStyle(palette.ink)
+        }
+        .clubPage(palette)
+        .navigationTitle("Settings")
+        .navigationBarTitleDisplayMode(.inline)
+        .fullScreenCover(isPresented: $replayOpening) {
+            OpeningPutt(theme: palette.theme, season: almanac.openingSeason(for: theme)) { replayOpening = false }
+        }
+    }
+
+    private func languageName(_ option: ClubLanguage) -> Text {
+        switch option {
+        case .system: Text("Follow iPhone")
+        case .english: Text(verbatim: "English")
+        case .simplified: Text(verbatim: "简体中文")
+        case .traditional: Text(verbatim: "繁體中文")
+        }
+    }
+
+    private var themePreview: some View {
+        HStack(spacing: 10) {
+            if !typeSize.isAccessibilitySize {
+                CaddiePortrait(size: 56)
+                    .environment(\.caddie, defaultCaddie)
+                    .overlay { Circle().strokeBorder(palette.brass, lineWidth: 1) }
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Theme").clubLabel()
+                Text(LocalizedStringKey((theme ?? almanac.current).title)).font(palette.displayFont(.title2))
+                (theme == nil ? Text("Automatic") : Text("Manual")).font(.subheadline)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Image(systemName: "chevron.forward").accessibilityHidden(true)
+        }
+        .padding(16)
+        .clubCover(palette)
+        .clipShape(RoundedRectangle(cornerRadius: 5))
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+
+    private func heading(_ title: LocalizedStringKey) -> some View {
+        HStack(spacing: 12) {
+            Text(title).clubLabel().foregroundStyle(palette.graphite)
+                .layoutPriority(1)
+                .accessibilityAddTraits(.isHeader)
+            Rectangle().fill(palette.brass).frame(height: 1)
+        }
+    }
+
+    private func setting(_ title: LocalizedStringKey, detail: LocalizedStringKey) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+            Text(detail).font(.footnote).foregroundStyle(palette.graphite)
+        }
+        .frame(minHeight: GolfSpace.target)
+    }
+
+    private func action(_ title: LocalizedStringKey, symbol: String, disclosure: Bool = false) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol).frame(width: 22).foregroundStyle(palette.accent)
+                .accessibilityHidden(true)
+            Text(title)
+            Spacer(minLength: 0)
+            if disclosure {
+                Image(systemName: "chevron.forward").foregroundStyle(palette.graphite)
+                    .accessibilityHidden(true)
+            }
+        }
+        .frame(minHeight: GolfSpace.target)
+        .contentShape(Rectangle())
+    }
+
+    private var photoCredits: some View {
+        List {
+            Section {
+                Text("The photographs in Clubhouse → Champions & Courses are cropped and color graded. Each adaptation retains the license linked below.")
+            }
+            ForEach(ClubTheme.allCases.filter(\.isMajor), id: \.self) { option in
+                Section(LocalizedStringKey(option.title)) {
+                    ForEach(HomePhotoDeck(theme: option).credits) { photo in
+                        Text(LocalizedStringKey(photo.credit))
+                    }
+                }
+            }
+        }
+        .font(.subheadline)
+        .clubList(palette)
+        .navigationTitle("Major Photo Credits")
+    }
+
+    private var themePicker: some View {
         List {
             Section {
                 themeRow(nil)
                 ForEach([ClubTheme.warmHeritage, .monochrome], id: \.self) { option in
                     themeRow(option)
                 }
-            } header: {
-                Text("Theme").clubLabel().foregroundStyle(palette.graphite)
             }
             Section {
                 ForEach(almanac.themes.indices, id: \.self) { index in
-                    themeRow(almanac.themes[index], month: ClubAlmanac.monthNames[index])
+                    themeRow(almanac.themes[index], month: monthNames[index])
                 }
             } header: {
-                Text("Clubhouse Almanac · \(String(almanac.year))").clubLabel().foregroundStyle(palette.graphite)
+                heading("Clubhouse Almanac · \(String(almanac.year))")
             } footer: {
-                Text("Choose a theme to see Caddie’s outfit, even before earning its stamp. Warm Heritage and Monochrome use the classic outfit.")
-            }
-            Section {
-                Toggle("Seasonal Effects", isOn: $seasonalEffects)
-                    .listRowBackground(palette.stock)
-                Toggle("Home Effects", isOn: $homeEffects)
-                    .disabled(!seasonalEffects)
-                    .listRowBackground(palette.stock)
-            } footer: {
-                Text("Turn off Seasonal Effects to stop all motion. Turn off only Home Effects to keep posters animated with a still Home background. Both pause with Reduce Motion or Low Power Mode.")
-            }
-            Section {
-                Toggle("Match App Icon to Theme", isOn: $seasonalIcons)
-                    .listRowBackground(palette.stock)
-            } footer: {
-                Text("The app icon always features Par 3 in your theme’s outfit. Turn this off for the default icon. iOS announces icon changes.")
-            }
-            Section {
-                Button {
-                    replayOpening = true
-                } label: {
-                    Label("Replay Opening", systemImage: "play.circle")
-                }
-                .listRowBackground(palette.stock)
-                NavigationLink("Major Photo Credits") {
-                    List {
-                        Section {
-                            Text("The photographs in Clubhouse → Champions & Courses are cropped and color graded. Each adaptation retains the license linked below.")
-                        }
-                        ForEach(ClubTheme.allCases.filter(\.isMajor), id: \.self) { option in
-                            Section(option.title) {
-                                ForEach(HomePhotoDeck(theme: option).credits) { photo in
-                                    Text(LocalizedStringKey(photo.credit))
-                                }
-                            }
-                        }
-                    }
-                    .font(.subheadline)
-                    .clubList(palette)
-                    .navigationTitle("Major Photo Credits")
-                }
-                .foregroundStyle(palette.ink)
-                .listRowBackground(palette.stock)
+                Text("Choose any outfit for Caddie, even before earning its stamp.")
             }
         }
         .clubList(palette)
-        .navigationTitle("Settings")
+        .navigationTitle("Theme")
         .navigationBarTitleDisplayMode(.inline)
-        .fullScreenCover(isPresented: $replayOpening) {
-            OpeningPutt(theme: palette.theme, season: almanac.openingSeason(for: theme)) { replayOpening = false }
-        }
+    }
+
+    private var monthNames: [String] {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = locale
+        return calendar.standaloneMonthSymbols
     }
 
     private func themeRow(_ option: ClubTheme?, month: String? = nil) -> some View {
@@ -708,9 +848,9 @@ struct SettingsView: View {
             HStack(spacing: 14) {
                 swatch((option ?? almanac.current).palette)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(option?.title ?? "Automatic").font(.club(.headline)).foregroundStyle(palette.ink)
+                    Text(LocalizedStringKey(option?.title ?? "Automatic")).font(.club(.headline)).foregroundStyle(palette.ink)
                     if option == nil {
-                        Text("This month · \(almanac.current.title) · Par \(character.rawValue)")
+                        Text("This month · \(ClubL10n.text(almanac.current.title, locale: locale)) · Par \(character.rawValue)")
                             .font(.subheadline).foregroundStyle(palette.graphite)
                     } else if let month {
                         Text("\(month) · Par \(character.rawValue)").font(.caption).foregroundStyle(palette.graphite)

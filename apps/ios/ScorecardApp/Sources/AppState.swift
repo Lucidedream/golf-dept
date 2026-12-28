@@ -18,7 +18,8 @@ final class AppState {
     private var pendingBriefing = false
 
     var activeRound: GolfRound?
-    @ObservationIgnored var scoreReactions = ScoreReaction.History()
+    private let reactionStore: ScoreReaction.History.Store
+    @ObservationIgnored private var scoreReactions = ScoreReaction.History()
     var promptedFairways: Set<Int> = []
     var editingFilename: String?
     var archivedRounds: [ArchivedRoundEntry] = []
@@ -26,6 +27,7 @@ final class AppState {
     var recentCourses: [GolfCourse] = []
     var playerGroups: [PlayerHistoryGroup] = []
     var lastError: String?
+    var locale = ClubLanguage.system.locale()
 
     var isEditingArchivedRound: Bool { editingFilename != nil }
 
@@ -33,12 +35,14 @@ final class AppState {
         self.store = store
         chats = ParChatHistory(directory: support)
         parStore = ParRoundStore(directory: support, active: store.activeRoundURL)
+        reactionStore = ScoreReaction.History.Store(directory: support, active: store.activeRoundURL)
         reloadAll()
     }
 
     func reloadAll() {
         if activeRound == nil, let saved = store.loadActiveRound() {
             activeRound = saved
+            scoreReactions = reactionStore.load()
             par = parStore.load(for: saved)
         }
         archivedRounds = store.listArchivedRounds()
@@ -70,6 +74,7 @@ final class AppState {
     }
 
     func beginEditingArchivedRound(_ entry: ArchivedRoundEntry) {
+        scoreReactions.cancelPending()
         promptedFairways.removeAll()
         resetPar(clear: false)
         editingFilename = entry.filename
@@ -83,6 +88,9 @@ final class AppState {
         guard var round = activeRound else { return }
         let player = round.currentPlayer
         mutate(&round)
+        if player != round.currentPlayer || activeRound?.currentHole != round.currentHole {
+            scoreReactions.cancelPending()
+        }
         if let par, player != round.currentPlayer || round.players[par.options.slot].score.isEntered(hole: round.currentHole) {
             clearBriefing()
         }
@@ -93,7 +101,7 @@ final class AppState {
     }
 
     /// Commit the fairway answer and cursor together, before deriving the recap.
-    func moveHole(to target: Int, fairway: GolfFairwayState? = nil) -> Int? {
+    func moveHole(to target: Int, fairway: GolfFairwayState? = nil) -> (recap: Int?, reaction: ScoreReaction?)? {
         guard var round = activeRound, (0..<round.holeCount).contains(target), target != round.currentHole else { return nil }
         let previous = round.currentHole
         if let fairway {
@@ -101,12 +109,25 @@ final class AppState {
             round.players[round.currentPlayer].score.fairways[previous] = fairway
         }
         clearBriefing()
+        let reaction = leavingHole(round)
         round.currentHole = target
         activeRound = round
         let transition = par?.moved(from: previous, to: round)
         if transition?.brief == true { prepareBriefing(round) }
         flushActiveRound()
-        return transition?.recap
+        return (transition?.recap, reaction)
+    }
+
+    private func leavingHole(_ round: GolfRound) -> ScoreReaction? {
+        guard !isEditingArchivedRound else { return nil }
+        return scoreReactions.leaving(round, slot: par?.options.slot ?? round.currentPlayer)
+    }
+
+    func startScoreReaction(_ reaction: ScoreReaction) -> Bool {
+        guard !isEditingArchivedRound, scoreReactions.playbackStarted(reaction) else { return false }
+        // The final summary plays after the live file and its sidecars have been removed.
+        if activeRound != nil { reactionStore.save(scoreReactions) }
+        return true
     }
 
     func setParSpeech(_ enabled: Bool) {
@@ -149,34 +170,39 @@ final class AppState {
         guard !isEditingArchivedRound, let round = activeRound else { return }
         do {
             try store.saveActiveRound(round)
+            reactionStore.save(scoreReactions)
             if par != nil { parStore.save(par) }
         } catch {
-            lastError = error.localizedDescription
+            lastError = String(localized: "Couldn’t save the current round. \(error.localizedDescription)", locale: locale)
         }
     }
 
     @discardableResult
-    func finishActiveRound(theme: ClubTheme) -> ArchivedRoundEntry? {
+    func finishActiveRound(theme: ClubTheme) -> (entry: ArchivedRoundEntry, reaction: ScoreReaction?)? {
         guard let round = activeRound else { return nil }
         do {
             let entry = try store.archiveRound(round, replacingFilename: editingFilename, themeID: theme.rawValue)
+            let reaction = leavingHole(round)
             if !isEditingArchivedRound {
                 store.clearActiveRound()
+                reactionStore.save(nil)
             }
             resetPar(clear: !isEditingArchivedRound)
             activeRound = nil
             editingFilename = nil
             reloadAll()
-            return entry
+            return (entry, reaction)
         } catch {
-            lastError = error.localizedDescription
+            lastError = String(localized: "Couldn’t archive the round. \(error.localizedDescription)", locale: locale)
             return nil
         }
     }
 
     func abandonActiveRound() {
+        scoreReactions.cancelPending()
         if !isEditingArchivedRound {
             store.clearActiveRound()
+            reactionStore.save(nil)
         }
         resetPar(clear: !isEditingArchivedRound)
         activeRound = nil
@@ -189,7 +215,7 @@ final class AppState {
             try store.deleteArchivedRound(filename: filename)
             reloadAll()
         } catch {
-            lastError = error.localizedDescription
+            lastError = String(localized: "Couldn’t delete the round. \(error.localizedDescription)", locale: locale)
         }
     }
 
@@ -198,7 +224,7 @@ final class AppState {
             try store.removePlayer(slot: slot, from: filename)
             reloadAll()
         } catch {
-            lastError = error.localizedDescription
+            lastError = String(localized: "Couldn’t remove the player. \(error.localizedDescription)", locale: locale)
         }
     }
 
@@ -217,12 +243,12 @@ final class AppState {
         if let course = try? GolfJsonCodec.decodeCourse(data) {
             _ = try store.saveCourse(course)
             reloadAll()
-            return "Imported course \"\(course.name)\""
+            return String(localized: "Imported course \"\(course.name)\"", locale: locale)
         }
         let round = try GolfJsonCodec.decodeRound(data)
         let entry = try store.archiveRound(round, themeID: theme.rawValue)
         reloadAll()
-        return "Imported round at \"\(entry.round.courseName)\""
+        return String(localized: "Imported round at \"\(entry.round.courseName)\"", locale: locale)
     }
 
     func hapticLight() {

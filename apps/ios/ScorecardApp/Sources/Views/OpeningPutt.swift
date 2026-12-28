@@ -9,6 +9,7 @@ struct OpeningPutt: View {
     let finish: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     @State private var start: Date?
 
     var body: some View {
@@ -39,6 +40,10 @@ struct OpeningPutt: View {
         .accessibilityHint("Skips the opening animation")
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { finish() }
+        .onChange(of: scenePhase) { _, phase in
+            // Dismiss Settings' replay cover before a future automatic opening.
+            if phase == .background { finish() }
+        }
         .task {
             start = .now
             do {

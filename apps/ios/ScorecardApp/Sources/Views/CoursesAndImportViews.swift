@@ -18,7 +18,7 @@ private struct CourseTeePill: View {
             Circle()
                 .fill(palette.teeDot(name))
                 .frame(width: 7, height: 7)
-            Text(yards > 0 ? "\(name) \(yards) yd" : name)
+            (yards > 0 ? Text("\(name) \(yards) yd") : Text(name))
                 .font(.caption2.weight(.semibold).monospacedDigit())
                 .lineLimit(1)
         }
@@ -31,7 +31,37 @@ private struct CourseTeePill: View {
 
 // MARK: - Courses
 
+enum ImportPresentation {
+    static func error(_ error: Error, locale: Locale) -> String {
+        func detail(_ key: String) -> String { ClubL10n.text(key, locale: locale) }
+        if let json = error as? GolfJsonError {
+            switch json {
+            case .invalidJson, .invalidPlayerCount: return detail(json.localizedDescription)
+            case .unsupportedVersion(let version):
+                return String(localized: "Unsupported file version \(version)", locale: locale)
+            case .invalidMetadata(let field):
+                return String(localized: "Invalid metadata: \(detail(field))", locale: locale)
+            case .invalidArrayLength(let field):
+                return String(localized: "Invalid array length: \(detail(field))", locale: locale)
+            case .invalidCourse(let reason):
+                return String(localized: "Invalid course: \(detail(reason))", locale: locale)
+            }
+        }
+        if let qr = error as? GolfQrError {
+            switch qr {
+            case .invalidLink, .invalidBase64, .truncated, .payloadTooLarge: return detail(qr.localizedDescription)
+            case .unsupportedVersion(let version):
+                return String(localized: "Unsupported QR format version \(version)", locale: locale)
+            case .invalidData(let field):
+                return String(localized: "Invalid QR payload: \(detail(field))", locale: locale)
+            }
+        }
+        return String(localized: "Couldn’t read or save the file. Check file access and available storage, then try again.", locale: locale)
+    }
+}
+
 struct CoursesView: View {
+    @Environment(\.locale) private var locale
     @Environment(\.clubPalette) private var palette
     @Environment(AppState.self) private var appState
     @State private var searchText = ""
@@ -75,8 +105,9 @@ struct CoursesView: View {
                                         )
                                 }
 
-                                let parText = course.defaultPar > 0 ? "Par \(course.defaultPar)" : "Par-free"
-                                Text("\(course.holeCount) holes · \(parText)")
+                                (course.defaultPar > 0
+                                    ? Text("\(course.holeCount) holes · Par \(course.defaultPar)")
+                                    : Text("\(course.holeCount) holes · Par-free"))
                                     .font(.subheadline)
                                     .foregroundStyle(palette.graphite)
 
@@ -119,10 +150,10 @@ struct CoursesView: View {
                 do {
                     notice = try appState.importJsonFile(from: url, theme: palette.theme)
                 } catch {
-                    notice = error.localizedDescription
+                    notice = ImportPresentation.error(error, locale: locale)
                 }
             case .failure(let error):
-                notice = error.localizedDescription
+                notice = ImportPresentation.error(error, locale: locale)
             }
         }
         .alert("Import", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
@@ -199,6 +230,7 @@ struct CourseTeeInfoView: View {
                             }
                         }
                         .buttonStyle(.plain)
+                        .accessibilityAddTraits(idx == selectedTeeIndex ? .isSelected : [])
                     }
                 }
                 .listRowBackground(palette.stock)
@@ -219,12 +251,12 @@ struct CourseTeeInfoView: View {
                                 Text("SI \(nine.si[h])")
                                     .font(.caption.monospacedDigit())
                                     .foregroundStyle(palette.graphite)
-                                    .frame(width: 46, alignment: .trailing)
+                                    .frame(minWidth: 46, alignment: .trailing)
                             }
                             if let tee = activeTee, tee.hasYards, safeNine < tee.yards.count {
                                 Text("\(tee.yards[safeNine][h]) yd")
                                     .font(.subheadline.weight(.bold).monospacedDigit())
-                                    .frame(width: 64, alignment: .trailing)
+                                    .frame(minWidth: 64, alignment: .trailing)
                             }
                         }
                     }
@@ -277,6 +309,7 @@ struct ShareRoundSheet: View {
                                 .resizable()
                                 .scaledToFit()
                                 .frame(width: 210, height: 210)
+                                .accessibilityLabel("Round report QR code")
                                 .padding(16)
                                 .background(Color.white)
                                 .overlay { Rectangle().strokeBorder(palette.rule, lineWidth: 0.6) }
@@ -342,7 +375,7 @@ struct ShareRoundSheet: View {
                         if let jsonURL = exportFiles.jsonURL {
                             ShareLink(
                                 item: jsonURL,
-                                subject: Text("\(round.courseName) X4 Pro Round JSON")
+                                subject: Text(verbatim: "\(round.courseName) X4 Pro Round JSON")
                             ) {
                                 exportRow(
                                     title: "X4 Pro Round JSON (v6)",
@@ -358,7 +391,7 @@ struct ShareRoundSheet: View {
                         if let textURL = exportFiles.textURL {
                             ShareLink(
                                 item: textURL,
-                                subject: Text("\(round.courseName) Scorecard Report")
+                                subject: Text(verbatim: "\(round.courseName) Scorecard Report")
                             ) {
                                 exportRow(
                                     title: "Text Report",
@@ -374,7 +407,7 @@ struct ShareRoundSheet: View {
                         if let csvURL = exportFiles.csvURL {
                             ShareLink(
                                 item: csvURL,
-                                subject: Text("\(round.courseName) CSV")
+                                subject: Text(verbatim: "\(round.courseName) CSV")
                             ) {
                                 exportRow(
                                     title: "CSV Spreadsheet",
@@ -420,7 +453,7 @@ struct ShareRoundSheet: View {
         }
     }
 
-    private func exportRow(title: String, filename: String, icon: String, color: Color) -> some View {
+    private func exportRow(title: LocalizedStringKey, filename: String, icon: String, color: Color) -> some View {
         HStack(spacing: 12) {
             ZStack {
                 RoundedRectangle(cornerRadius: 4, style: .continuous)
@@ -510,6 +543,7 @@ struct ShareRoundSheet: View {
 // MARK: - QR Scanner
 
 struct QrScannerView: View {
+    @Environment(\.locale) private var locale
     @Environment(\.clubPalette) private var palette
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
@@ -519,7 +553,7 @@ struct QrScannerView: View {
     @State private var errorMessage: String?
     @State private var didSync = false
     @State private var cameraReady = false
-    @State private var cameraError: String?
+    @State private var cameraError: LocalizedStringKey?
 
     var body: some View {
         NavigationStack {
@@ -633,7 +667,7 @@ struct QrScannerView: View {
             dismiss()
             return true
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = ImportPresentation.error(error, locale: locale)
             return false
         }
     }

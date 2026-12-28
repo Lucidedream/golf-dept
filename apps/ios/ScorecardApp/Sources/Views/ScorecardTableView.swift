@@ -13,8 +13,17 @@ private struct CardShareSheet: UIViewControllerRepresentable, Identifiable {
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
 
+extension GolfStats {
+    static func localizedToParWords(_ value: Int, locale: Locale) -> String {
+        if value == 0 { return String(localized: "Even", locale: locale) }
+        return value > 0 ? String(localized: "\(value) over", locale: locale)
+                         : String(localized: "\(-value) under", locale: locale)
+    }
+}
+
 /// The paper card: holes run across, one row per player.
 struct ScorecardTableView: View {
+    @Environment(\.locale) private var locale
     @Environment(\.clubPalette) private var palette
     let round: GolfRound
     let edition: CardEdition?
@@ -88,6 +97,7 @@ struct ScorecardTableView: View {
             .background(palette.paper)
             .overlay { Rectangle().inset(by: 6).stroke(palette.accent, lineWidth: 1) }
             .environment(\.clubPalette, palette)
+            .environment(\.locale, locale)
             .environment(\.colorScheme, .light)
             .environment(\.dynamicTypeSize, .large)
             .environment(\.displayScale, 3)
@@ -120,20 +130,20 @@ struct ScorecardTableView: View {
     private var heading: some View {
         VStack(alignment: .leading, spacing: 4) {
             if let edition {
-                Text(edition.imprint).clubLabel().foregroundStyle(palette.accent)
+                Text(edition.imprint(locale: locale)).clubLabel().foregroundStyle(palette.accent)
             }
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: palette.theme.isAlmanac ? .center : .firstTextBaseline) {
                     palette.emblem(size: 20)
                     Text(round.courseName).font(palette.displayFont(.title2)).foregroundStyle(palette.ink).fixedSize()
                     Spacer()
-                    Text(round.dateString ?? "Undated").monospacedDigit().fixedSize()
+                    Text(round.displayDate(locale: locale)).monospacedDigit().fixedSize()
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(round.courseName).font(palette.displayFont(.headline)).foregroundStyle(palette.ink)
                     HStack(spacing: 6) {
                         palette.emblem(size: 16)
-                        Text(round.dateString ?? "Undated").monospacedDigit()
+                        Text(round.displayDate(locale: locale)).monospacedDigit()
                     }
                 }
             }
@@ -165,7 +175,7 @@ struct ScorecardTableView: View {
                     Text(played ? "\(GolfStats.score(round, score))" : "—")
                         .font(.club(.title2))
                     if hasPar {
-                        Text(played ? GolfStats.toParWords(GolfStats.toPar(round, score)) : "—")
+                        Text(played ? GolfStats.localizedToParWords(GolfStats.toPar(round, score), locale: locale) : "—")
                             .foregroundStyle(played ? palette.scoreInk(GolfStats.toPar(round, score), doubleAt: 10) : palette.graphite)
                     }
                 }
@@ -192,8 +202,8 @@ struct ScorecardTableView: View {
         }
         let front = 0..<9
         let back = 9..<round.holeCount
-        let out = holes(front) + [Column.total("OUT", front)]
-        let inward = holes(back) + [Column.total("IN", back)]
+        let out = holes(front) + [Column.total(String(localized: "OUT", locale: locale), front)]
+        let inward = holes(back) + [Column.total(String(localized: "IN", locale: locale), back)]
         return landscape ? [out + inward] : [out, inward]
     }
 
@@ -249,14 +259,14 @@ struct ScorecardTableView: View {
     @ViewBuilder
     private func label(_ row: Row) -> some View {
         switch row {
-        case .hole: small("HOLE", heading: true)
-        case .yards: small("YARDS")
-        case .si: small("SI")
+        case .hole: small(String(localized: "HOLE", locale: locale), heading: true)
+        case .yards: small(String(localized: "YARDS", locale: locale))
+        case .si: small(String(localized: "SI", locale: locale))
         case .par:
             if palette.theme == .usOpen {
                 Text("PAR").font(.caption.bold()).foregroundStyle(palette.accent)
             } else {
-                small("PAR")
+                small(String(localized: "PAR", locale: locale))
             }
         case .player(let slot):
             Text(round.players[slot].name)
@@ -416,32 +426,34 @@ struct ScorecardTableView: View {
     }
 
     private func spoken(_ hole: Int) -> String {
-        var parts = ["Hole \(round.courseHoleNumber(for: hole))"]
-        if hasPar { parts.append("par \(round.par[hole])") }
-        if let yards { parts.append("\(yards[hole]) yards") }
-        if round.hasSi && round.si[hole] > 0 { parts.append("SI \(round.si[hole])") }
+        var parts = [String(localized: "Hole \(round.courseHoleNumber(for: hole))", locale: locale)]
+        if hasPar { parts.append(String(localized: "par \(round.par[hole])", locale: locale)) }
+        if let yards { parts.append(String(localized: "\(yards[hole]) yards", locale: locale)) }
+        if round.hasSi && round.si[hole] > 0 { parts.append(String(localized: "SI \(round.si[hole])", locale: locale)) }
         for slot in slots {
             let player = round.players[slot]
             let score = player.score.isEntered(hole: hole)
-                ? GolfScoreMark.spokenScore(gross: GolfStats.holeScore(round, player.score, hole: hole),
-                                            par: round.par[hole])
-                : "not played"
+                ? GolfScoreMark.localizedSpokenScore(gross: GolfStats.holeScore(round, player.score, hole: hole),
+                                                     par: round.par[hole], locale: locale)
+                : String(localized: "not played", locale: locale)
             parts.append("\(player.name) \(score)")
         }
         return parts.joined(separator: ", ")
     }
 
     private func spokenTotal(_ name: String, holes: Range<Int>) -> String {
-        let title = "\(name.capitalized) total"
+        let title = String(localized: "\(name.capitalized) total", locale: locale)
         let players = slots.map { slot in
             let sum = total(slot, holes: holes)
-            return "\(round.players[slot].name) \(sum == "·" ? "not played" : sum)"
+            let value = sum == "·" ? String(localized: "not played", locale: locale) : sum
+            return "\(round.players[slot].name) \(value)"
         }
         return ([title] + players).joined(separator: ", ")
     }
 }
 
 struct RoundSummaryView: View {
+    @Environment(\.locale) private var locale
     @Environment(\.clubPalette) private var palette
     @Environment(AppState.self) private var appState
     let entry: ArchivedRoundEntry
@@ -460,12 +472,12 @@ struct RoundSummaryView: View {
                         palette.emblem(size: 36).padding(.bottom, 6)
                     }
                     Text(entry.round.courseName).font(palette.displayFont(.title))
-                    Text(entry.round.dateString ?? "Undated").clubLabel().foregroundStyle(palette.graphite)
+                    Text(entry.round.displayDate(locale: locale)).clubLabel().foregroundStyle(palette.graphite)
                     if let edition = entry.edition {
-                        Text(edition.imprint).font(.caption).foregroundStyle(palette.accent)
+                        Text(edition.imprint(locale: locale)).font(.caption).foregroundStyle(palette.accent)
                     }
                     if let season = palette.theme.season {
-                        Text(season.signoff).font(.subheadline).foregroundStyle(palette.saddle)
+                        Text(LocalizedStringKey(season.signoff)).font(.subheadline).foregroundStyle(palette.saddle)
                             .multilineTextAlignment(.center).padding(.top, 4)
                     }
                 }
@@ -485,7 +497,7 @@ struct RoundSummaryView: View {
                                                         through: GolfDateCodec.today(calendar: Calendar(identifier: .gregorian))) {
                         HStack {
                             MajorStamp(major: major, earned: true, size: 36)
-                            Text("\(ClubTheme.forMajor(major).title) stamp earned")
+                            Text("\(ClubL10n.text(ClubTheme.forMajor(major).title, locale: locale)) stamp earned")
                                 .font(.subheadline.weight(.medium))
                         }
                     }
@@ -535,7 +547,7 @@ struct RoundSummaryView: View {
                     .foregroundStyle(palette.accent)
                 if palette.showsStanding(round, score) {
                     let delta = GolfStats.toPar(round, score)
-                    Text(GolfStats.toParWords(delta)).font(.title3)
+                    Text(GolfStats.localizedToParWords(delta, locale: locale)).font(.title3)
                         .foregroundStyle(palette.theme.isMajor ? palette.scoreInk(delta) : palette.ink)
                 }
                 Text("\(player.tee) · Thru \(GolfStats.thru(round, score))/\(round.holeCount)")
@@ -559,6 +571,7 @@ struct RoundSummaryView: View {
 }
 
 struct HoleReviewView: View {
+    @Environment(\.locale) private var locale
     @Environment(\.clubPalette) private var palette
     let round: GolfRound
     let playerSlot: Int
@@ -573,7 +586,8 @@ struct HoleReviewView: View {
             let entered = score.isEntered(hole: h)
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Hole \(round.courseHoleNumber(for: h))\(par > 0 ? " · Par \(par)" : "")")
+                    let number = round.courseHoleNumber(for: h)
+                    (par > 0 ? Text("Hole \(number) · Par \(par)") : Text("Hole \(number)"))
                         .font(.club(.headline))
                     Group {
                         if entered {
@@ -607,13 +621,18 @@ struct HoleReviewView: View {
     private func notes(_ score: GolfPlayerScore, hole: Int, par: Int) -> String {
         var notes: [String] = []
         switch score.fairways[hole] {
-        case .hit: notes.append("Fairway hit")
-        case .missed: notes.append("Fairway missed")
+        case .hit: notes.append(String(localized: "Fairway hit", locale: locale))
+        case .missed: notes.append(String(localized: "Fairway missed", locale: locale))
         case GolfFairwayState.none: break
         }
         if (3...5).contains(par) {
-            notes.append(GolfStats.greenInRegulation(round, score, hole: hole) ? "GIR" : "GIR missed")
+            notes.append(ClubL10n.text(GolfStats.greenInRegulation(round, score, hole: hole) ? "GIR" : "GIR missed", locale: locale))
         }
-        return (notes + score.markNotes(hole: hole)).joined(separator: " · ")
+        for (kind, count) in [(GolfPenaltyKind.hazard, score.hazards(hole: hole)), (.ob, score.obs(hole: hole))] where count > 0 {
+            let tag = ClubL10n.text(kind.shortTag, locale: locale)
+            notes.append(count == 1 ? tag : "\(tag) ×\(count)")
+        }
+        if hole < score.bunkers.count && score.bunkers[hole] { notes.append(String(localized: "Bunker", locale: locale)) }
+        return notes.joined(separator: " · ")
     }
 }

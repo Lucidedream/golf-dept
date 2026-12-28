@@ -8,10 +8,13 @@ uses fixed local seeds. golf_par_poster_ink.py holds the line, color and letteri
 
 import math
 
+import golf_par_clubhouses as houses
+from golf_par_landscapes import augusta, lucky_links, summer, winter
+
 from golf_almanac_par import CLOVER, HEART, LEAF
 import golf_almanac_clubhouses as clubhouses
 import golf_par_links_clubhouse
-from golf_par_major_clubhouses import azaleas, major_clubhouses
+from golf_par_major_clubhouses import major_clubhouses
 from golf_par_poster_flags import FlagAtlas
 from golf_par_poster_ink import CATALOG, PAPER, Print, inked
 
@@ -39,28 +42,31 @@ def frost():
     p.path("M0 256Q202 276 459 326T895 310T1440 302V612H0Z", "#DAE8EC")
     p.firs(825, 1480, 360, 100, 192, "#1E4660", 39)
     p.path("M0 307Q362 451 717 352T1440 337V612H0Z", "#F4F4E9")
+    houses.place(p, "Frost", 474, 356, 1.36, daylight=True)
     p.path("M0 419Q259 488 554 411Q778 359 1036 389Q702 408 664 450Q600 498 1088 603H0Z", "#A4CBD6")
     p.path("M0 384Q348 448 551 395T1018 376Q633 385 529 444Q399 482 649 612H0Z", "#6FA7AC")
     p.oval(788, 378, 274, 34, "#B8D7BF")
-    p.flag(828, 371, 144, "#CB472F")
+    p.flag(864,376,145,"#CB472F")
     p.path("M0 524Q200 406 424 612H0Z M920 612Q1169 452 1440 385V612Z", "#5986A0")
     for x,y,h in [(72,540,493),(184,505,300),(1221,528,282),(1336,506,513),(1429,457,385)]:
         p.pine(x,y,h,p.ink,True)
     p.path("M0 533Q194 461 428 612H0Z M776 612Q1182 424 1440 485V612Z", "#F4F4ED")
     p.path("M885 612Q1204 489 1440 499L1440 537Q1205 503 964 612Z", "#C1DBE6")
-    p.save("Frost", "Fresh Start", 823, 85, 62, 10)
+    p.par(4, 1165, 544, 359)
+    p.save("Frost", "Fresh Start", 853, 99, 495)
 
 
 def heart():
     p = Print("#ECA5AA", "#FFF0CD", "#5F1731", 2)
     p.oval(1010, 191, 133, 133, "#FFE8B0")
-    p.birds(765, 191, p.ink)
+    p.birds(797,190,p.ink)
     p.path("M0 244Q180 147 420 245T888 238T1440 229V400H0Z", "#BA6173")
     p.path("M0 304Q358 196 635 280T1074 291T1440 271V410H0Z", "#77374B")
     for x in range(-12, 1440, 23):
         h = p.rng.randint(30, 82)
         p.oval(x,320+16*math.sin(x/94),17,h,"#3F4242")
     p.path("M0 329Q397 292 664 343Q917 256 1440 328V612H0Z", "#809069")
+    houses.place(p, "Heart", 446, 316, 1.35, seed=64, parasols=True)
     p.rect(0,395,1440,217,"#C0787E")
     p.ripples(130,411,1170,167,"#EAA48D",84)
     p.ripples(885,411,207,120,PAPER,55)
@@ -76,7 +82,8 @@ def heart():
         for _ in range(26):
             p.motif(HEART,x+p.rng.randrange(-130,130),y+p.rng.randrange(-51,45),
                     p.rng.uniform(.12,.38),p.rng.randrange(-55,55),p.rng.choice(["#F49A97","#E25C72",PAPER]))
-    p.save("Heart","Love of the Game",616,101,50,7)
+    p.par(3, 1175, 547, 346)
+    p.save("Heart", "Love of the Game", 824, 94, 600)
 
 
 def clover():
@@ -90,15 +97,16 @@ def clover():
     p.path("M1440 200L1048 224L880 267L965 278L755 332L818 357L600 391L500 430L620 504L1440 570Z",p.ink)
     p.path("M1440 222L1100 257L989 292L865 308L1233 312L1366 283L1440 288Z","#60974F")
     p.path("M1440 332Q1061 252 853 338Q594 354 500 430L763 476L900 421L1100 500L1440 484Z","#4D9353")
+    houses.place(p, "Clover", 1166, 288, 1.39, seed=93)
     p.path("M516 426Q807 330 1046 360Q1143 381 1416 363L1440 453Q1055 418 981 410L760 459Z","#99BB5A")
     p.oval(885,391,236,32,"#D1D977")
     p.oval(1135,412,77,14,PAPER)
     p.flag(865,386,161,"#F7B832")
-    p.rect(1154,142,85,109,"#425E48")
-    for x in range(1154,1239,21):
-        p.rect(x,129,15,16,"#425E48")
-    p.rect(1212,158,9,27,p.ink)
-    p.rect(1173,195,9,26,p.ink)
+    p.rect(1350,140,46,103,"#425E48")
+    for x in range(1350,1396,17):
+        p.rect(x,130,12,12,"#425E48")
+    p.rect(1364,163,7,17,p.ink)
+
     p.path("M0 475Q198 419 431 514Q644 600 971 496T1440 399V612H0Z","#1F6046")
     p.path("M0 525Q315 482 651 612H0Z M763 612Q1075 498 1440 470V612Z",p.ink)
     for x in [43,124,222,365,1131,1254,1360]:
@@ -106,38 +114,8 @@ def clover():
         for _ in range(12):
             p.motif(CLOVER, x+p.rng.randrange(-77,77),p.rng.randrange(525,610),p.rng.uniform(.14,.4),
                     p.rng.randrange(-60,60),p.rng.choice(["#6BA658","#E0BD3A","#B8CA69"]))
-    p.save("Clover","Lucky Links",743,88,61,11)
-
-
-def summer():
-    p = Print("#57CFC9","#FFE5AE","#063F4A",8)
-    p.oval(1059,169,130,130,"#FFDA59")
-    p.birds(798,182,p.ink)
-    p.path("M0 240L365 162L683 248L841 217L990 258L1440 238V322H0Z","#51A49D")
-    p.rect(0,260,1440,352,"#008C9B")
-    p.path("M0 315Q401 288 1440 322V612H0Z","#01B8B1")
-    p.ripples(690,268,706,217,"#9BE2D0",85)
-    p.ripples(947,266,208,146,PAPER,39)
-    p.path("M1100 334H1181L1169 346H1111Z M1142 255V324H1154Z",p.ink)
-    p.path("M1138 261V328H1104Z M1151 276V329H1179Z",PAPER)
-    p.path("M0 273Q356 330 506 319Q777 304 889 363L987 423L620 612H0Z",PAPER)
-    p.path("M0 265Q239 264 394 308Q748 289 871 343L965 404Q680 375 434 612H0Z","#369862")
-    p.path("M0 342Q254 412 489 349T951 391Q704 340 504 497T460 612H0Z","#ADD059")
-    p.oval(584,363,255,41,"#DADE70")
-    p.flag(623,360,165,"#F64D37")
-    p.oval(311,397,70,18,PAPER)
-    p.path("M0 433Q218 400 461 612H0Z M885 612Q1265 489 1440 365V612Z",p.ink)
-    for x,y,k in [(88,526,1),(1286,510,-.97)]:
-        p.motif("M-26 0 Q-63 -261 77 -398 Q-26 -247 11 0Z",x,y,abs(k),0,p.ink)
-        for a in [-137,-100,-73,-30,4,52,91,119]:
-            p.motif("M0 0Q163 -119 271 -7Q196 -42 165 -23L143 -38L151 -18L117 -13L89 -16L102 -7Q48 -28 0 0Z",
-                    x+70*abs(k),y-388*abs(k),p.rng.uniform(.55,.98),a,p.ink)
-    for x in (29,148,266,1190,1313,1392):
-        y=p.rng.randint(523,594)
-        for a in range(0,360,72):
-            p.motif("M0 0 Q-61 -52 0 -50 Q50 -52 0 0",x,y,.82,a,"#FF694C")
-        p.oval(x,y,10,10,"#FED351")
-    p.save("Summer","Endless Summer",683,94,48,6)
+    p.par(5, 227, 542, 339)
+    p.save("Clover", "Lucky Links", 649, 98, 486)
 
 
 def club():
@@ -162,7 +140,7 @@ def club():
         p.path(f"M{x-85} {y}l60 -86L{x+13} {y-173}l13 101l61 77Z",p.ink)
     p.oval(572,512,38,6,"#648454")
     p.oval(558,500,13,13,PAPER)
-    p.save("Club","The Club Championship",706,82,49,6)
+    p.save("Club", "The Club Championship", 689, 80, 636)
 
 
 def spooky():
@@ -180,11 +158,12 @@ def spooky():
     p.path("M0 341Q242 376 496 330T1010 336T1440 312V612H0Z","#695477")
     p.path("M0 423Q559 235 1048 372T1440 345V612H0Z","#443A64")
     p.path("M317 612Q304 533 791 453T599 364Q915 334 1091 412Q1204 498 765 612Z","#8A75A0")
+    houses.place(p, "Spooky", 399, 323, 1.22)
     p.oval(690,365,323,40,"#B99CB3")
     p.oval(477,382,82,13,"#E8BC91")
     p.flag(633,362,141,"#FF8833")
     tree="M-84 0L-31 -31L-12 -144L-65 -275L-124 -303L-135 -349L-110 -315L-70 -303L-84 -402L-52 -326L-17 -380L-34 -295L16 -243L71 -313L62 -395L84 -343L137 -415L114 -333L192 -366L100 -302L48 -214L123 -239L166 -291L155 -243L249 -276L196 -232L58 -180L21 -134L16 -25L78 0Z"
-    p.motif(tree,91,536,.98,0,p.ink)
+    p.motif(tree,28,524,.77,0,p.ink)
     p.motif(tree,1307,517,1.2,-14,p.ink)
     p.path("M0 426Q303 465 472 612H0Z M703 612Q1222 445 1440 454V612Z",p.ink)
     for x,y,s in [(89,520,1.1),(263,554,.74),(1252,526,1),(1382,568,.59)]:
@@ -192,18 +171,20 @@ def spooky():
         for dx,ww,shade in [(-33,48,"#D95428"),(32,48,"#D95428"),(0,43,"#FC852B")]:
             p.oval(x+dx*s,y,s*ww,s*53,shade)
         p.motif("M-54 -6L-30 -30L-16 -8Z M16 -8L30 -30L54 -6Z M-46 9L-10 13V22H8V13L46 9Q3 63 -46 9Z",x,y,s,0,p.ink)
-    p.save("Spooky","Spooky Links",521,96,59,8)
+    p.par(4, 1060, 524, 301)
+    p.save("Spooky", "Spooky Links", 537, 92, 465)
 
 
 def harvest():
     p=Print("#F6B468","#FFE3A0","#49261F",11)
-    p.oval(413,180,117,117,"#FFEABD")
-    p.birds(578,158,p.ink)
+    p.oval(390,206,90,90,"#FFEABD")
+    p.birds(929,142,p.ink)
     p.path("M0 274L244 200L460 257L671 184L1015 253L1223 220L1440 280V466H0Z","#C17B41")
     p.path("M0 271Q273 326 538 259T912 285T1440 238V612H0Z","#925039")
     for x in range(0,1440,50):
         p.oak(x,353,p.rng.randint(66,115),p.ink,p.rng.choice(["#933B20","#AE5128","#D36C29","#EC9A35"]))
     p.path("M0 321Q277 273 671 341T1440 282V612H0Z","#778043")
+    houses.place(p, "Harvest", 719, 297, 1.1, seed=207)
     p.path("M0 407Q170 363 455 368Q964 425 987 350Q1250 351 1440 304V612H0Z","#B3A74F")
     p.oval(427,371,298,40,"#D7C86B")
     p.flag(461,366,155,"#B73221")
@@ -211,6 +192,7 @@ def harvest():
     p.path("M0 492Q276 365 712 424T1440 355V612H0Z","#297572")
     p.ripples(93,441,1279,149,"#ABC29A",111)
     p.ripples(282,435,201,102,"#F7C171",37)
+    p.shapes.append(dict(svg='<g transform="translate(241 115) scale(.8)">'))
     p.path("M700 337L1099 307V475L1044 475V393H763V463H700Z","#63382B")
     p.path("M675 304L957 267L1082 207L1145 305L1014 336L676 378Z","#502E23")
     p.path("M666 313L765 250L1082 207L1009 275Z","#C34821")
@@ -220,6 +202,7 @@ def harvest():
     for x in range(709,997,54):
         y=342-(x-709)*.115
         p.rect(x,y,30,25,"#F9CC72")
+    p.shapes.append(dict(svg="</g>"))
     p.path("M0 366Q250 433 526 612H0Z M693 612Q1073 405 1440 334V612Z","#763B20")
     p.oak(1280,493,504,p.ink,"#9B391D")
     p.oak(38,503,557,p.ink,"#BC4D20")
@@ -228,7 +211,8 @@ def harvest():
         for _ in range(11):
             p.motif(LEAF,x+p.rng.randrange(-90,90),p.rng.randrange(512,602),
                     p.rng.uniform(.21,.64),p.rng.randrange(-70,70),p.rng.choice(["#E8772A","#C8441C","#F0AC33"]))
-    p.save("Harvest","Thanksgiving",727,86,60,8)
+    p.par(5, 254, 540, 325)
+    p.save("Harvest", "Thanksgiving", 587, 89, 485)
 
 
 def christmas():
@@ -263,7 +247,7 @@ def christmas():
             continue
         radius=p.rng.choice([1,1.5,2,2,3,4])
         p.oval(x,y,radius,radius,PAPER)
-    p.save("Christmas","Christmas",654,99,73,13)
+    p.save("Christmas", "Christmas", 622, 91, 433)
 
 
 @inked(4.5, 0)
@@ -288,18 +272,6 @@ def beacon(p, x, y, s, stripe):
             "M-12 0V-33Q0 -53 12 -33V0Z M-6 -77H6V-60H-6Z", x, y, s, 0, p.ink)
     p.rect(x-18*s, y-240*s, 36*s, 28*s, "#FFCB5D")
     p.rect(x-2*s, y-240*s, 4*s, 28*s, p.ink)
-
-
-@inked(4)
-def cottage(p, x, y, s, wall, roof, window, snow=False):
-    p.motif("M-87 0V-73L-41 -119H82V0Z", x, y, s, 0, wall)
-    p.motif("M-99 -64L-46 -130H70L102 -62H-2L-46 -113L-86 -64Z "
-            "M41 -117V-152H59V-117Z M-57 0V-47H-35V0Z", x, y, s, 0, roof)
-    for dx in (7, 45):
-        for k in (0, 11):
-            p.rect(x+(dx+k)*s, y-47*s, 8*s, 22*s, window)
-    if snow:
-        p.motif("M-103 -67L-49 -134H73L105 -69H-1L-48 -119Z", x, y, s, 0, PAPER)
 
 
 @inked(3, 0)
@@ -328,7 +300,7 @@ def moonlight(p, left, top, w, h, color, count=80):
 def frost_series():
     # Low tide: a frost-rimmed headland seen from across the inlet.
     p = Print("#729EBB", "#FEE4C2", "#102C4B", 102)
-    p.oval(1121, 188, 105, 105, "#FFD28A")
+    p.oval(1032,207,88,88,"#FFD28A")
     p.birds(797, 198, p.ink)
     p.path("M0 301L250 229L486 267L719 205L1003 284L1235 235L1440 266V326H0Z", "#63869D")
     p.rect(0, 285, 1440, 327, "#397797")
@@ -337,14 +309,16 @@ def frost_series():
     p.path("M0 212Q223 260 308 252L490 294L636 280L939 373L862 383L884 402L355 460L0 394Z", p.ink)
     p.path("M0 217L383 269L866 346L929 373L557 391L321 427L0 367Z", "#F1F1DF")
     p.path("M0 286Q311 347 386 330Q732 300 886 366Q583 363 369 404L0 357Z", "#82AD9F")
+    houses.place(p, "Frost", 421, 298, 1.07)
     p.oval(553, 353, 215, 28, "#C0D7B2")
-    p.flag(584, 354, 164, "#D34627")
-    beacon(p, 194, 282, .86, "#B0442B")
-    cottage(p, 312, 289, .53, "#A34936", p.ink, PAPER, True)
+    p.flag(676,354,162,"#D34627")
+    beacon(p,125,282,.86,"#B0442B")
+
     p.path("M0 512L208 476L454 612H0Z M767 612L995 522L1264 495L1440 410V612Z", p.ink)
     p.path("M0 520L199 470L278 504L229 536L63 511Z M908 563L1170 472L1354 452L1440 384V479L1169 524Z", "#E7F0E8")
     grasses(p, 1109, 581, 332, 111, p.ink)
-    p.save("Frost", "Fresh Start", 652, 84, 61, 10, 2)
+    p.par(3, 1186, 554, 337)
+    p.save("Frost", "Fresh Start", 735, 93, 455, 2)
 
     # Last light from the long veranda at Baltusrol.
     p = Print("#102941", "#468B96", "#102C4B", 103)
@@ -362,7 +336,7 @@ def frost_series():
     for x, h in [(78, 445), (191, 299), (1272, 380), (1410, 504)]:
         p.pine(x, 545, h, p.ink, True)
     p.path("M0 491Q176 501 324 612H0Z M765 612Q1144 473 1440 507V612Z", "#91B8CC")
-    p.save("Frost", "Fresh Start", 661, 85, 61, 10, 3)
+    p.save("Frost", "Fresh Start", 628, 89, 419, 3)
 
     # First tee through the birches.
     p = Print("#BCDEEA", "#FDF2D4", "#102C4B", 104)
@@ -371,6 +345,7 @@ def frost_series():
     p.path("M0 234Q231 295 557 304Q964 331 1440 232V612H0Z", "#ECF2ED")
     p.path("M0 276Q371 397 838 310T1440 298V612H0Z", "#84B0B5")
     p.path("M438 612Q245 449 766 375L979 329Q876 388 718 440Q553 514 952 612Z", "#B8D3B4")
+    houses.place(p, "Frost", 635, 307, 1.19, daylight=True)
     p.oval(909, 338, 167, 20, "#D9E3BA")
     p.flag(953, 334, 108, "#BF482D")
     for x, skew in ((82, 92), (184, 95), (1356, -34), (1428, -65)):
@@ -386,7 +361,7 @@ def frost_series():
     golf_ball(p, 443, 420, 76, "#ABBFC9", True)
     grasses(p, 12, 597, 310, 75, p.ink)
     grasses(p, 1106, 590, 340, 91, p.ink)
-    p.save("Frost", "Fresh Start", 788, 83, 62, 9, 4)
+    p.save("Frost", "Fresh Start", 962, 94, 464, 4)
 
 
 @inked(3, 0)
@@ -410,9 +385,10 @@ def heart_series():
     p.path("M0 268Q475 229 897 308T1440 225V612H0Z", "#844456")
     p.path("M0 273Q335 359 966 303Q1143 292 1440 246V612H0Z", "#9CA267")
     p.path("M0 612Q390 393 768 375T1180 319Q1154 393 851 413Q389 453 434 612Z", "#F7D992")
+    houses.place(p, "Heart", 353, 321, 1.26, seed=413, parasols=True)
     p.oval(1028, 332, 209, 27, "#D7D485")
-    p.flag(1069, 329, 152, "#CE284B")
-    for x in [36, 258, 414, 533, 1256, 1416]:
+    p.flag(1125,331,156,"#CE284B")
+    for x in [36,1256,1416]:
         h = {36: 548, 258: 287, 414: 190, 533: 154, 1256: 227, 1416: 470}[x]
         p.oak(x, 338+h*.34, h, p.ink, "#A33E60")
         for _ in range(52):
@@ -420,10 +396,10 @@ def heart_series():
             blossom(p, x+h*u, 338+h*(.34+v), h*p.rng.uniform(.014,.048), "#F69EA2", PAPER)
     p.path("M0 506Q403 466 872 504T1440 436V612H0Z", "#4C5350")
     p.path("M0 612L244 489Q357 473 780 507L1182 612Z", "#E6AC74")
-    p.birds(876, 183, p.ink)
-    p.par(3, 520, 548, 285)
-    p.par(4, 800, 548, 315)
-    p.save("Heart", "Love of the Game", 754, 92, 52, 7, 2)
+
+    p.par(3, 642, 538, 281)
+    p.par(4, 897, 538, 297)
+    p.save("Heart", "Love of the Game", 781, 97, 651, 2)
 
     # Riviera above the bridge at sunset.
     p = Print("#8B3F5C", "#FFDB9E", "#5F1731", 203)
@@ -446,12 +422,14 @@ def heart_series():
         for _ in range(21):
             p.motif(HEART, x+p.rng.randint(-126,126), y+p.rng.randint(-38,40),
                     p.rng.uniform(.18,.5), p.rng.randint(-38,38), p.rng.choice(["#F8AD95","#B93652",PAPER]))
-    p.save("Heart", "Love of the Game", 736, 84, 53, 8, 3)
+    p.par(5, 239, 541, 302)
+    p.save("Heart", "Love of the Game", 621, 90, 571, 3)
 
     # Two balls on the green: long shadows and a heart-shaped bunker.
     p = Print("#FFD5B8", "#F09491", "#5F1731", 204)
     p.path("M0 240Q523 295 819 208Q1060 119 1440 203V612H0Z", "#AA5566")
     p.path("M0 291Q512 195 1170 278L1440 307V612H0Z", "#6D815F")
+    houses.place(p, "Heart", 410, 275, 1.12, seed=455)
     p.oval(691, 538, 1010, 270, "#B7BA76")
     p.path("M0 418Q464 204 1440 377V612H0Z", "#DCD886")
     p.motif(HEART, 978, 302, 1.34, -9, PAPER)
@@ -466,7 +444,8 @@ def heart_series():
     p.motif(HEART, 651, 428, .39, 12, "#C23C50")
     p.path("M0 176L185 438L214 456V501H183V460L0 219Z M114 493L314 481L336 505L325 540L119 544Z", p.ink)
     p.path("M120 501L307 492L324 505L129 516Z", PAPER)
-    p.save("Heart", "Love of the Game", 581, 91, 55, 8, 4)
+    p.par(4, 1300, 530, 254)
+    p.save("Heart", "Love of the Game", 824, 90, 573, 4)
 
 
 def clover_series():
@@ -487,7 +466,8 @@ def clover_series():
         p.gorse(x, 524, 141, "#358353")
         for _ in range(55):
             p.oval(x+p.rng.randrange(-96,96), p.rng.randint(466,536), 7, 5, "#E5B93D")
-    p.save("Clover", "Lucky Links", 731, 87, 60, 13, 2)
+    p.par(3, 1221, 542, 303)
+    p.save("Clover", "Lucky Links", 791, 87, 422, 2)
 
     p = Print("#AAD2B2", "#F9D590", "#073F30", 303)
     for i, color in enumerate(("#D77858", "#EDAC49", "#F9D869", "#79AB78")):
@@ -497,6 +477,7 @@ def clover_series():
     p.rect(0, 265, 1440, 225, "#498B80")
     p.ripples(0, 270, 1440, 91, "#96CAB1", 75)
     p.path("M0 263Q225 341 578 322Q1011 281 1440 354V612H0Z", "#48864C")
+    houses.place(p, "Clover", 825, 326, 1.22, seed=500)
     p.path("M0 392Q612 266 1125 368T1440 356V612H0Z", "#9FBC5F")
     p.oval(485, 365, 256, 30, "#D6D884")
     p.flag(422, 361, 155, "#C44423")
@@ -510,26 +491,9 @@ def clover_series():
         p.oval(x-54*s, y-37*s, 15*s, 23*s, "#272F28")
         p.oval(x-58*s, y-51*s, 25*s, 5*s, "#272F28")
     grasses(p, 9, 566, 431, 136, p.ink)
-    p.save("Clover", "Lucky Links", 498, 88, 60, 10, 3)
+    p.save("Clover", "Lucky Links", 443, 96, 470, 3)
 
-    p = Print("#F1D795", "#D98F53", "#073F30", 304)
-    p.oval(1020, 209, 130, 130, "#FFF1B0")
-    p.path("M0 263L177 204L459 272L858 224L1150 301L1440 269V401H0Z", "#698862")
-    p.rect(0, 293, 1440, 319, "#34796F")
-    p.ripples(50, 300, 1310, 292, "#C5BA6C", 123)
-    p.path("M1440 308L1209 302L827 387L672 381L803 442L1440 485Z", p.ink)
-    p.path("M1440 298L1197 293L930 342L689 373L916 405L1440 374Z", "#86A852")
-    p.oval(1059, 365, 183, 24, "#D2D575")
-    p.flag(1106, 366, 106, "#B84023")
-    p.path("M0 282C142 246 343 427 514 437L852 612H0Z", "#337049")
-    p.path("M0 436Q411 425 771 518L945 612H0Z", "#819D49")
-    p.path("M0 510C153 523 190 578 376 576S655 527 795 553L1058 612H0Z", p.ink)
-    p.birds(668, 210, p.ink)
-    for x in range(17, 1413, 26):
-        p.motif(CLOVER, x, p.rng.randint(569,603), p.rng.uniform(.1,.46),
-                p.rng.randint(-34,34), "#478B48" if x < 849 else p.ink)
-    p.par(5, 372, 556, 372)
-    p.save("Clover", "Lucky Links", 632, 80, 63, 11, 4)
+    lucky_links()
 
 
 @inked(4)
@@ -576,27 +540,30 @@ def palm(p, x, y, h, color):
 
 
 def summer_series():
-    # The beach below a cliff-edge green.
+    # Harbour Town across the water from the beach.
     p = Print("#39B5C4", "#F8E79C", "#063F4A", 802)
-    p.oval(258, 175, 103, 103, "#FFE07C")
-    p.path("M0 215L270 257L605 195L762 247L899 239L1118 307H0Z", "#209A9C")
+    p.oval(212,114,74,74,"#FFE07C")
+    p.path("M0 248Q179 228 380 252T812 246L1348 259V280H0Z","#209A9C")
     p.rect(0, 267, 1440, 345, "#00AAA8")
     p.ripples(15, 272, 859, 205, "#93DFCC", 95)
     p.ripples(145, 275, 179, 151, PAPER, 63)
     p.birds(489, 191, p.ink)
-    p.path("M1440 245Q1130 258 991 302L662 317L760 385L964 424L983 512L1440 544Z", "#15505D")
-    p.path("M1440 263L1174 339L761 333L822 392L948 416L1031 477L1440 501Z", "#B56041")
-    p.path("M1440 193Q1176 297 1031 276L669 318L932 366Q1163 346 1440 287Z", "#66A73C")
-    p.oval(1067, 313, 247, 28, "#CDE267")
-    p.flag(1038, 313, 154, "#DA362D")
-    p.path("M0 612V539Q691 659 1057 410L1440 380V612Z", PAPER)
-    p.path("M257 612Q650 621 1109 426L1440 390V612Z", "#FFC877")
-    for x, y, r, shade in [(580, 564, 74, "#F85C3D"), (884, 548, 111, "#068F96"), (1265, 519, 137, "#ED5C3C")]:
+    p.path("M1440 245Q1150 210 669 298Q536 370 1440 386Z","#195654")
+    p.path("M1440 260Q1180 214 622 314Q625 381 1440 395Z",PAPER)
+    p.path("M1440 224Q1314 185 708 293Q550 340 1440 383Z","#699D54")
+    houses.place(p, "Summer", 1154, 270, 0.88, houses.harbour)
+    beacon(p,698,291,.54,"#CE3D2E")
+    p.oval(981,327,244,26,"#CDDA74")
+    p.flag(869,326,155,"#DA362D")
+    p.path("M0 612V412Q272 432 586 540Q720 556 1057 410L1440 380V612Z",PAPER)
+    p.path("M0 612V431Q289 452 573 555Q805 542 1109 426L1440 390V612Z","#FFC877")
+    for x,y,r,shade in [(1076,551,104,"#068F96"),(1273,528,138,"#FF7553")]:
         p.oval(x+30, y, r*.84, r*.1, "#CA8456")
         p.rect(x-3, y-r, 6, r, p.ink)
         p.motif("M-100 -67Q0 -166 100 -67Z", x, y, r/100, 0, shade)
         p.motif("M-48 -67Q-21 -123 0 -116L-9 -67Z M26 -67L2 -116Q32 -112 74 -67Z", x, y, r/100, 0, PAPER)
-    p.save("Summer", "Endless Summer", 798, 83, 55, 7, 2)
+    p.par(5, 255, 544, 341)
+    p.save("Summer", "Endless Summer", 648, 94, 605, 2)
 
     # The cart path winding through a grove, away from the sea.
     p = Print("#6AD6CC", "#FCE8A7", "#063F4A", 803)
@@ -617,12 +584,13 @@ def summer_series():
     for x in [31, 78, 172, 246, 1213, 1309, 1410]:
         p.gorse(x, 606, 80, p.ink)
         blossom(p, x, 560, p.rng.randrange(28, 54), "#FF7558", "#FFC233")
-    p.save("Summer", "Endless Summer", 1035, 77, 53, 7, 3)
+    p.save("Summer", "Endless Summer", 1040, 89, 550, 3)
 
     # Twilight from a shaded terrace above an island green.
     p = Print("#ED7260", "#FFE994", "#063F4A", 804)
     p.oval(878, 262, 122, 122, "#FFE475")
     p.path("M0 240L365 193L671 308L1099 288L1261 221L1440 148V416H0Z", "#985454")
+    houses.place(p, "Summer", 565, 299, 1.1, island=True)
     p.rect(0, 295, 1440, 317, "#287D82")
     p.ripples(109, 306, 1190, 228, "#70B3A0", 95)
     p.ripples(741, 304, 250, 235, "#FFE291", 54)
@@ -631,7 +599,7 @@ def summer_series():
     p.oval(806, 380, 225, 24, "#BDD67A")
     p.oval(588, 391, 57, 8, PAPER)
     p.flag(809, 383, 139, "#D43628")
-    p.birds(1060, 157, p.ink)
+
     p.path("M0 425L787 590L1440 417V612H0Z", "#19625C")
     p.path("M0 485Q685 562 1440 533V612H0Z", p.ink)
     for x in range(69, 1441, 177):
@@ -639,7 +607,8 @@ def summer_series():
     p.rect(0, 450, 1440, 17, p.ink)
     golf_bag(p, 284, 560, 1.09, "#EA6748", "#FFDB6C")
     palm(p, 1297, 558, 424, p.ink)
-    p.save("Summer", "Endless Summer", 725, 83, 55, 7, 4)
+    p.par(4, 1151, 551, 321)
+    p.save("Summer", "Endless Summer", 866, 91, 568, 4)
 
 
 def club_series():
@@ -648,6 +617,7 @@ def club_series():
     p.path("M0 219Q461 278 776 225T1440 217V380H0Z", "#938755")
     p.firs(-20, 1460, 343, 57, 123, "#3B6648")
     p.path("M0 272Q542 388 938 331T1440 262V612H0Z", "#6B994E")
+    houses.place(p, "Club", 810, 312, 1.14, parasols=True)
     p.path("M0 502Q434 388 835 398T1133 327Q1391 393 819 453L497 612H0Z", "#C8CE71")
     p.oval(1026, 333, 196, 23, "#D9D887")
     p.flag(1089, 335, 125, "#952734")
@@ -665,14 +635,15 @@ def club_series():
     for x in (289, 884):
         p.oval(x, 538, 29, 10, p.ink)
         p.oval(x, 527, 16, 16, "#BA3330")
-    p.par(4, 556, 562, 372)
-    p.save("Club", "The Club Championship", 720, 80, 50, 7, 2)
+    p.par(4, 405, 550, 355)
+    p.save("Club", "The Club Championship", 533, 90, 698, 2)
 
     # The silver cup sits on a terrace overlooking the last water carry.
     p = Print("#0E4239", "#CFA75D", "#102F24", 903)
     p.oval(1159, 256, 136, 136, "#F8CA72")
     p.path("M0 272L238 188L489 279L794 224L1085 283L1440 198V612H0Z", "#335C43")
     p.firs(0, 1440, 353, 53, 94, "#203F30")
+    houses.place(p, "Club", 1095, 333, 0.87, houses.sawgrass, island=True)
     p.rect(0, 338, 1440, 274, "#42796A")
     p.ripples(60, 345, 1314, 150, "#839667", 87)
     p.ripples(1048, 338, 210, 196, "#E7B759", 44)
@@ -692,14 +663,15 @@ def club_series():
     p.rect(289, 466, 159, 18, "#D5A950")
     p.rect(257, 481, 225, 65, p.ink)
     p.rect(313, 493, 110, 33, "#DDA853")
-    p.save("Club", "The Club Championship", 720, 88, 50, 7, 3)
+    p.save("Club", "The Club Championship", 626, 89, 740, 3)
 
     p = Print("#9FC7B8", "#F9E5A5", "#102F24", 904)
     p.path("M0 184Q286 238 610 204Q993 149 1440 268V612H0Z", "#678961")
     for x in range(0, 1450, 65):
         p.oak(x, 333, p.rng.randint(75, 136), p.ink, "#345C40")
     p.path("M0 335Q624 288 1440 338V612H0Z", "#7BA456")
-    for x, w in [(166, 133), (424, 167), (666, 105)]:
+    houses.place(p, "Club", 996, 330, 1.19, parasols=True)
+    for x,w in [(166,133),(424,167),(655,97)]:
         rise = min(w*.68, 96)
         p.rect(x-w+18, 247, 2*w-36, 80, "#F1D993")
         p.rect(x-32, 246, 64, 81, "#793832")
@@ -708,14 +680,15 @@ def club_series():
         p.cloth(x, 216-rise, round(w*.25), "#A63832", "tent", "M0 0l59 14l-59 7Z", 59)
     p.path("M0 363Q810 295 1440 415L1440 589L0 514Z", "#ADC264")
     p.oval(854, 418, 389, 60, "#D2D776")
-    p.flag(862, 408, 213, "#872733")
+    p.flag(809,413,189,"#872733")
     p.oval(483, 461, 88, 14, PAPER)
     p.path("M0 412Q657 629 1440 419V612H0Z", "#24533A")
-    golf_bag(p, 1244, 553, .92, "#8C3231", "#E7B253")
+    golf_bag(p,1288,553,.73,"#8C3231","#E7B861")
     p.rect(30, 482, 16, 129, p.ink)
     p.rect(485, 528, 12, 80, p.ink)
     p.stroke("M42 498Q212 616 491 541T965 586", "#F4CA7D", 7)
-    p.save("Club", "The Club Championship", 704, 72, 49, 7, 4)
+    p.par(5, 236, 554, 282)
+    p.save("Club", "The Club Championship", 573, 80, 645, 4)
 
 
 def spooky_series():
@@ -725,8 +698,9 @@ def spooky_series():
     p.path("M0 261Q335 353 708 239T1440 275V612H0Z", "#60416F")
     p.firs(84, 1440, 411, 93, 160, "#372749")
     p.path("M0 375Q314 291 706 384T1440 311V612H0Z", "#887396")
+    houses.place(p, "Spooky", 589, 342, 1.18)
     p.oval(559, 387, 275, 40, "#C1A2A1")
-    p.flag(505, 377, 180, p.ink)
+    p.flag(393,373,172,"#FF9B35")
     p.path("M0 470Q368 368 850 490Q965 534 1440 403V612H0Z", "#433051")
     for x in (150, 1290):
         p.rect(x-39, 163, 78, 448, p.ink)
@@ -747,7 +721,7 @@ def spooky_series():
     p.oval(855, 361, 16, 24, p.ink)
     p.path("M745 287Q887 240 947 280Q900 175 797 229L774 273Z", "#EC7236")
     p.path("M733 288Q752 266 912 264Q823 259 733 288Z", p.ink)
-    p.save("Spooky", "Spooky Links", 727, 84, 64, 10, 2)
+    p.save("Spooky", "Spooky Links", 787, 90, 465, 2)
 
     # Twilight at Medinah.
     p = Print("#292339", "#A66A9D", "#261C34", 1003)
@@ -762,13 +736,14 @@ def spooky_series():
     p.flag(516, 475, 228, "#EA6D29")
     p.oval(671, 508, 80, 13, PAPER)
     p.path("M0 462Q184 491 486 612H0Z M736 612L1440 452V612Z", p.ink)
-    for x, y, s in ((94, 528, 1), (204, 560, .63), (1192, 554, .61), (1328, 520, 1.13)):
+    for x, y, s in ((76, 540, .72), (1192, 554, .61), (1328, 520, 1.13)):
         p.motif("M-11 -30L-3 -68L15 -72L5 -29Z", x, y, s, 0, "#656445")
         for dx, c in ((-30, "#B84B30"), (30, "#B84B30"), (0, "#E36D33")):
             p.oval(x+dx*s, y, 37*s, 44*s, c)
         p.motif("M-43 -5L-24 -24L-15 -5Z M15 -5L24 -24L43 -5Z "
                 "M-36 9L-8 13V21H5V13L36 9Q0 50 -36 9Z", x, y, s, 0, "#FFCF74")
-    p.save("Spooky", "Spooky Links", 518, 86, 62, 10, 3)
+    p.par(5, 270, 524, 279)
+    p.save("Spooky", "Spooky Links", 379, 94, 510, 3)
 
     # An owl on the near bank, a pin across a misty lake.
     p = Print("#5D477A", "#F6AD73", "#261C34", 1004)
@@ -779,6 +754,7 @@ def spooky_series():
     p.ripples(61, 358, 1321, 215, "#8C6D8C", 134)
     p.ripples(1153, 337, 140, 254, "#ED9C59", 62)
     p.path("M1440 333Q1248 263 1014 296Q737 343 597 389Q873 448 1440 405Z", "#9D7396")
+    houses.place(p, "Spooky", 709, 314, 1.1)
     p.oval(974, 373, 306, 36, "#C9A4A0")
     p.flag(985, 373, 178, "#FC742E")
     p.path("M0 0H139L115 202L229 361L446 370L632 290L497 403L192 452L140 612H0Z", p.ink)
@@ -793,7 +769,7 @@ def spooky_series():
         p.stroke(f"M{x} 308q21 30 37 -2", "#6D4A76", 9)
     p.path("M0 500Q373 506 683 612H0Z M1046 612L1440 503V612Z", p.ink)
     grasses(p, 1015, 607, 425, 115, p.ink)
-    p.save("Spooky", "Spooky Links", 786, 87, 60, 9, 4)
+    p.save("Spooky", "Spooky Links", 887, 89, 446, 4)
 
 
 def harvest_series():
@@ -802,6 +778,7 @@ def harvest_series():
     for x in range(-30, 1540, 42):
         p.oak(x, 316, p.rng.randint(76, 148), p.ink, p.rng.choice(["#753227", "#DD7338", "#B34921"]))
     p.path("M0 258Q288 336 712 289T1440 317V612H0Z", "#718044")
+    houses.place(p, "Harvest", 939, 291, 1.08, seed=805)
     p.oval(678, 563, 1003, 259, "#ADB25D")
     p.path("M0 354Q849 410 1440 304V612H0Z", "#C9BA62")
     p.path("M310 417L989 612H683L294 421Z", "#95924E")
@@ -814,7 +791,7 @@ def harvest_series():
         p.motif(LEAF, x, y, s, a, p.rng.choice(["#D9571C", "#942C18", "#F4A02F"]))
     p.path("M1440 84L1188 388L1180 431H1157V379L1440 46Z M1045 447L1266 415L1285 452L1047 491Z", p.ink)
     p.path("M1057 456L1261 424L1268 435L1061 470Z", PAPER)
-    p.save("Harvest", "Thanksgiving", 682, 90, 63, 10, 2)
+    p.save("Harvest", "Thanksgiving", 605, 93, 496, 2)
 
     p = Print("#D7884C", "#FFE0A1", "#49261F", 1103)
     p.oval(1160, 197, 122, 122, "#FFDE90")
@@ -833,7 +810,8 @@ def harvest_series():
         p.rect(x,y-71,16,138,p.ink)
         p.path(f"M{x} {y-59}l156 48v13l-156 -46Z M{x} {y-16}l156 50v16l-156 -52Z", p.ink)
     grasses(p, 0, 609, 1440, 80, p.ink, 233)
-    p.save("Harvest", "Thanksgiving", 739, 80, 62, 9, 3)
+    p.par(4, 1253, 551, 321)
+    p.save("Harvest", "Thanksgiving", 713, 88, 498, 3)
 
     # A high ridge and a cart silhouetted against the valley.
     p = Print("#FBDCA0", "#EC9E56", "#49261F", 1104)
@@ -842,17 +820,18 @@ def harvest_series():
         p.path(f"M0 {y}q311 119 637 46t803 14V612H0Z", color)
     p.path("M0 274Q295 453 671 356T1440 277V612H0Z", "#767D3F")
     p.path("M122 612Q518 464 698 454T774 364Q968 433 737 485T630 612Z", "#C9B55B")
+    houses.place(p, "Harvest", 964, 296, 1.2, seed=845, parasols=True)
     p.oval(683, 368, 198, 27, "#E7D173")
     p.flag(713, 366, 120, "#AC3521")
     for x,h in [(57,377),(151,265),(297,178),(371,121),(1311,312)]:
         p.oak(x, 505, h, p.ink, "#A13622")
         p.rect(x-6, 499, 12, 60, p.ink)
     p.path("M0 421L342 504L594 612H0Z M492 612Q910 420 1440 447V612Z", p.ink)
-    cart(p, 1095, 496, .98, "#D3813A", "#FFE399", "#FDD87A")
+    cart(p,1118,505,.83,"#D3813A","#FFE399","#FDD87A")
     for i in range(8):
         p.motif(LEAF, p.rng.randrange(91,414), p.rng.randrange(472,603), p.rng.uniform(.27,.63),
                 p.rng.randint(-80,80), "#D76932")
-    p.save("Harvest", "Thanksgiving", 755, 78, 58, 11, 4)
+    p.save("Harvest", "Thanksgiving", 636, 90, 488, 4)
 
 
 def christmas_series():
@@ -861,8 +840,9 @@ def christmas_series():
     p.path("M0 328L189 206L375 281L496 238L710 287L943 180L1159 265L1440 180V460H0Z", "#769992")
     p.firs(0, 1480, 378, 69, 143, "#387265")
     p.path("M0 301Q295 361 609 327T1440 326V612H0Z", "#FFF8DC")
+    houses.place(p, "Christmas", 568, 324, 1.21, lights=True)
     p.oval(495, 374, 305, 37, "#A6BC94")
-    p.flag(455, 368, 180, "#C73735")
+    p.flag(359,371,162,"#C73735")
     p.path("M0 460Q669 546 990 396L1440 389V612H0Z", "#598C8C")
     p.ripples(130, 503, 1257, 105, "#9FC2B9", 70)
     p.path("M0 352Q182 439 864 488L464 612H0Z M1440 397L1228 521L1440 546Z", "#C3DACC")
@@ -884,32 +864,10 @@ def christmas_series():
     for r, c in [(34,p.ink),(21,"#CB4837")]:
         p.oval(897, 222, r, r, c)
     p.motif("M0 0L-21 -11V11L0 2L18 11V-11Z",897,247,1,0,"#EBCB49")
-    p.save("Christmas", "Christmas", 720, 83, 66, 14, 2)
+    p.par(5, 228, 543, 315)
+    p.save("Christmas", "Christmas", 836, 93, 415, 2)
 
-    # A golf ball bauble hanging from a pine above a snow-dusted town.
-    p = Print("#143B34", "#589278", "#113E32", 1203)
-    moonlight(p, 35, 149, 1373, 287, "#FFEAAA", 131)
-    p.path("M0 381Q271 252 695 329T1440 309V612H0Z", "#2B5E51")
-    p.firs(0, 1440, 434, 66, 136, p.ink)
-    for x,s in [(572,.7),(729,.96),(876,.6),(1060,.83)]:
-        cottage(p,x,423,s,"#A5322D",p.ink,"#FED460",True)
-    p.path("M0 433Q477 357 908 429T1440 371V612H0Z", "#C3D1BB")
-    p.path("M0 377Q266 532 718 462T1440 483V612H0Z", "#FFF7DD")
-    p.oval(877, 480, 273, 30, "#8AAF93")
-    p.flag(935, 478, 155, "#E84E30")
-    p.path("M0 0H305L549 66L421 82L548 149L292 95L367 147L60 85L0 198Z",p.ink)
-    for x,y,r in [(298,317,136),(88,198,45),(491,200,47)]:
-        p.rect(x-2, 37, 4, y-r, "#F7D385")
-        p.rect(x-r*.21,y-r-12,r*.42,26,"#EDB859")
-        if r>60:
-            golf_ball(p,x,y,r,"#98B7A4")
-            p.motif("M0 0L-44 -29Q-81 -9 -50 22L-9 10L-33 53L-13 48L2 17L24 52L39 44L11 8L52 21Q76 0 52 -28Z",x,y-r-25,1,0,"#D03B2F")
-        else:
-            p.oval(x,y,r,r,"#D44336")
-            p.oval(x-r*.33,y-r*.38,6,11,PAPER)
-    p.pine(1370,572,493,p.ink,True)
-    p.pine(1230,572,233,p.ink,True)
-    p.save("Christmas", "Christmas", 896, 87, 65, 12, 3)
+    winter()
 
     # A fireside view of the last pin through a mullioned window.
     p = Print("#182F47", "#726088", "#113E32", 1204)
@@ -919,9 +877,10 @@ def christmas_series():
     p.firs(0, 1459, 389, 76, 145, "#143C3D", 32)
     p.path("M0 348Q322 299 676 368T1440 302V612H0Z", "#93B7BB")
     p.path("M0 455Q518 317 920 406T1440 362V612H0Z", "#FAF4D8")
+    houses.place(p, "Christmas", 963, 362, 1.32, lights=True)
     p.oval(667, 431, 328, 51, "#73A48F")
     p.flag(714, 429, 224, "#E44336")
-    for x in (460,892,1108):
+    for x in (460,):
         p.rect(x-4,314,9,77,p.ink)
         p.rect(x-14,286,28,32,"#FFC362")
         p.path(f"M{x-24} 290l24 -23l24 23Z",p.ink)
@@ -940,62 +899,24 @@ def christmas_series():
     p.stroke("M455 412C541 387 535 489 450 485","#C4442E",19)
     p.stroke("M386 371Q358 360 378 322T384 270",PAPER,5)
     golf_ball(p,974,493,44,"#CCB78C")
-    p.save("Christmas", "Christmas", 734, 87, 67, 14, 4)
-
-
-@inked(3, 0)
-def conifer(p, x, y, h, color):
-    p.rect(x-h*.02, y-h*.3, h*.04, h*.3, color)
-    for dy, w, r in ((.32, .16, .13), (.48, .145, .14), (.64, .115, .14), (.8, .08, .13), (.91, .05, .09)):
-        p.oval(x+h*p.rng.uniform(-.02, .02), y-h*dy, h*w, h*r, color)
-
-
-def augusta():
-    p = Print("#BFDCC4", "#E4EBC2", "#073E2D", 4101)
-    p.oval(970, 170, 116, 116, "#FFF1BD")
-    for x in range(330, 1240, 34):
-        conifer(p, x, 330, p.rng.randint(96, 158), "#7DA57E")
-    for x in range(20, 1440, 47):
-        if not 640 < x < 700:
-            conifer(p, x, 334, p.rng.randint(88, 146), "#386D50")
-    p.path("M0 303Q90 305 210 325Q330 350 480 335Q700 290 790 290Q930 288 1190 330Q1330 345 1440 320V612H0Z", "#66A03F")
-    for x, y, h in ((40, 330, 350), (118, 338, 330), (172, 342, 258), (290, 346, 420),
-                    (1230, 340, 318), (1300, 340, 380), (1392, 338, 400)):
-        conifer(p, x, y, h, "#1D5B41")
-    p.oval(900, 336, 230, 22, "#C3D769")
-    p.oval(1086, 322, 46, 8, PAPER)
-    p.flag(910, 334, 96, "#FCCD31")
-    p.path("M0 362Q120 372 215 377L647 374Q780 366 960 368Q1180 380 1310 405L1440 380V612H0Z", "#4E9A8B")
-    p.path("M0 362Q120 370 222 378V466Q110 450 0 380Z", p.ink)
-    p.ripples(700, 400, 480, 122, "#B0DBBA", 46)
-    # Hogan-style stone bridge with three open arches.
-    p.path("M217 383L647 345V448H217Z", "#D9C594")
-    for x in (288, 428, 568):
-        p.path(f"M{x-54} 448a54 54 0 0 1 108 0Z", p.ink)
-        p.path(f"M{x-43} 448a43 43 0 0 1 86 0Z", "#4E9A8B")
-    p.path("M203 376L657 334L659 347L205 389Z", PAPER)
-    p.ripples(262, 455, 380, 20, "#F6EDBD", 34)
-    p.path("M925 548L1235 455L1180 540Z", p.ink)
-    p.path("M0 372Q60 380 130 430Q200 470 330 480Q420 505 520 525Q660 545 760 543Q960 545 1140 480Q1270 420 1330 390Q1380 375 1440 377V612H0Z", "#1F6B43")
-    azaleas(p, 0, 420, 62)
-    azaleas(p, 1030, 1440, 60)
-    p.save("Masters", "Augusta", 583, 100, 62, 12)
+    p.save("Christmas", "Christmas", 664, 97, 419, 4)
 
 
 def frisco():
     p = Print("#F1B76B", "#FFE0A0", "#081F3A", 5101)
     p.oval(1030, 195, 124, 124, "#FFF0C4")
-    p.birds(738, 141, p.ink)
+    p.birds(768,164,p.ink)
     p.path("M0 242Q130 205 250 206Q350 208 450 250Q620 290 850 272Q1000 255 1180 262L1440 290V400H0Z", "#CB7440")
     for x in range(8, 1440, 54):
         p.oak(x, 326, p.rng.randint(62, 98), p.ink, p.rng.choice(["#5F6B3C", "#74793F"]))
     p.path("M0 312Q110 270 250 270Q360 272 460 310Q600 350 760 330Q930 300 1060 300Q1220 302 1440 362V612H0Z", "#94A24A")
+    houses.place(p, "Pga", 330, 288, 0.93, houses.ranch)
     p.path("M0 360Q180 330 340 318Q520 330 720 365Q1000 370 1440 350V612H0Z", "#B3BE58")
     p.oval(600, 361, 226, 20, "#E0DC78")
     for x, y, w in ((283, 344, 50), (330, 353, 54), (183, 389, 48), (876, 366, 52)):
         p.oval(x, y-4, w+3, 12, "#8A5229")
         p.oval(x, y, w, 9, PAPER)
-    p.flag(626, 361, 114, "#C83623")
+    p.flag(689,361,146,"#C83623")
     p.path("M0 385Q190 450 480 475Q760 465 1000 425L1440 380V612H0Z", "#E2A23F")
     p.path("M0 420Q200 490 420 480Q700 450 1080 428L1440 400V612H0Z", "#8A5229")
     p.path("M805 420Q950 402 1300 406L1240 440L960 510L850 612H440L1085 444L1075 423Z", "#4D8D93")
@@ -1017,13 +938,14 @@ def frisco():
             x, y = p.rng.randint(left, right), p.rng.randint(470, 640)
             h = p.rng.randint(52, 106)
             p.stroke(f"M{x} {y}q{-h*.08:.1f} {-h*.6:.1f} {-h*.42:.1f} {-h}", p.rng.choice(["#F6C95F", p.ink, "#C98A35"]), 4)
-    p.save("Pga", "Frisco", 276, 121, 60, 12)
+    p.par(4, 1179, 542, 364)
+    p.save("Pga", "Frisco", 641, 100, 270)
 
 
 def pebble_beach():
     p = Print("#86C6D3", "#FFE8B5", "#0B274A", 6101)
-    p.oval(340, 184, 106, 106, "#FFE394")
-    p.birds(482, 194, p.ink)
+    p.oval(225,183,98,98,"#FFE394")
+    p.birds(416,180,p.ink)
     p.path("M0 216Q180 215 320 262Q450 280 520 230Q620 178 690 180Q790 185 900 250Q1010 200 1100 202Q1230 215 1440 240V330H0Z", "#7FAFA8")
     p.path("M0 290Q190 255 360 286L600 318H0Z M800 300Q940 205 1040 200Q1180 210 1350 270V320H800Z", "#42808D")
     p.rect(0, 306, 1440, 306, "#1C7390")
@@ -1033,10 +955,11 @@ def pebble_beach():
     p.path("M484 352L534 440L741 428L792 474L930 478L985 530Q930 555 830 574Q600 590 60 612H1440V330Z", p.ink)
     p.path("M487 354L538 410L592 420L632 392L718 428L798 372L838 440L970 454L1088 372L760 336Z", "#CC7440")
     p.path("M476 352Q660 300 800 286L1180 287L1440 262V368L1300 395L1180 380L1080 375L760 346L600 362Z", "#7DB04A")
-    p.oval(818, 318, 155, 20, "#D3DB76")
-    p.oval(656, 344, 48, 10, PAPER)
+    houses.place(p, "Us", 910, 289, 0.84, houses.pebble)
+    p.oval(789,322,198,21,"#D3DB76")
+    p.oval(706,348,45,9,PAPER)
     p.oval(996, 326, 56, 11, PAPER)
-    p.flag(774, 319, 113, "#D43A2B")
+    p.flag(640,323,132,"#D43A2B")
     for x, y in ((198, 503), (432, 456), (344, 565), (678, 534)):
         p.oval(x, y, 98, 9, "#BDE3DA")
         p.motif("M-66 0L-38 -20L0 -31L45 -15L58 0Z", x, y, 1, 0, "#33587A")
@@ -1046,15 +969,16 @@ def pebble_beach():
         p.path("M1218 150L1254 150Q1262 280 1318 392L1280 397Q1234 270 1218 150Z", "#7B4B3A")
         for branch in ("M1246 290L1050 205", "M1236 262L1168 204L1160 170", "M1262 300L1384 226", "M1372 120V176"):
             p.stroke(branch, "#7B4B3A", 12)
-        for x, y, w, h in ((980, 170, 90, 32), (1075, 135, 98, 44), (1180, 150, 112, 35),
+        for x, y, w, h in ((1052, 116, 90, 32), (1099, 95, 98, 44), (1180, 105, 112, 35),
                            (1310, 90, 106, 30), (1404, 98, 74, 34), (1394, 180, 88, 30), (1408, 212, 86, 28)):
             p.oval(x, y, w, h, "#1F6660")
     cypress(p)
-    for x, y in ((956, 166), (1050, 124), (1150, 146), (1290, 82), (1370, 96), (1370, 190)):
+    for x, y in ((1021,111), (1081,90), (1150,99), (1290,82), (1370,96), (1370,190)):
         p.stroke(f"M{x} {y}q12 17 32 3", p.ink, 5)
     for x, y, s in ((1130, 508, 78), (1296, 494, 92), (1190, 588, 104), (1396, 590, 112)):
         p.gorse(x, y, s, "#3E8A4C")
-    p.save("Us", "Pebble Beach", 573, 84, 62, 10)
+    p.par(4, 1220, 551, 346)
+    p.save("Us", "Pebble Beach", 591, 98, 527)
 
 
 def old_course():
@@ -1072,14 +996,15 @@ def old_course():
     p.path("M0 308Q400 325 800 314L1440 306V612H0Z", "#8DAA4A")
     p.path("M0 330Q240 345 400 380Q700 400 1010 340Q1220 320 1440 335V402Q900 420 440 405Q200 400 0 370Z", "#C8D768")
     p.path("M0 372Q200 405 440 406Q900 420 1440 402V612H0Z", "#5F8A3C")
-    p.flag(280, 361, 114, "#F6C02F")
+    p.flag(454,366,134,"#F6C02F")
     p.path("M0 612V590L350 520L560 470H930L1010 440L1000 500L720 560L540 612Z", "#4798A8")
     p.ripples(300, 536, 250, 62, "#FFF8D8", 40)
     # Swilcan Bridge.
     bridge(p, 740, 462, .88, "#C9AE82", p.ink, "#F2DDB0")
     p.path("M0 425L390 435Q470 440 532 506L200 585L0 612Z", "#2C6A4D")
     p.path("M540 612Q620 575 740 550Q880 528 950 460Q1030 410 1100 418Q1300 425 1440 418V612Z", "#2C6A4D")
-    p.save("Links", "St Andrews", 293, 98, 62, 10)
+    p.par(5, 218, 545, 351)
+    p.save("Links", "St Andrews", 335, 98, 473)
 
 
 if __name__ == "__main__":

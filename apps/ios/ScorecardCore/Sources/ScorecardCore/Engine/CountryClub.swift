@@ -2,6 +2,7 @@ import Foundation
 
 /// The illustrated estate is optional, not a course imported into the player's library.
 public struct CountryClub: Sendable {
+    static let courseName = "Bellwick Golf Club"
     public static let mapWidth = 1260
     public static let mapHeight = 1510
 
@@ -35,7 +36,7 @@ public struct CountryClub: Sendable {
         self.holes = holes
         let out = holes.prefix(9)
         let back = holes.suffix(9)
-        course = GolfCourse(name: "Golf Dept. Country Club", nines: [
+        course = GolfCourse(name: Self.courseName, nines: [
             GolfCourseNine(name: "Out", par: out.map(\.par)),
             GolfCourseNine(name: "In", par: back.map(\.par))
         ], tees: [

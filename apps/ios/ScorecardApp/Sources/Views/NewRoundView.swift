@@ -3,6 +3,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct NewRoundView: View {
+    @Environment(\.locale) private var locale
     @Environment(\.clubPalette) private var palette
     @Environment(AppState.self) private var appState
     let onRoundStarted: () -> Void
@@ -42,6 +43,7 @@ struct NewRoundView: View {
         .clubList(palette)
         .searchable(text: $searchText, prompt: "Search courses")
         .navigationTitle("New Round")
+        .preference(key: ClubTabsHidden.self, value: true)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button {
@@ -60,10 +62,10 @@ struct NewRoundView: View {
                 do {
                     importMessage = try appState.importJsonFile(from: url, theme: palette.theme)
                 } catch {
-                    importMessage = error.localizedDescription
+                    importMessage = ImportPresentation.error(error, locale: locale)
                 }
             case .failure(let error):
-                importMessage = error.localizedDescription
+                importMessage = ImportPresentation.error(error, locale: locale)
             }
         }
         .alert("Import", isPresented: Binding(get: { importMessage != nil }, set: { if !$0 { importMessage = nil } })) {
@@ -107,6 +109,7 @@ struct NewRoundView: View {
 }
 
 struct RoundSetupView: View {
+    @Environment(\.locale) private var locale
     @Environment(\.clubPalette) private var palette
     @Environment(AppState.self) private var appState
     let course: GolfCourse
@@ -116,7 +119,7 @@ struct RoundSetupView: View {
     @State private var backNine: Int?
     @State private var playerCount = 1
     @State private var bringPar = false
-    @State private var parOptions = ParOptions()
+    @State private var parOptions = ParOptions(caddie: .preferred())
     @State private var names: [String] = GolfLimits.defaultPlayerNames
     @State private var tees: [String]
 
@@ -142,7 +145,8 @@ struct RoundSetupView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(course.name).font(.club(.title))
                     Text(selectedNineIndices.map { course.nines[$0].name }.joined(separator: " → ")).clubLabel()
-                    Text("\(selectedNineIndices.count * 9) holes · \(roundPar == 0 ? "Par-free" : "Par \(roundPar)")")
+                    let holes = selectedNineIndices.count * 9
+                    (roundPar == 0 ? Text("\(holes) holes · Par-free") : Text("\(holes) holes · Par \(roundPar)"))
                         .font(.headline)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -186,7 +190,7 @@ struct RoundSetupView: View {
                             HStack {
                                 ForEach(course.tees, id: \.name) { tee in
                                     let yds = tee.totalYards(for: selectedNineIndices)
-                                    pill(yds > 0 ? "\(tee.name) · \(yds.formatted()) yd" : tee.name,
+                                    pill(yds > 0 ? String(localized: "\(tee.name) · \(yds.formatted(.number.locale(locale))) yd", locale: locale) : tee.name,
                                          selected: tees[slot] == tee.name) {
                                         tees[slot] = tee.name
                                     }
@@ -205,6 +209,7 @@ struct RoundSetupView: View {
         .navigationTitle("Round Setup")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
+        .preference(key: ClubTabsHidden.self, value: true)
         .safeAreaInset(edge: .bottom) {
             Button {
                 let configs = (0..<playerCount).map { (name: names[$0], tee: tees[$0]) }
@@ -232,11 +237,11 @@ struct RoundSetupView: View {
 
     private func nineChoices(front: Bool) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(front ? "Front 9" : "Back 9").clubLabel().foregroundStyle(palette.graphite)
+            Text(LocalizedStringKey(front ? "Front 9" : "Back 9")).clubLabel().foregroundStyle(palette.graphite)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack {
                     if !front {
-                        pill("9 holes only", selected: backNine == nil) { backNine = nil }
+                        pill(String(localized: "9 holes", locale: locale), selected: backNine == nil) { backNine = nil }
                     }
                     ForEach(course.nines.indices, id: \.self) { index in
                         if front || index != frontNine {

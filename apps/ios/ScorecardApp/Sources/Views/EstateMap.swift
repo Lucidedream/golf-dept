@@ -6,7 +6,7 @@ enum ClubStop: Hashable {
 
     static let places: [Self] = [.house, .green, .range, .barn]
 
-    var title: String {
+    var title: LocalizedStringKey {
         switch self {
         case .hole(let index): "Hole \(index + 1)"
         case .house: "Clubhouse"
@@ -79,7 +79,7 @@ struct EstateMap: View {
                         .font(.body.bold()).frame(width: 44, height: 44)
                         .foregroundStyle(palette.fairway).background(palette.linen, in: Circle())
                 }
-                .accessibilityLabel(zoom > 1 ? "Fit course" : "Zoom into course")
+                .accessibilityLabel(zoom > 1 ? Text("Fit course") : Text("Zoom into course"))
                 .padding(6)
             }
         }
@@ -147,7 +147,7 @@ struct EstateMap: View {
                         .foregroundStyle(palette.linen)
                         .background(markerInk(index), in: Circle())
                         .overlay { Circle().strokeBorder(palette.linen, lineWidth: 1.5) }
-                        .accessibilityLabel("\(place.title), \(club.holes[index].name)")
+                        .accessibilityLabel("Hole \(index + 1), \(club.holes[index].name)")
                 } else {
                     Image(systemName: place.symbol).font(.system(size: size * 0.54))
                         .frame(width: size + 3, height: size + 3)

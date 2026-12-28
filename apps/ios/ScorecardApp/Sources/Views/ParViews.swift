@@ -13,32 +13,86 @@ extension ParCharacter {
     }
 }
 
-extension ClubTheme {
-    var caddieFigure: Image { Image("CaddieFigure" + (artwork ?? "")) }
-    var caddiePortrait: Image { Image("CaddiePortrait" + (artwork ?? "")) }
+extension EnvironmentValues {
+    @Entry var caddie = Caddie.hound
+}
+
+extension Caddie {
+    private var prefix: String { self == .hound ? "Caddie" : "Whippet" }
+
+    func figure(in theme: ClubTheme) -> Image {
+        Image(prefix + "Figure" + (theme.artwork ?? ""))
+    }
+
+    func portrait(in theme: ClubTheme) -> Image {
+        Image(prefix + "Portrait" + (theme.artwork ?? ""))
+    }
 }
 
 struct CaddiePortrait: View {
     @Environment(\.clubPalette) private var palette
+    @Environment(\.caddie) private var caddie
     let size: CGFloat
 
     var body: some View {
-        palette.theme.caddiePortrait.resizable().scaledToFit()
+        caddie.portrait(in: palette.theme).resizable().scaledToFit()
             .frame(width: size, height: size)
             .clipShape(Circle())
             .accessibilityHidden(true)
     }
 }
 
+struct CaddiePicker: View {
+    @Environment(\.clubPalette) private var palette
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Binding var selection: Caddie
+
+    var body: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+        layout {
+            ForEach(Caddie.allCases, id: \.self) { caddie in
+                let selected = selection == caddie
+                Button {
+                    selection = caddie
+                } label: {
+                    VStack(spacing: 4) {
+                        CaddiePortrait(size: 52).environment(\.caddie, caddie)
+                        Text(verbatim: caddie.rawValue).font(palette.displayFont(.headline))
+                    }
+                    .foregroundStyle(palette.ink)
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity)
+                    .background(palette.ochre.opacity(selected ? 0.16 : 0), in: RoundedRectangle(cornerRadius: 5))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 5)
+                            .strokeBorder(selected ? palette.accent : palette.brass, lineWidth: selected ? 2 : 1)
+                    }
+                    .overlay(alignment: .topTrailing) {
+                        if selected {
+                            Image(systemName: "checkmark.circle.fill").font(.body).dynamicTypeSize(...DynamicTypeSize.large)
+                                .foregroundStyle(palette.accent).padding(6).accessibilityHidden(true)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+    }
+}
+
 struct CaddieCard<Content: View>: View {
     @Environment(\.clubPalette) private var palette
+    @Environment(\.caddie) private var caddie
     @Environment(\.dynamicTypeSize) private var typeSize
     @ViewBuilder let content: () -> Content
 
     var body: some View {
         let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout()) : AnyLayout(HStackLayout(spacing: 12))
         layout {
-            palette.theme.caddieFigure.resizable().scaledToFit()
+            caddie.figure(in: palette.theme).resizable().scaledToFit()
                 .frame(width: typeSize.isAccessibilitySize ? 76 : 104)
                 .accessibilityHidden(true)
             content().frame(maxWidth: .infinity, alignment: .leading)
@@ -86,6 +140,7 @@ struct ParSetup: View {
             Toggle(isOn: $enabled) {
                 HStack(spacing: 10) {
                     CaddiePortrait(size: 52)
+                        .environment(\.caddie, options.caddie)
                     VStack(alignment: .leading) {
                         Text("Bring Caddie").font(palette.displayFont(.title2))
                         Text("Just for this round").font(.caption).foregroundStyle(palette.graphite)
@@ -112,6 +167,7 @@ private struct ParOptionsView: View {
     let slots: [Int]
 
     var body: some View {
+        CaddiePicker(selection: $options.caddie)
         if slots.count > 1 {
             LabeledContent("Caddie for") {
                 Picker("Caddie for", selection: $options.slot) {
@@ -140,7 +196,7 @@ struct BringParView: View {
 
     init(round: GolfRound) {
         self.round = round
-        var initial = ParOptions()
+        var initial = ParOptions(caddie: .preferred())
         initial.slot = round.currentPlayer
         _options = State(initialValue: initial)
     }
@@ -155,6 +211,7 @@ struct BringParView: View {
                             .font(.subheadline)
                     }
                 }
+                .environment(\.caddie, options.caddie)
                 VStack(spacing: 18) {
                     ParOptionsView(options: $options, names: round.players.map(\.name), slots: round.enabledPlayerSlots)
                 }
@@ -249,6 +306,7 @@ struct ParFeedback: View {
 }
 
 struct ParRecap: View {
+    @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
     @Environment(\.clubPalette) private var palette
     let round: GolfRound
@@ -296,7 +354,7 @@ struct ParRecap: View {
                     GolfMetric("Putts", "\(score.putts[hole])")
                     if GolfStats.fairwayEligible(round, hole: hole) {
                         Divider()
-                        GolfMetric("Fairway", score.fairways[hole].shortLabel)
+                        GolfMetric("Fairway", ClubL10n.text(score.fairways[hole].shortLabel, locale: locale))
                     }
                 }.fixedSize(horizontal: false, vertical: true).padding(.vertical, 14)
                 if palette.theme == .augusta {
@@ -318,8 +376,8 @@ struct ParRecap: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Next tee").clubLabel().foregroundStyle(palette.graphite)
                 Label("Hole \(round.courseHoleNumber(for: next))", systemImage: "flag.fill").font(.club(.title3))
-                let info = [player.tee, round.par[next] > 0 ? "Par \(round.par[next])" : nil,
-                            player.yards[next] > 0 ? "\(player.yards[next]) yd" : nil]
+                let info = [player.tee, round.par[next] > 0 ? String(localized: "Par \(round.par[next])", locale: locale) : nil,
+                            player.yards[next] > 0 ? String(localized: "\(player.yards[next]) yd", locale: locale) : nil]
                 Text(info.compactMap { $0 }.joined(separator: " · ")).font(.subheadline)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

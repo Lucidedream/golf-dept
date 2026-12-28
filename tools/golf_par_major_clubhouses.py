@@ -99,7 +99,7 @@ def _augusta(p):
     p.path("M0 417Q238 442 375 553Q940 649 1440 390V612H0Z", p.ink)
     azaleas(p, 12, 323, 60)
     azaleas(p, 1138, 1432, 52)
-    p.save("Masters", "Augusta", 399, 84, 62, 12, 2)
+    p.save("Masters", "Augusta", 334, 92, 328, 2)
 
 
 def _straits(p):
@@ -192,7 +192,8 @@ def _straits(p):
         bend = -p.rng.randrange(6, 54)
         p.path(f"M{x} {y+160}Q{x+5} {y+8} {x+bend} {y-h}Q{x+18} {y+5} {x+10} {y+160}Z",
                p.rng.choice(["#081F3A", "#996039", "#ECAD58", "#C18A48"]))
-    p.save("Pga", "Whistling Straits", 364, 85, 44, 5, 2)
+    p.par(5, 230, 551, 309)
+    p.save("Pga", "Whistling Straits", 337, 90, 535, 2)
 
 
 def _oakmont(p):
@@ -280,4 +281,4 @@ def _oakmont(p):
     p.oval(807, 511, 47, 8, "#4F7843")
     p.oval(790, 494, 19, 19, white)
     p.path("M777 505Q803 508 806 484Q817 512 789 513Z", "#B2CDB0")
-    p.save("Us", "Oakmont", 1080, 81, 63, 13, 2)
+    p.save("Us", "Oakmont", 1072, 95, 408, 2)

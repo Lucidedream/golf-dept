@@ -1,4 +1,4 @@
-"""Measured Golf Dept. routing shared by the estate map and the yardage book.
+"""Measured Bellwick routing shared by the estate map and the yardage book.
 
 Coordinates are yards east + south * 1j. Stations are measured along the
 centreline; a positive lateral offset is to the golfer's right.

@@ -2,6 +2,7 @@ import ScorecardCore
 import SwiftUI
 
 struct ScoringView: View {
+    @Environment(\.locale) private var locale
     @Environment(\.clubPalette) private var palette
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(AppState.self) private var appState
@@ -9,9 +10,15 @@ struct ScoringView: View {
     let onExitToHome: () -> Void
 
     private enum Panel: Identifiable, Hashable {
-        case statistics, holes, share, mark(GolfField), fairway(Int), chat, recap(Int)
+        case statistics, holes, share, mark(GolfField), fairway(Int), chat, recap(Int, ScoreReaction?)
 
         var id: Self { self }
+    }
+
+    private struct Summary: Identifiable {
+        let entry: ArchivedRoundEntry
+        let reaction: ScoreReaction?
+        var id: String { entry.id }
     }
 
     @State private var panel: Panel?
@@ -19,20 +26,23 @@ struct ScoringView: View {
     @State private var cardJump: Int?
     @State private var confirmFinish = false
     @State private var confirmAbandon = false
-    @State private var finishedEntry: ArchivedRoundEntry?
+    @State private var summary: Summary?
     @State private var finalNote: String?
+    @State private var finalCaddie = Caddie.hound
     @State private var speakingFinal = false
-    @State private var pendingRecap: Int?
+    @State private var pendingMove: (recap: Int?, reaction: ScoreReaction?)?
     @State private var editHole: Int?
     @State private var reaction: ScoreReaction?
-    @State private var sheetReaction: ScoreReaction?
 
     var body: some View {
         ZStack {
             palette.paper
             if let round = appState.activeRound {
                 scoringContent(round)
-                    .scoreReaction($reaction)
+                    .scoreReaction(reaction) { score in
+                        reaction?.id == score.id && panel == nil && !showCard && !confirmFinish && !confirmAbandon
+                            && appState.startScoreReaction(score)
+                    }
                     .navigationTitle(round.courseName)
                     .toolbar {
                         ToolbarItem(placement: .primaryAction) { roundMenu.tint(palette.scoringBarInk) }
@@ -50,13 +60,14 @@ struct ScoringView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { appState.speakBriefing() }
         .onDisappear { appState.voice.stop() }
-        .confirmationDialog(appState.isEditingArchivedRound ? "Save edits to this round?" : "Archive this round?",
+        .confirmationDialog(LocalizedStringKey(appState.isEditingArchivedRound ? "Save edits to this round?" : "Archive this round?"),
                             isPresented: $confirmFinish, titleVisibility: .visible) {
-            Button(appState.isEditingArchivedRound ? "Save Changes" : "Finish Round") {
+            Button(LocalizedStringKey(appState.isEditingArchivedRound ? "Save Changes" : "Finish Round")) {
                 let editing = appState.isEditingArchivedRound
                 let par = appState.par
-                guard let entry = appState.finishActiveRound(theme: palette.theme) else { return }
+                guard let (entry, result) = appState.finishActiveRound(theme: palette.theme) else { return }
                 finalNote = par?.finalFeedback(entry.round)
+                finalCaddie = par?.options.caddie ?? .hound
                 if let finalNote, par?.options.speak == true {
                     speakingFinal = true
                     appState.voice.speak(finalNote)
@@ -65,9 +76,7 @@ struct ScoringView: View {
                 if editing {
                     onExitToHome()
                 } else {
-                    let slot = par?.options.slot ?? entry.round.currentPlayer
-                    sheetReaction = appState.scoreReactions.leaving(entry.round, slot: slot)
-                    finishedEntry = entry
+                    summary = Summary(entry: entry, reaction: result)
                 }
             }
         }
@@ -82,13 +91,14 @@ struct ScoringView: View {
                 .environment(\.clubPalette, palette)
             }
         }
-        .sheet(item: $finishedEntry, onDismiss: onExitToHome) { entry in
-            let colors = entry.cardPalette(fallback: palette)
+        .sheet(item: $summary, onDismiss: onExitToHome) { result in
+            let colors = result.entry.cardPalette(fallback: palette)
             NavigationStack {
-                RoundSummaryView(entry: entry, parMessage: finalNote, speaking: $speakingFinal) { finishedEntry = nil }
-                    .scoreReaction($sheetReaction)
+                RoundSummaryView(entry: result.entry, parMessage: finalNote, speaking: $speakingFinal) { summary = nil }
             }
+            .scoreReaction(result.reaction) { summary?.reaction?.id == $0.id && appState.startScoreReaction($0) }
             .environment(\.clubPalette, colors)
+            .environment(\.caddie, finalCaddie)
             .tint(colors.accent)
         }
     }
@@ -96,7 +106,7 @@ struct ScoringView: View {
     private var roundMenu: some View {
         Menu {
             if !appState.isEditingArchivedRound {
-                Button(appState.par == nil ? "Bring Caddie" : "Ask Caddie", systemImage: "bubble.left.and.bubble.right") {
+                Button(LocalizedStringKey(appState.par == nil ? "Bring Caddie" : "Ask Caddie"), systemImage: "bubble.left.and.bubble.right") {
                     appState.voice.stopSpeaking()
                     panel = .chat
                 }
@@ -108,12 +118,12 @@ struct ScoringView: View {
                 Button("Share / Export", systemImage: "square.and.arrow.up") { panel = .share }
             }
             Divider()
-            Button(appState.isEditingArchivedRound ? "Save Changes" : "Finish Round",
+            Button(LocalizedStringKey(appState.isEditingArchivedRound ? "Save Changes" : "Finish Round"),
                    systemImage: appState.isEditingArchivedRound ? "checkmark.circle" : "flag.checkered") {
                 confirmFinish = true
             }
             Button(role: .destructive) { confirmAbandon = true } label: {
-                Label(appState.isEditingArchivedRound ? "Discard Changes" : "Abandon Round", systemImage: "xmark.circle")
+                Label(LocalizedStringKey(appState.isEditingArchivedRound ? "Discard Changes" : "Abandon Round"), systemImage: "xmark.circle")
             }
             .tint(palette.isMonochrome ? palette.claret : .red)
         } label: {
@@ -128,6 +138,13 @@ struct ScoringView: View {
             fairwayPrompt(round, target: target)
         case .mark(let field):
             MarkSheet(round: round, field: field)
+        case .recap(let hole, let score):
+            if let par = appState.par {
+                NavigationStack {
+                    ParRecap(round: round, slot: par.options.slot, hole: hole) { editHole = hole }
+                }
+                .scoreReaction(score) { panel == selection && appState.startScoreReaction($0) }
+            }
         default:
             NavigationStack {
                 switch selection {
@@ -139,11 +156,6 @@ struct ScoringView: View {
                     ShareRoundSheet(round: round)
                 case .chat:
                     ParChatView()
-                case .recap(let hole):
-                    if let par = appState.par {
-                        ParRecap(round: round, slot: par.options.slot, hole: hole) { editHole = hole }
-                            .scoreReaction($sheetReaction)
-                    }
                 default:
                     EmptyView()
                 }
@@ -254,7 +266,7 @@ struct ScoringView: View {
                     Button {
                         changeScore { $0.fairways[hole] = fw.next }
                     } label: {
-                        Text("FW: \(fw.shortLabel)")
+                        Text("FW: \(ClubL10n.text(fw.shortLabel, locale: locale))")
                             .font(.subheadline.bold())
                             .frame(minWidth: 78, minHeight: 44)
                             .foregroundStyle(fw == .hit ? palette.paper : palette.ink)
@@ -265,7 +277,7 @@ struct ScoringView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Fairway")
-                    .accessibilityValue(fw == .none ? "Unanswered" : fw.shortLabel)
+                    .accessibilityValue(LocalizedStringKey(fw == .none ? "Unanswered" : fw.shortLabel))
                 }
             }
             arrow("Next hole", icon: "chevron.right", target: hole + 1)
@@ -281,8 +293,8 @@ struct ScoringView: View {
         let hole = round.currentHole
         let par = round.par[hole]
         let subtitle = [
-            player.yards[hole] > 0 ? "\(player.yards[hole]) yd" : nil,
-            round.hasSi && round.si[hole] > 0 ? "SI \(round.si[hole])" : nil,
+            player.yards[hole] > 0 ? String(localized: "\(player.yards[hole]) yd", locale: locale) : nil,
+            round.hasSi && round.si[hole] > 0 ? String(localized: "SI \(round.si[hole])", locale: locale) : nil,
             player.tee
         ].compactMap { $0 }.joined(separator: " · ")
         return VStack(alignment: .leading, spacing: 3) {
@@ -323,15 +335,15 @@ struct ScoringView: View {
                 if player.yards[hole] > 0 { guideMetric("Yards", player.yards[hole]) }
             }
             let si = round.hasSi && round.si[hole] > 0 ? round.si[hole] : nil
-            Text(player.tee + (si.map { " · SI \($0)" } ?? ""))
+            (si.map { Text("\(player.tee) · SI \($0)") } ?? Text(player.tee))
                 .font(.caption.weight(.medium))
-                .accessibilityLabel(player.tee + (si.map { ", stroke index \($0)" } ?? ""))
+                .accessibilityLabel(si.map { Text("\(player.tee), stroke index \($0)") } ?? Text(player.tee))
         }
         .foregroundStyle(palette.linen)
         .accessibilityElement(children: .combine)
     }
 
-    private func guideMetric(_ label: String, _ value: Int) -> some View {
+    private func guideMetric(_ label: LocalizedStringKey, _ value: Int) -> some View {
         VStack(spacing: 0) {
             Text(label).font(.caption2.bold()).textCase(.uppercase).foregroundStyle(palette.coverAccent)
             Text("\(value)").font(palette.displayFont(.title3).monospacedDigit())
@@ -340,7 +352,7 @@ struct ScoringView: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func arrow(_ label: String, icon: String, target: Int) -> some View {
+    private func arrow(_ label: LocalizedStringKey, icon: String, target: Int) -> some View {
         Button { go(to: target) } label: {
             Image(systemName: icon).font(.title3.bold()).frame(width: 44, height: 48).contentShape(Rectangle())
         }
@@ -355,9 +367,10 @@ struct ScoringView: View {
         let value = preview ? (field == .out100 ? par - 2 : 2) : GolfRules.counterValue(score, hole: hole, field: field)
         let events = score.penalties(hole: hole, field: field)
         let canMark = field != .putts
+        let fieldName = ClubL10n.text(field.displayName, locale: locale)
         return VStack(spacing: 0) {
             HStack(spacing: GolfSpace.row) {
-                Text(field.displayName).font(.club(.title3)).foregroundStyle(palette.ink)
+                Text(fieldName).font(.club(.title3)).foregroundStyle(palette.ink)
                     .lineLimit(1).minimumScaleFactor(0.8)
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .contentShape(Rectangle())
@@ -375,7 +388,7 @@ struct ScoringView: View {
                         }
                         .frame(minHeight: 44).contentShape(Rectangle())
                     }
-                    .accessibilityHint("Mark \(field.displayName) or undo a penalty")
+                    .accessibilityHint("Mark \(fieldName) or undo a penalty")
                 }
             }
             .padding(.horizontal, GolfSpace.margin)
@@ -400,8 +413,8 @@ struct ScoringView: View {
                             }
                         }
                     })
-                    .accessibilityLabel(field.displayName)
-                    .accessibilityValue(preview ? "\(value), par preview" : "\(value)")
+                    .accessibilityLabel(fieldName)
+                    .accessibilityValue(preview ? Text("\(value), par preview") : Text("\(value)"))
                     .accessibilityAdjustableAction { direction in
                         switch direction {
                         case .increment: adjust(field, hole: hole, increase: true)
@@ -410,7 +423,7 @@ struct ScoringView: View {
                         }
                     }
                     .accessibilityAction { if preview { changeScore() } }
-                    .accessibilityHint(preview ? "Double-tap to record par" : "")
+                    .accessibilityHint(LocalizedStringKey(preview ? "Double-tap to record par" : ""))
             }
             .frame(minHeight: 56, maxHeight: .infinity)
         }
@@ -422,7 +435,8 @@ struct ScoringView: View {
     @ViewBuilder
     private func marker(_ text: String, count: Int, color: Color) -> some View {
         if count > 0 {
-            Text(count == 1 ? text : "\(count)\(text)")
+            let tag = ClubL10n.text(text, locale: locale)
+            Text(count == 1 ? tag : "\(count)\(tag)")
                 .font(.caption.bold()).foregroundStyle(palette.ink)
                 .padding(5).background(color.opacity(0.25), in: Capsule())
         }
@@ -501,7 +515,8 @@ struct ScoringView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Hole \(number)")
-        .accessibilityValue(entered ? GolfScoreMark.spokenScore(gross: gross, par: round.par[hole]) : "Not entered")
+        .accessibilityValue(entered ? GolfScoreMark.localizedSpokenScore(gross: gross, par: round.par[hole], locale: locale)
+                                    : String(localized: "Not entered", locale: locale))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -545,27 +560,28 @@ struct ScoringView: View {
     }
 
     private func move(from round: GolfRound, to target: Int, fairway: GolfFairwayState? = nil) {
-        pendingRecap = appState.moveHole(to: target, fairway: fairway)
+        guard round.currentHole != target, appState.activeRound?.id == round.id,
+              appState.activeRound?.currentHole == round.currentHole else { return }
+        guard let result = appState.moveHole(to: target, fairway: fairway) else { return }
+        pendingMove = result
         appState.hapticLight()
-        guard !appState.isEditingArchivedRound, appState.activeRound?.currentHole == target else { return }
-        let slot = appState.par?.options.slot ?? round.currentPlayer
-        let result = appState.scoreReactions.leaving(round, slot: slot)
-        // A presented recap covers the scoring view, so animate on that sheet instead.
-        reaction = pendingRecap == nil ? result : nil
-        sheetReaction = pendingRecap == nil ? nil : result
+        reaction = nil
     }
 
     private func panelDismissed() {
+        // Start playback only once the fairway prompt is out of the way.
+        let result = pendingMove
+        pendingMove = nil
         if let editHole {
             self.editHole = nil
             go(to: editHole)
-        } else if let hole = pendingRecap, let par = appState.par, let round = appState.activeRound {
-            pendingRecap = nil
-            panel = .recap(hole)
+        } else if let hole = result?.recap, let par = appState.par, let round = appState.activeRound {
+            panel = .recap(hole, result?.reaction)
             if par.options.speak {
                 appState.voice.speak(ParAdvice.feedback(round, slot: par.options.slot, hole: hole))
             }
         } else {
+            reaction = result?.reaction
             appState.voice.stopSpeaking()
             appState.speakBriefing()
         }
@@ -581,7 +597,7 @@ struct ScoringView: View {
                         move(from: round, to: target, fairway: answer)
                         panel = nil
                     } label: {
-                        Text(answer == .hit ? "Hit" : answer == .missed ? "Missed" : "Skip")
+                        Text(LocalizedStringKey(answer == .hit ? "Hit" : answer == .missed ? "Missed" : "Skip"))
                             .font(.headline).frame(maxWidth: .infinity, minHeight: 54)
                             .background(answer == .hit ? palette.accent.opacity(0.16) :
                                 answer == .missed ? palette.saddle.opacity(0.2) : palette.stock,
@@ -627,9 +643,9 @@ private struct AbandonRoundSheet: View {
             header {
                 CaddiePortrait(size: 54)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(editing ? "Archived Round" : "Live Round")
+                    Text(LocalizedStringKey(editing ? "Archived Round" : "Live Round"))
                         .clubLabel().foregroundStyle(palette.graphite)
-                    Text(editing ? "Discard changes?" : "Abandon round?")
+                    Text(LocalizedStringKey(editing ? "Discard changes?" : "Abandon round?"))
                         .font(palette.displayFont(.title))
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
@@ -658,20 +674,20 @@ private struct AbandonRoundSheet: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)
             .golfSurface(palette, textured: true)
-            Text(editing
+            Text(LocalizedStringKey(editing
                  ? "Your edits will be lost. The original saved round will stay in History."
-                 : "All golfers’ scores for this round will be permanently deleted. This can’t be undone.")
+                 : "All golfers’ scores for this round will be permanently deleted. This can’t be undone."))
                 .font(.subheadline).foregroundStyle(palette.graphite)
             VStack(spacing: 6) {
                 Button { dismiss() } label: {
-                    Text(editing ? "Keep Editing" : "Keep Playing")
+                    Text(LocalizedStringKey(editing ? "Keep Editing" : "Keep Playing"))
                         .frame(maxWidth: .infinity, minHeight: 50)
                         .foregroundStyle(palette.linen)
                         .background(palette.fairway, in: RoundedRectangle(cornerRadius: 8))
                 }
                 .buttonStyle(.plain)
                 Button(role: .destructive, action: confirm) {
-                    Text(editing ? "Discard Changes" : "Abandon Round")
+                    Text(LocalizedStringKey(editing ? "Discard Changes" : "Abandon Round"))
                         .foregroundStyle(.red)
                         .frame(maxWidth: .infinity, minHeight: GolfSpace.target)
                 }
@@ -686,6 +702,7 @@ private struct AbandonRoundSheet: View {
 }
 
 private struct MarkSheet: View {
+    @Environment(\.locale) private var locale
     @Environment(\.clubPalette) private var palette
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
@@ -711,7 +728,7 @@ private struct MarkSheet: View {
                             dismiss()
                         } label: {
                             HStack {
-                                Label(kind == .hazard ? "Hazard" : "Out of Bounds",
+                                Label(LocalizedStringKey(kind == .hazard ? "Hazard" : "Out of Bounds"),
                                       systemImage: kind == .hazard ? "drop.fill" : "xmark.octagon.fill")
                                 Spacer()
                                 Text("+\(kind.strokeCost)").monospacedDigit()
@@ -721,9 +738,9 @@ private struct MarkSheet: View {
                         .disabled(full)
                     }
                 } header: {
-                    Text(field.displayName)
+                    Text(LocalizedStringKey(field.displayName))
                 } footer: {
-                    Text(full ? "Limit reached for this hole." : "Adds one shot plus the penalty shown.")
+                    Text(LocalizedStringKey(full ? "Limit reached for this hole." : "Adds one shot plus the penalty shown."))
                 }
                 .listRowBackground(palette.stock)
                 if field == .in100 {
@@ -750,7 +767,9 @@ private struct MarkSheet: View {
                             }
                             dismiss()
                         } label: {
-                            Label("Undo \(event.kind.shortTag) on \(marked.shortName)", systemImage: "arrow.uturn.backward")
+                            let tag = ClubL10n.text(event.kind.shortTag, locale: locale)
+                            let name = ClubL10n.text(marked.shortName, locale: locale)
+                            Label("Undo \(tag) on \(name)", systemImage: "arrow.uturn.backward")
                         }
                         .tint(palette.isMonochrome ? palette.claret : .red)
                         .listRowBackground(palette.stock)

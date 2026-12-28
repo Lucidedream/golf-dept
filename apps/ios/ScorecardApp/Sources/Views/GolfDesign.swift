@@ -113,9 +113,10 @@ extension ArchivedRoundEntry {
 }
 
 extension CardEdition {
-    var imprint: String {
-        let name = ClubTheme(rawValue: themeID)?.title ?? "Clubhouse"
-        return "\(name) · No. \(String(format: "%04d", number))"
+    func imprint(locale: Locale) -> String {
+        let name = ClubL10n.text(ClubTheme(rawValue: themeID)?.title ?? "Clubhouse", locale: locale)
+        let serial = String(format: "%04d", number)
+        return String(localized: "\(name) · No. \(serial)", locale: locale)
     }
 }
 
@@ -408,11 +409,11 @@ extension GolfField {
 
 extension GolfPlayerScore {
     /// Penalties and bunker on a hole as plain words: "H", "OB ×2", "Bunker".
-    func markNotes(hole: Int) -> [String] {
+    func markNotes(hole: Int, locale: Locale = .current) -> [String] {
         var notes: [String] = [(GolfPenaltyKind.hazard, hazards(hole: hole)), (.ob, obs(hole: hole))]
             .filter { $0.1 > 0 }
             .map { $0.1 == 1 ? $0.0.shortTag : "\($0.0.shortTag) ×\($0.1)" }
-        if hole < bunkers.count && bunkers[hole] { notes.append("Bunker") }
+        if hole < bunkers.count && bunkers[hole] { notes.append(ClubL10n.text("Bunker", locale: locale)) }
         return notes
     }
 }
@@ -420,6 +421,7 @@ extension GolfPlayerScore {
 /// A hole score inside its outlines. Outlines mean score and nothing else.
 struct ScoreMark: View {
     @Environment(\.clubPalette) private var palette
+    @Environment(\.locale) private var locale
     let gross: Int
     let par: Int?
     let side: CGFloat
@@ -443,7 +445,7 @@ struct ScoreMark: View {
         .frame(width: side, height: side)
         .foregroundStyle(markInk)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(GolfScoreMark.spokenScore(gross: gross, par: par))
+        .accessibilityLabel(GolfScoreMark.localizedSpokenScore(gross: gross, par: par, locale: locale))
     }
 
     private var markInk: Color {

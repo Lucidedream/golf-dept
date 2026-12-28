@@ -17,13 +17,36 @@ public extension GolfRound {
     }
 }
 
+public enum Caddie: String, CaseIterable, Codable, Sendable {
+    case hound = "Hound"
+    case whippet = "Whippet"
+
+    public static let preferenceKey = "defaultCaddie"
+
+    public static func preferred(in defaults: UserDefaults = .standard) -> Self {
+        defaults.string(forKey: preferenceKey).flatMap(Self.init(rawValue:)) ?? .hound
+    }
+}
+
 public struct ParOptions: Codable, Equatable, Sendable {
+    public var caddie: Caddie
     public var slot = 0
     public var speak = false
     public var briefings = true
     public var feedback = true
 
-    public init() {}
+    public init(caddie: Caddie = .hound) {
+        self.caddie = caddie
+    }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        caddie = try values.decodeIfPresent(Caddie.self, forKey: .caddie) ?? .hound
+        slot = try values.decode(Int.self, forKey: .slot)
+        speak = try values.decode(Bool.self, forKey: .speak)
+        briefings = try values.decode(Bool.self, forKey: .briefings)
+        feedback = try values.decode(Bool.self, forKey: .feedback)
+    }
 }
 
 /// Round indices, not the course's printed numbers, define forward progress.

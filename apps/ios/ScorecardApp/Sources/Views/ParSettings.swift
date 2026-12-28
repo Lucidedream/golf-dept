@@ -37,14 +37,19 @@ struct ParConnection: Codable {
 
 struct ParSettings: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
     @State private var enabled = false
     @State private var endpoint = ""
     @State private var token = ""
-    @State private var error: String?
+    @State private var error: LocalizedStringKey?
     let saved: () -> Void
 
     var body: some View {
         Form {
+            if locale.language.languageCode == .chinese {
+                Text("Caddie advice, chat replies, spoken feedback and dictation are available in English only.")
+                    .font(.subheadline)
+            }
             Section {
                 Toggle("Online chat", isOn: $enabled)
             } footer: {
