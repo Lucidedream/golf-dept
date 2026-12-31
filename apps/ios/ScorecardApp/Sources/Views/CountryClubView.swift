@@ -34,6 +34,22 @@ struct CountryClubView: View {
                 EstateMap(club: club, season: season, stop: $stop)
                 Text("Tap a numbered tee, flag or building. Pinch to zoom, then drag to explore.")
                     .font(.footnote).foregroundStyle(palette.graphite)
+                NavigationLink {
+                    LivingBellwickView(club: club, season: season)
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(decorative: "ClubCart").resizable().scaledToFit().frame(width: 58)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Living Bellwick").font(palette.displayFont(.title3))
+                            Text("Manage the club or play No. 17. Game only.")
+                                .font(.footnote).foregroundStyle(palette.graphite)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.forward").accessibilityHidden(true)
+                    }
+                    .padding(12).golfSurface(palette, textured: true)
+                }
+                .buttonStyle(.plain)
                 HStack {
                     GolfMetric("Holes", "\(club.course.holeCount)")
                     GolfMetric("Par", "\(club.course.defaultPar)")
@@ -114,12 +130,12 @@ struct CountryClubView: View {
             Text("Meet the members").font(palette.displayFont(.title2))
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {
-                    ForEach(Member.all, id: \.hole) { member in
+                    ForEach(BellwickMember.allCases) { member in
                         Button { stop = .hole(member.hole - 1) } label: {
                             VStack(spacing: 6) {
                                 member.figure(in: palette.theme).resizable().scaledToFit()
                                     .frame(width: 112, height: 109).accessibilityHidden(true)
-                                Text(member.name).font(.club(.headline))
+                                Text(member.rawValue).font(.club(.headline))
                                     .lineLimit(1).minimumScaleFactor(0.75)
                                 Text("Hole \(member.hole)").clubLabel().foregroundStyle(palette.graphite)
                             }
@@ -186,37 +202,23 @@ struct CountryClubView: View {
     }
 }
 
-private struct Member {
-    enum Character {
-        case number(ParCharacter)
-        case score(ScoreReaction.Character)
-        case caddie(Caddie)
-    }
-
-    let name: String
-    let character: Character
-    let hole: Int
-
-    init(_ name: String, _ character: Character, _ hole: Int) {
-        self.name = name
-        self.character = character
-        self.hole = hole
-    }
-
-    static let all = [
-        Member("Par", .score(.par), 18), Member("Hound", .caddie(.hound), 9), Member("Whippet", .caddie(.whippet), 6),
-        Member("Par 3", .number(.three), 17), Member("Par 4", .number(.four), 1), Member("Par 5", .number(.five), 2),
-        Member("Albatross", .score(.albatross), 15), Member("Eagle", .score(.eagle), 3), Member("Birdie", .score(.birdie), 7),
-        Member("Bogey", .score(.bogey), 5), Member("Double Bogey", .score(.doubleBogey), 11),
-        Member("Triple Bogey", .score(.tripleBogey), 4), Member("Quadruple Bogey", .score(.quadrupleBogey), 13),
-        Member("Double Par", .score(.doublePar), 12)
-    ]
-
+extension BellwickMember {
     func figure(in theme: ClubTheme) -> Image {
-        switch character {
-        case .number(let par): par.figure(in: theme)
-        case .score(let score): score.figure(in: theme)
-        case .caddie(let caddie): caddie.figure(in: theme)
+        switch self {
+        case .three: ParCharacter.three.figure(in: theme)
+        case .four: ParCharacter.four.figure(in: theme)
+        case .five: ParCharacter.five.figure(in: theme)
+        case .hound: Caddie.hound.figure(in: theme)
+        case .whippet: Caddie.whippet.figure(in: theme)
+        case .par: ScoreReaction.Character.par.figure(in: theme)
+        case .albatross: ScoreReaction.Character.albatross.figure(in: theme)
+        case .eagle: ScoreReaction.Character.eagle.figure(in: theme)
+        case .birdie: ScoreReaction.Character.birdie.figure(in: theme)
+        case .bogey: ScoreReaction.Character.bogey.figure(in: theme)
+        case .doubleBogey: ScoreReaction.Character.doubleBogey.figure(in: theme)
+        case .tripleBogey: ScoreReaction.Character.tripleBogey.figure(in: theme)
+        case .quadrupleBogey: ScoreReaction.Character.quadrupleBogey.figure(in: theme)
+        case .doublePar: ScoreReaction.Character.doublePar.figure(in: theme)
         }
     }
 }
@@ -230,7 +232,7 @@ private struct HoleWalk: View {
 
     var body: some View {
         let hole = club.holes[index]
-        let member = Member.all.first { $0.hole == index + 1 }
+        let member = BellwickMember.allCases.first { $0.hole == index + 1 }
         ScrollView {
             VStack(spacing: 16) {
                 Text(hole.name).font(palette.displayFont(.title))
@@ -240,7 +242,7 @@ private struct HoleWalk: View {
                     VStack {
                         if let member {
                             member.figure(in: palette.theme).resizable().scaledToFit()
-                            Text(member.name).font(.caption.bold()).multilineTextAlignment(.center)
+                            Text(member.rawValue).font(.caption.bold()).multilineTextAlignment(.center)
                         } else {
                             ParCharacter(par: hole.par).figure(in: palette.theme).resizable().scaledToFit()
                             Text(verbatim: "Par \(hole.par)").font(.caption.bold())

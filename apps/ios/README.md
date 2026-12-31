@@ -295,6 +295,38 @@ to regenerate the maps, guides, rooms and equipment. The cart-barn kit uses
 the `ClubWordmark` and `ClubOystercatcher` SVGs in the app catalog as inputs.
 The terrace is generated separately by `tools/golf_bellwick_terrace.py`.
 
+### Living Bellwick
+
+Open **Explore Bellwick → Living Bellwick** for the optional management game.
+It opens on No. 17, where Par 3 practices while Hound and Whippet arrive.
+Tap the requests to rake the crescent or roll the shoulder. The first change
+shortens the bunker recovery and encourages Whippet to try a longer carry
+on the next visit; the second adds four yards of roll to Hound's low line.
+Choose **Estate map** to see all 18 holes. Drag to pan, pinch or use the zoom buttons, and use the
+camera shortcuts for the whole course, pavilion or No. 17. Tap the club name
+to change its name, motto or emblem. Tap a tee or flag to prepare a hole or
+pair scenery, and tap a member to see their activity and open their profile.
+Six visitors play each day, moving on to putting practice and tea before the
+last cart returns at 3:45. Pause the day or use **Next stop** to step through
+it. VoiceOver, Reduce Motion, Low Power Mode and disabled Seasonal Effects
+use manual progression.
+
+At **Play or coach at No. 17**, play as a visitor or choose a member. Adjust
+aim and carry for the illustrated wind, then putt and ring the bell. The
+camera cuts to the green for each putt. Choose a distance as a visitor, or
+watch the member play out the hole. A miss leaves a new distance to the cup.
+The shoulder, bunker and pin settings affect both visitors and lessons.
+Club identity and estate progress live in `Application Support/bellwick-living.json`,
+not in `Documents/golf/`. The game never starts a scored round, changes the
+Bellwick course card or writes to history or X4 exports.
+
+`python3 tools/golf_bellwick_estate.py` regenerates the four projected ground
+plates, grove coordinates and upright artwork with the same local routing
+revision and tools as the printed map. The game uses the original course
+coordinates for interaction and projects them with `EstateCamera`.
+`python3 tools/golf_pendulum_scene.py` regenerates the four No. 17 scenes
+using the same dependencies and the yardage plan's green and bunker contours.
+
 ## Hole reactions
 
 Leave a scored hole or confirm **Finish Round** to see a short foreground

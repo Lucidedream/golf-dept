@@ -55,13 +55,13 @@ struct OpeningPutt: View {
 }
 
 /// Draws one moment of the putt. Par and the ball share artwork units, with the cup at (1300, 1100).
-private struct PuttScene {
+struct PuttScene {
     // Seconds from the first frame.
     static let takeaway = 0.35, downswing = 0.95, impact = 1.2, followThrough = 1.5
     static let zoom = 1.8, drop = 2.75, sunk = 2.9, duration = 3.4
     private static let parOffset = -360.0
     // The putter face ends at x 612.5 including its outline; the ball's outer radius is 22.5.
-    private static let addressX = parOffset + 635
+    static let addressX = parOffset + 635
     private static let pinHeight = 1040.0
 
     static let paper = Color(hex: 0xFEF9F5)
@@ -92,7 +92,8 @@ private struct PuttScene {
         }
     }
 
-    private let ink, sleeve, flag: Color
+    let sky, flag: Color
+    private let ink, sleeve: Color
     private let body, putter: Image
     private let hasSunglasses: Bool
     private let weather: PuttWeather
@@ -102,7 +103,8 @@ private struct PuttScene {
         ink = Color(hex: look.ink)
         sleeve = Color(hex: look.sleeve)
         flag = Color(hex: look.flag)
-        weather = PuttWeather(season: season, sky: Color(hex: Self.look(for: season).sky))
+        sky = Color(hex: Self.look(for: season).sky)
+        weather = PuttWeather(season: season, sky: sky)
         body = Image(decorative: "Par3Body\(look.suffix)")
         putter = Image(decorative: "Par3Putter\(look.suffix)")
         hasSunglasses = look.sunglasses
@@ -121,7 +123,7 @@ private struct PuttScene {
     }
 
     /// Putter angle in degrees. Positive is behind the ball.
-    private static func swing(_ time: Double) -> Double {
+    static func swing(_ time: Double) -> Double {
         if time < downswing {
             return 17 * smooth(progress(time, takeaway, downswing - 0.05))
         }
@@ -133,12 +135,16 @@ private struct PuttScene {
     }
 
     /// Center and radius of the ball. The roll slows toward the hole along a gentle break.
-    private static func ball(_ time: Double) -> (center: CGPoint, radius: Double) {
+    private static func ball(_ time: Double, miss: CGPoint? = nil, offset: Double = 0) -> (center: CGPoint, radius: Double) {
         let u = 1 - pow(1 - progress(time, impact, drop), 1.7)
         func along(_ a: Double, _ b: Double, _ c: Double) -> Double {
             (1 - u) * (1 - u) * a + 2 * (1 - u) * u * b + u * u * c
         }
-        return (CGPoint(x: along(addressX, 790, 1300), y: along(1114, 1210, 1100)), mix(20, 18, u))
+        let end = miss ?? CGPoint(x: 1300, y: 1100)
+        let start = addressX + offset
+        let bend = miss == nil ? 790 + offset / 2 : (start + end.x) / 2
+        let breakY = 1114 + 96 * min(1, abs(end.x - start) / (1300 - addressX))
+        return (CGPoint(x: along(start, bend, end.x), y: along(1114, breakY, end.y)), mix(20, 18, u))
     }
 
     func draw(in context: GraphicsContext, size: CGSize, time: Double) {
@@ -201,7 +207,7 @@ private struct PuttScene {
         StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round)
     }
 
-    private func drawHole(in context: GraphicsContext, time: Double) {
+    func drawHole(in context: GraphicsContext, time: Double, rectangular: Bool = false, holed: Bool = true) {
         context.fill(Self.ellipse(1300, 1100, 60, 20.5), with: .color(Color(hex: 0xEEF0E4)))
         context.fill(Self.cup, with: .color(Color(hex: 0x14251B)))
         let shadow = Path { path in
@@ -219,10 +225,13 @@ private struct PuttScene {
 
         // The flag shakes when the putt drops.
         let since = max(0, time - Self.sunk)
-        let wave = weather.flagWave(at: time) + sin(since * 22) * 18 * exp(-since * 4)
+        let shake = holed ? sin(since * 22) * 18 * exp(-since * 4) : 0
+        let wave = weather.flagWave(at: time) + shake
         let pennant = Path { path in
             path.move(to: CGPoint(x: 1300, y: top + 2))
-            path.addQuadCurve(to: CGPoint(x: 1510, y: top + 66 + wave), control: CGPoint(x: 1400, y: top - 5 + wave))
+            path.addQuadCurve(to: CGPoint(x: 1510, y: top + (rectangular ? 2 : 66) + wave),
+                              control: CGPoint(x: 1400, y: top - 5 + wave))
+            if rectangular { path.addLine(to: CGPoint(x: 1510, y: top + 138 + wave)) }
             path.addQuadCurve(to: CGPoint(x: 1300, y: top + 138), control: CGPoint(x: 1400, y: top + 92 - wave * 0.4))
             path.closeSubpath()
         }
@@ -230,9 +239,9 @@ private struct PuttScene {
         context.stroke(pennant, with: .color(ink), style: Self.stroke(11))
     }
 
-    private func drawPar3(in stage: GraphicsContext, time: Double) {
+    func drawPar3(in stage: GraphicsContext, time: Double, miss: CGPoint? = nil, offset: Double = 0) {
         var context = stage
-        context.translateBy(x: Self.parOffset, y: 0)
+        context.translateBy(x: Self.parOffset + offset, y: 0)
         context.fill(Self.ellipse(640, 1088, 330, 27), with: .color(Self.shade.opacity(0.3)))
         let rect = CGRect(x: 290, y: -150, width: 710, height: 1260)
         let angle = Angle.degrees(Self.swing(time)).radians
@@ -249,8 +258,8 @@ private struct PuttScene {
         torso.concatenate(rock)
         torso.draw(body, in: rect)
         if !hasSunglasses {
-            let target = Self.ball(time).center
-            let local = CGPoint(x: target.x - Self.parOffset, y: target.y)
+            let target = Self.ball(time, miss: miss, offset: offset).center
+            let local = CGPoint(x: target.x - Self.parOffset - offset, y: target.y)
             drawPupils(in: torso, target: local.applying(rock.inverted()))
         }
 
@@ -290,15 +299,15 @@ private struct PuttScene {
         }
     }
 
-    private func drawBall(in context: GraphicsContext, time: Double) {
-        guard time < Self.sunk else { return }
-        let (spot, radius) = Self.ball(time)
+    func drawBall(in context: GraphicsContext, time: Double, miss: CGPoint? = nil, offset: Double = 0) {
+        guard miss != nil || time < Self.sunk else { return }
+        let (spot, radius) = Self.ball(time, miss: miss, offset: offset)
         let x = Double(spot.x)
-        let fall = Self.progress(time, Self.drop, Self.sunk)
+        let fall = miss == nil ? Self.progress(time, Self.drop, Self.sunk) : 0
         let y = Double(spot.y) + 56 * fall * fall
 
         var layer = context
-        if time >= Self.drop {
+        if miss == nil && time >= Self.drop {
             // Hide the ball behind the front lip of the cup.
             var opening = Self.cup
             opening.addRect(CGRect(x: 1200, y: 900, width: 200, height: 200))
@@ -316,7 +325,7 @@ private struct PuttScene {
 
         // The dimples rotate with the roll.
         layer.translateBy(x: x, y: y)
-        layer.rotate(by: .radians((x - Self.addressX) / (1300 - Self.addressX) * 16 * .pi))
+        layer.rotate(by: .radians((x - Self.addressX - offset) / (1300 - Self.addressX) * 16 * .pi))
         layer.scaleBy(x: radius / 25, y: radius / 25)
         layer.fill(Self.dimples, with: .color(Color(hex: 0x465A5A).opacity(0.2)))
     }
