@@ -694,7 +694,7 @@
 "Manage the club or play No. 17. Game only." = "Manage the club or play No. 17. Game only.";
 "Tap a member to visit, a tee to tend, or a building for facilities." = "Tap a member to visit, a tee to tend, or a building for facilities.";
 "Play or coach at No. 17" = "Play or coach at No. 17";
-"Tend a hole" = "Tend a hole";
+"Design or tend a hole" = "Design or tend a hole";
 "Facilities" = "Facilities";
 "Game progress is separate from your scorecards." = "Game progress is separate from your scorecards.";
 "Cannot open the estate" = "Cannot open the estate";
@@ -797,3 +797,36 @@
 "To the cup · %lld ft" = "To the cup · %lld ft";
 "%lld ft" = "%lld ft";
 "Putt · %lld ft" = "Putt · %lld ft";
+
+/* Hole workshop */
+"Design a hole" = "Design a hole";
+"Hole workshop" = "Hole workshop";
+"Undo changes" = "Undo changes";
+"Scenery" = "Scenery";
+"Fee" = "Fee";
+"Upkeep" = "Upkeep";
+"Tee" = "Tee";
+"Cup" = "Cup";
+"Rough" = "Rough";
+"Green" = "Green";
+"Pond" = "Pond";
+"Pine" = "Pine";
+"Heather" = "Heather";
+"Hole plan" = "Hole plan";
+"Row %lld, column %lld" = "Row %lld, column %lld";
+"%lld dues" = "%lld dues";
+"Island green" = "Island green";
+"Great dune" = "Great dune";
+"Pine avenue" = "Pine avenue";
+"Heather dunes" = "Heather dunes";
+"Try water all around a green, four joined bunkers, a pine avenue, or heather beside sand." = "Try water all around a green, four joined bunkers, a pine avenue, or heather beside sand.";
+"Try it free" = "Try it free";
+"Build · %lld dues" = "Build · %lld dues";
+"Open to today’s visitors" = "Open to today’s visitors";
+"Visitors return tomorrow" = "Visitors return tomorrow";
+"You have %lld dues. Visitors play the hole you have built, not the plan." = "You have %lld dues. Visitors play the hole you have built, not the plan.";
+"Skip to the result" = "Skip to the result";
+"Picked up" = "Picked up";
+"Fees %lld · Upkeep %lld · Goodwill %lld" = "Fees %lld · Upkeep %lld · Goodwill %lld";
+"A free trial. No dues or goodwill change hands." = "A free trial. No dues or goodwill change hands.";
+"Back to the plan" = "Back to the plan";

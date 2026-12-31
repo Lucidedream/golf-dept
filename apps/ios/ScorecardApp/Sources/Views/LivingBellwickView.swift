@@ -17,6 +17,7 @@ struct LivingBellwickView: View {
     @State private var sheet: EstateSheet?
     @State private var inspected: BellwickMember?
     @State private var atPendulum = true
+    @State private var designing = false
     @State private var paused = false
     @State private var loaded = false
     @State private var failed = false
@@ -25,7 +26,7 @@ struct LivingBellwickView: View {
     @State private var previous: LivingBellwick.Ledger?
     private let store = BellwickStore()
 
-    private var running: Bool { loaded && effects && !voiceOver && !paused && sheet == nil && !failed }
+    private var running: Bool { loaded && effects && !voiceOver && !paused && sheet == nil && !designing && !failed }
 
     var body: some View {
         ZStack {
@@ -103,6 +104,11 @@ struct LivingBellwickView: View {
             .presentationDetents(sheet == .play ? [.large] : [.medium, .large])
             .presentationDragIndicator(.visible)
         }
+        // A full screen keeps drawing strokes from dragging a sheet away.
+        .fullScreenCover(isPresented: $designing) {
+            NavigationStack { HoleWorkshopView(game: $game, season: season) }
+                .tint(palette.accent)
+        }
         .safeAreaInset(edge: .bottom) {
             if failed && loaded {
                 HStack {
@@ -154,11 +160,16 @@ struct LivingBellwickView: View {
                 tool(atPendulum ? "Estate map" : "Hole 17", atPendulum ? "map.fill" : "flag.fill")
             }
             Menu {
+                Button("Design a hole", systemImage: "pencil.and.ruler") {
+                    inspected = nil
+                    designing = true
+                }
+                Divider()
                 ForEach(club.holes.indices, id: \.self) { i in
                     let title = "\(i + 1). \(club.holes[i].name)"
                     Button(title) { sheet = .hole(i + 1) }
                 }
-            } label: { tool("Tend a hole", "leaf.fill") }
+            } label: { tool("Design or tend a hole", "leaf.fill") }
             Button { sheet = .rooms } label: { tool("Facilities", "building.columns.fill") }
             Button { sheet = .roster } label: { tool("Meet the members", "person.2.fill") }
             Button { sheet = .play } label: {

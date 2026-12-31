@@ -32,6 +32,7 @@
 		E35CF8529A23420E9375A103 /* EstateMap.swift in Sources */ = {isa = PBXBuildFile; fileRef = E35CF8529A23420E9375A104 /* EstateMap.swift */; };
 		48BB1C43DB16418C9ED8BBC1 /* LivingBellwickView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48BB1C43DB16418C9ED8BBC2 /* LivingBellwickView.swift */; };
 		48BB1C43DB16418C9ED8BBC3 /* PendulumView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48BB1C43DB16418C9ED8BBC4 /* PendulumView.swift */; };
+		7D1E5A60C3B24F0E9A4417C3 /* HoleWorkshopView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D1E5A60C3B24F0E9A4417C4 /* HoleWorkshopView.swift */; };
 		48BB1C43DB16418C9ED8BBC5 /* PendulumScene.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48BB1C43DB16418C9ED8BBC6 /* PendulumScene.swift */; };
 		5821E6E224F448419F3767A3 /* HistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07410A20581747D4A7106827 /* HistoryView.swift */; };
 		62991090AECC46E186F14A0C /* CoursesAndImportViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00740000898C49CEB57C1875 /* CoursesAndImportViews.swift */; };
@@ -73,6 +74,7 @@
 		E35CF8529A23420E9375A104 /* EstateMap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EstateMap.swift; sourceTree = "<group>"; };
 		48BB1C43DB16418C9ED8BBC2 /* LivingBellwickView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LivingBellwickView.swift; sourceTree = "<group>"; };
 		48BB1C43DB16418C9ED8BBC4 /* PendulumView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PendulumView.swift; sourceTree = "<group>"; };
+		7D1E5A60C3B24F0E9A4417C4 /* HoleWorkshopView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoleWorkshopView.swift; sourceTree = "<group>"; };
 		48BB1C43DB16418C9ED8BBC6 /* PendulumScene.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PendulumScene.swift; sourceTree = "<group>"; };
 		555C54AA61844B2A880E273E /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		61E2E417022B4878A940B41B /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
@@ -132,6 +134,7 @@
 				48BB1C43DB16418C9ED8BBC2 /* LivingBellwickView.swift */,
 				48BB1C43DB16418C9ED8BBC4 /* PendulumView.swift */,
 				48BB1C43DB16418C9ED8BBC6 /* PendulumScene.swift */,
+				7D1E5A60C3B24F0E9A4417C4 /* HoleWorkshopView.swift */,
 				6A447AB641F643D294C5BB37 /* ScorecardTableView.swift */,
 				07410A20581747D4A7106827 /* HistoryView.swift */,
 				4AECB84A20644AF1BCA05769 /* StatisticsAndTrendsViews.swift */,
@@ -279,6 +282,7 @@
 				48BB1C43DB16418C9ED8BBC1 /* LivingBellwickView.swift in Sources */,
 				48BB1C43DB16418C9ED8BBC3 /* PendulumView.swift in Sources */,
 				48BB1C43DB16418C9ED8BBC5 /* PendulumScene.swift in Sources */,
+				7D1E5A60C3B24F0E9A4417C3 /* HoleWorkshopView.swift in Sources */,
 				9F4B1E2BAD5B4DEA8E30C4FF /* ScorecardTableView.swift in Sources */,
 				5821E6E224F448419F3767A3 /* HistoryView.swift in Sources */,
 				C8FD95F92B414EBFA7E446BF /* StatisticsAndTrendsViews.swift in Sources */,

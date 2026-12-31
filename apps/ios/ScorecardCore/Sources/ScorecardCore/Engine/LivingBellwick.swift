@@ -120,6 +120,33 @@ public struct LivingBellwick: Codable, Equatable, Sendable {
         public fileprivate(set) var grounds = 8
     }
 
+    /// The hole on the drawing board, the one in play and the last day a group visited.
+    public struct Workshop: Codable, Equatable, Sendable {
+        public fileprivate(set) var plan = HoleDesign()
+        public fileprivate(set) var built = HoleDesign()
+        public fileprivate(set) var hosted = 0
+
+        public var cost: Int { plan.cost(from: built) }
+    }
+
+    /// How a group's day on the designed hole went.
+    public struct Outing: Equatable, Sendable {
+        public struct Guest: Equatable, Sendable, Identifiable {
+            public let member: BellwickMember
+            public let visit: HoleDesign.Visit
+            public let enjoyment: Int
+            public var hearts: Int { HoleDesign.hearts(for: enjoyment) }
+            public var id: BellwickMember { member }
+        }
+
+        public let guests: [Guest]
+        /// Guests who leave without a heart get their money back.
+        public var fees: Int { guests.filter { $0.hearts > 0 }.count * fee }
+        public let fee: Int
+        public let upkeep: Int
+        public var goodwill: Int { guests.reduce(0) { $0 + $1.hearts } }
+    }
+
     public private(set) var identity = Identity()
     public private(set) var day = 1
     public private(set) var phase = Phase.walk
@@ -128,6 +155,8 @@ public struct LivingBellwick: Codable, Equatable, Sendable {
     private var holes = Array(repeating: Grounds(), count: 18)
     private var lounge = Facility()
     private var puttingGreen = Facility()
+    // Optional so that an estate saved before the workshop opened still loads.
+    private var drawingBoard: Workshop?
 
     public init() {}
 
@@ -278,8 +307,68 @@ public struct LivingBellwick: Codable, Equatable, Sendable {
         return shot
     }
 
+    // MARK: Hole workshop
+
+    public var workshop: Workshop { drawingBoard ?? Workshop() }
+
+    /// Keeps the drawing without charging for it.
+    public mutating func sketch(_ plan: HoleDesign) {
+        guard plan.valid, plan != workshop.plan else { return }
+        var next = workshop
+        next.plan = plan
+        drawingBoard = next
+    }
+
+    @discardableResult
+    public mutating func buildPlan() -> Bool {
+        var next = workshop
+        let cost = next.cost
+        guard cost > 0, ledger.dues >= cost else { return false }
+        ledger.dues -= cost
+        next.built = next.plan
+        drawingBoard = next
+        return true
+    }
+
+    /// One group a day pays to play. Trying a plan is always free.
+    public var canHost: Bool { workshop.hosted < day }
+
+    public func tryPlan(_ member: BellwickMember, attempt: Int) -> Outing.Guest {
+        guest(member, on: workshop.plan, seed: UInt64(truncatingIfNeeded: attempt) &+ 1_000)
+    }
+
+    public mutating func host() -> Outing? {
+        guard canHost else { return nil }
+        var next = workshop
+        let hole = next.built
+        let outing = Outing(guests: visitors.map { guest($0, on: hole, seed: UInt64(day)) },
+                            fee: hole.fee, upkeep: hole.upkeep)
+        // A hole that costs more than it earns uses up savings, never more.
+        ledger.dues = max(0, ledger.dues + outing.fees - outing.upkeep)
+        ledger.goodwill += outing.goodwill
+        for guest in outing.guests {
+            guard let index = residents.firstIndex(where: { $0.member == guest.member }) else { continue }
+            residents[index].enjoy(guest.hearts * 2)
+        }
+        next.hosted = day
+        drawingBoard = next
+        return outing
+    }
+
+    private func guest(_ member: BellwickMember, on hole: HoleDesign, seed: UInt64) -> Outing.Guest {
+        let player = resident(member)
+        let golfer = HoleDesign.Golfer(carry: player.carry, control: player.control, putting: player.putting)
+        let visit = hole.play(golfer, seed: seed &* 100 &+ UInt64(member.hole))
+        return Outing.Guest(member: member, visit: visit, enjoyment: hole.enjoyment(of: golfer, visit: visit))
+    }
+
     public mutating func ringBell() {
         ledger.goodwill += layout(17).furnishing == .bell ? 3 : 1
+    }
+
+    private var workshopValid: Bool {
+        guard let board = drawingBoard else { return true }
+        return board.plan.valid && board.built.valid && (0...day).contains(board.hosted)
     }
 
     var valid: Bool {
@@ -290,6 +379,6 @@ public struct LivingBellwick: Codable, Equatable, Sendable {
             }
         } && [lounge, puttingGreen].allSatisfy {
             (1...4).contains($0.quality) && (2...6).contains($0.capacity) && (0...6 * day).contains($0.visits)
-        } && [ledger.dues, ledger.goodwill, ledger.grounds].allSatisfy { (0...Int.max / 2).contains($0) }
+        } && [ledger.dues, ledger.goodwill, ledger.grounds].allSatisfy { (0...Int.max / 2).contains($0) } && workshopValid
     }
 }

@@ -320,6 +320,15 @@ Club identity and estate progress live in `Application Support/bellwick-living.j
 not in `Documents/golf/`. The game never starts a scored round, changes the
 Bellwick course card or writes to history or X4 exports.
 
+**Design or tend a hole → Design a hole** opens the hole workshop. Tap or drag on
+the 9 × 16 grid (30 yards a tile) to lay fairway, greens, sand, water, pines and
+heather, or move the tee and cup. Drawing and **Try it free** cost nothing;
+**Build** charges only for what changed. Once a day the visitors play the built
+hole, aiming straight at the flag. They pay its fee, and guests who leave without
+a heart are refunded. Scenery, challenge and four feature pairings raise the fee,
+while mowing and raking add upkeep. [HoleDesign](ScorecardCore/Sources/ScorecardCore/Engine/HoleDesign.swift)
+holds the rules. The animation draws the same strokes it scores.
+
 `python3 tools/golf_bellwick_estate.py` regenerates the four projected ground
 plates, grove coordinates and upright artwork with the same local routing
 revision and tools as the printed map. The game uses the original course
