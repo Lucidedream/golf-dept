@@ -166,6 +166,7 @@ struct CoursesView: View {
 
 struct CourseTeeInfoView: View {
     @Environment(\.clubPalette) private var palette
+    @Environment(AppState.self) private var appState
     let course: GolfCourse
     @State private var selectedNine = 0
     @State private var selectedTeeIndex = 0
@@ -190,6 +191,17 @@ struct CourseTeeInfoView: View {
             }
 
             List {
+                Section("Course History") {
+                    ForEach(appState.playerGroups) { group in
+                        NavigationLink {
+                            GolferCourseHistoryView(golfer: group.name, courseName: course.name)
+                        } label: {
+                            Text(verbatim: group.name)
+                        }
+                    }
+                    Text("Choose a golfer to view only their saved course and hole results.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
                 Section("Summary — \(nine.name)") {
                     HStack {
                         Text("Par")

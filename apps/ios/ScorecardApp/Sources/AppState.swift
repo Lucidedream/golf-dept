@@ -12,6 +12,7 @@ final class AppState {
     let store: GolfLocalStore
     let voice = ParVoice()
     var chats: ParChatHistory
+    var coaching: CaddieCoachingStore
     private let parStore: ParRoundStore
     private(set) var par: ParRound?
     private(set) var briefing: String?
@@ -26,6 +27,9 @@ final class AppState {
     var courses: [GolfCourse] = []
     var recentCourses: [GolfCourse] = []
     var playerGroups: [PlayerHistoryGroup] = []
+    private(set) var performanceProfiles: [String: GolfPerformanceProfile] = [:]
+    private(set) var evidenceRevision = UUID()
+    private var evidenceDay: UInt16?
     var lastError: String?
     var locale = ClubLanguage.system.locale()
 
@@ -34,6 +38,7 @@ final class AppState {
     init(store: GolfLocalStore = .defaultDocumentsStore(), support: URL = .applicationSupportDirectory) {
         self.store = store
         chats = ParChatHistory(directory: support)
+        coaching = CaddieCoachingStore(directory: support)
         parStore = ParRoundStore(directory: support, active: store.activeRoundURL)
         reactionStore = ScoreReaction.History.Store(directory: support, active: store.activeRoundURL)
         reloadAll()
@@ -49,6 +54,34 @@ final class AppState {
         courses = store.listCourses()
         recentCourses = store.recentCourses(limit: 5, archived: archivedRounds, courses: courses)
         playerGroups = store.playerHistoryGroups(archived: archivedRounds)
+        refreshProfiles()
+    }
+
+    func refreshProfilesIfNeeded() {
+        if evidenceDay != GolfDateCodec.today(calendar: Calendar(identifier: .gregorian)) { refreshProfiles() }
+    }
+
+    private func refreshProfiles() {
+        evidenceDay = GolfDateCodec.today(calendar: Calendar(identifier: .gregorian))
+        performanceProfiles = playerGroups.reduce(into: [:]) { profiles, history in
+            profiles[history.name] = GolfPerformanceProfile(history: history)
+        }
+        evidenceRevision = UUID()
+    }
+
+    func performanceProfile(for golfer: String?) -> GolfPerformanceProfile? {
+        guard let golfer else { return nil }
+        return performanceProfiles[golfer]
+    }
+
+    func coachingEvidence(_ plan: CoachingPlan, golfer: String?) -> CoachingEvidence {
+        CoachingEvidence(plan: plan, golfer: golfer, profile: performanceProfile(for: golfer))
+    }
+
+    func coachingProgress(for golfer: String?) -> CoachingProgress {
+        let plans = coaching.plans(for: golfer)
+        return CoachingProgress(plans: plans, evidence: Dictionary(uniqueKeysWithValues:
+            plans.suffix(CoachingProgress.planLimit).map { ($0.id, coachingEvidence($0, golfer: golfer)) }))
     }
 
     func startNewRound(_ round: GolfRound, caddie: ParOptions? = nil) {
@@ -136,6 +169,16 @@ final class AppState {
         if par != nil { parStore.save(par) }
     }
 
+    func setParCaddie(_ caddie: Caddie) {
+        guard par != nil, par?.options.caddie != caddie else { return }
+        voice.stopSpeaking()
+        par?.options.caddie = caddie
+        parStore.save(par)
+        if briefing != nil, let round = activeRound {
+            prepareBriefing(round)
+        }
+    }
+
     func speakBriefing() {
         guard pendingBriefing, let briefing, let par, let round = activeRound else { return }
         pendingBriefing = false
@@ -149,7 +192,7 @@ final class AppState {
 
     private func prepareBriefing(_ round: GolfRound) {
         guard let par else { return }
-        briefing = ParAdvice.briefing(round, slot: par.options.slot)
+        briefing = ParAdvice.briefing(round, slot: par.options.slot, caddie: par.options.caddie)
         pendingBriefing = true
     }
 

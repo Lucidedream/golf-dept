@@ -3,7 +3,6 @@ and rsvg-convert. The separate golf_almanac_posters.py prints the landscapes.
 """
 
 import io
-import json
 import subprocess
 
 from PIL import Image, ImageChops
@@ -257,15 +256,7 @@ def render():
     for key in KITS:
         figure = character(layers, key)
         icon = crop_icon(figure,key)
-        name = key+"Icon"
-        dest = CATALOG/f"{name}.appiconset"
-        dest.mkdir(exist_ok=True)
         icon = icon.quantize(colors=192, dither=Image.Dither.NONE).convert("RGB")
-        icon.save(dest/f"{name}.png", optimize=True)
-        (dest/"Contents.json").write_text(json.dumps({
-            "images":[{"filename":name+".png","idiom":"universal","platform":"ios","size":"1024x1024"}],
-            "info":{"author":"xcode","version":1}
-        },indent=2)+"\n")
         save_image("ParPortrait"+key,icon.resize((384,384),LANCZOS))
         body = figure.crop(figure.getbbox())
         body.thumbnail((620,720),LANCZOS)

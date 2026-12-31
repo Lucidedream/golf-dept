@@ -91,7 +91,7 @@ public struct ParRound: Codable, Sendable {
         let hole = round.currentHole
         guard options.feedback, hole == round.holeCount - 1, hole != reviewedThrough, matches(round),
               round.players[options.slot].score.isEntered(hole: hole) else { return nil }
-        return ParAdvice.feedback(round, slot: options.slot, hole: hole)
+        return ParAdvice.feedback(round, slot: options.slot, hole: hole, caddie: options.caddie)
     }
 }
 

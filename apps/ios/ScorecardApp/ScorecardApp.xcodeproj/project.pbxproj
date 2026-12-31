@@ -7,6 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		CADD1E000000000000000011 /* MyGameView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CADD1E000000000000000012 /* MyGameView.swift */; };
+		CADD1E000000000000000021 /* CoachingViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = CADD1E000000000000000022 /* CoachingViews.swift */; };
+		CADD1E000000000000000031 /* CaddieDesign.swift in Sources */ = {isa = PBXBuildFile; fileRef = CADD1E000000000000000032 /* CaddieDesign.swift */; };
+		CADD1E000000000000000001 /* CaddieChatUI.swift in Sources */ = {isa = PBXBuildFile; fileRef = CADD1E000000000000000002 /* CaddieChatUI.swift */; };
 		DAFB93430000000000000001 /* ClubL10n.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAFB93430000000000000004 /* ClubL10n.swift */; };
 		DAFB93430000000000000002 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = DAFB93430000000000000005 /* Localizable.strings */; };
 		DAFB93430000000000000003 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = DAFB93430000000000000006 /* InfoPlist.strings */; };
@@ -16,6 +20,7 @@
 		FB11AC8EEA1749A5AA0BFE04 /* ParSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB11AC8EEA1749A5AA0BFF04 /* ParSettings.swift */; };
 		B87A1F6E57A64C758C7E820A /* Golf.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 86613FAF0B1F4FC0A95D760B /* Golf.xcassets */; };
 		14206CC4EC6643B38987387A /* ClubhouseTabs.swift in Sources */ = {isa = PBXBuildFile; fileRef = E50838A838C8440282A3DC1F /* ClubhouseTabs.swift */; };
+		56FB0372E2304178A7FB2B20 /* ClubSearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63836AC203C840E18947D899 /* ClubSearchView.swift */; };
 		4F4D40C853834BB9BD89DF21 /* ClubhouseView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46633BA550074D9E904CA0A3 /* ClubhouseView.swift */; };
 		5CC4AA93D09742E08FAD3521 /* BellwickTerrace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 143ED490975A446787C75ECC /* BellwickTerrace.swift */; };
 		7B2D94E16C0A4F5E9A31D801 /* GolfDesign.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B2D94E16C0A4F5E9A31D802 /* GolfDesign.swift */; };
@@ -42,6 +47,10 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		CADD1E000000000000000012 /* MyGameView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MyGameView.swift; sourceTree = "<group>"; };
+		CADD1E000000000000000022 /* CoachingViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachingViews.swift; sourceTree = "<group>"; };
+		CADD1E000000000000000032 /* CaddieDesign.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaddieDesign.swift; sourceTree = "<group>"; };
+		CADD1E000000000000000002 /* CaddieChatUI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaddieChatUI.swift; sourceTree = "<group>"; };
 		DAFB93430000000000000004 /* ClubL10n.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClubL10n.swift; sourceTree = "<group>"; };
 		DAFB93430000000000000007 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
 		DAFB93430000000000000008 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/Localizable.strings"; sourceTree = "<group>"; };
@@ -55,6 +64,7 @@
 		FB11AC8EEA1749A5AA0BFF04 /* ParSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParSettings.swift; sourceTree = "<group>"; };
 		86613FAF0B1F4FC0A95D760B /* Golf.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = ../../../shared/artwork/Golf.xcassets; sourceTree = SOURCE_ROOT; };
 		E50838A838C8440282A3DC1F /* ClubhouseTabs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClubhouseTabs.swift; sourceTree = "<group>"; };
+		63836AC203C840E18947D899 /* ClubSearchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClubSearchView.swift; sourceTree = "<group>"; };
 		46633BA550074D9E904CA0A3 /* ClubhouseView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClubhouseView.swift; sourceTree = "<group>"; };
 		143ED490975A446787C75ECC /* BellwickTerrace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BellwickTerrace.swift; sourceTree = "<group>"; };
 		00740000898C49CEB57C1875 /* CoursesAndImportViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoursesAndImportViews.swift; sourceTree = "<group>"; };
@@ -104,6 +114,10 @@
 		4F42BDB4B83A4B2A9FEB2EB2 /* Views */ = {
 			isa = PBXGroup;
 			children = (
+				CADD1E000000000000000012 /* MyGameView.swift */,
+				CADD1E000000000000000022 /* CoachingViews.swift */,
+				CADD1E000000000000000032 /* CaddieDesign.swift */,
+				CADD1E000000000000000002 /* CaddieChatUI.swift */,
 				7B2D94E16C0A4F5E9A31D802 /* GolfDesign.swift */,
 				A41D7C0E5B2F4E6F8C93D102 /* OpeningPutt.swift */,
 				A41D7C0E5B2F4E6F8C93D104 /* PuttWeather.swift */,
@@ -115,6 +129,7 @@
 				F1B867E302D443BEB879B823 /* PosterFlags.swift */,
 				F1B867E302D443BEB879B825 /* PosterDetails.swift */,
 				E50838A838C8440282A3DC1F /* ClubhouseTabs.swift */,
+				63836AC203C840E18947D899 /* ClubSearchView.swift */,
 				46633BA550074D9E904CA0A3 /* ClubhouseView.swift */,
 				143ED490975A446787C75ECC /* BellwickTerrace.swift */,
 				C2F0589465B844889A6F183C /* NewRoundView.swift */,
@@ -250,6 +265,10 @@
 				FB11AC8EEA1749A5AA0BFE01 /* ParVoice.swift in Sources */,
 				FB11AC8EEA1749A5AA0BFE02 /* ParViews.swift in Sources */,
 				FB11AC8EEA1749A5AA0BFE03 /* ParChatView.swift in Sources */,
+				CADD1E000000000000000001 /* CaddieChatUI.swift in Sources */,
+				CADD1E000000000000000011 /* MyGameView.swift in Sources */,
+				CADD1E000000000000000021 /* CoachingViews.swift in Sources */,
+				CADD1E000000000000000031 /* CaddieDesign.swift in Sources */,
 				FB11AC8EEA1749A5AA0BFE04 /* ParSettings.swift in Sources */,
 				7B2D94E16C0A4F5E9A31D801 /* GolfDesign.swift in Sources */,
 				A41D7C0E5B2F4E6F8C93D101 /* OpeningPutt.swift in Sources */,
@@ -259,6 +278,7 @@
 				F1B867E302D443BEB879B822 /* PosterFlags.swift in Sources */,
 				F1B867E302D443BEB879B824 /* PosterDetails.swift in Sources */,
 				14206CC4EC6643B38987387A /* ClubhouseTabs.swift in Sources */,
+				56FB0372E2304178A7FB2B20 /* ClubSearchView.swift in Sources */,
 				4F4D40C853834BB9BD89DF21 /* ClubhouseView.swift in Sources */,
 				5CC4AA93D09742E08FAD3521 /* BellwickTerrace.swift in Sources */,
 				7E07D12449FF4A39BD90629B /* NewRoundView.swift in Sources */,

@@ -3,13 +3,14 @@ import SwiftUI
 import UIKit
 
 private enum ClubTab: CaseIterable {
-    case home, clubhouse, settings
+    case home, clubhouse, myGame, search
 
     var title: Text {
         switch self {
         case .home: Text("Home")
         case .clubhouse: Text("Clubhouse")
-        case .settings: Text("Settings")
+        case .myGame: Text("My Game")
+        case .search: Text("Search")
         }
     }
 
@@ -17,7 +18,8 @@ private enum ClubTab: CaseIterable {
         switch self {
         case .home: Image(systemName: "house")
         case .clubhouse: Image(systemName: "building.columns")
-        case .settings: Image(systemName: "gearshape")
+        case .myGame: Image(systemName: "chart.bar")
+        case .search: Image(systemName: "magnifyingglass")
         }
     }
 
@@ -45,6 +47,7 @@ struct ClubhouseTabs: View {
 
     @State private var selection = ClubTab.home
     @State private var showingScoring = false
+    @State private var showingSettings = false
 
     var body: some View {
         tabs
@@ -85,16 +88,39 @@ struct ClubhouseTabs: View {
                 .tabItem { ClubTab.home.label }
                 .tag(ClubTab.home)
 
-            NavigationStack { ClubhouseView(today: today, onStartEdit: openScoring) }
-                .modifier(SeasonalEffects(visible: selection == .clubhouse && !showingScoring && appState.lastError == nil))
-                .modifier(TabInset(selection: $selection, openScoring: openScoring))
-                .tabItem { ClubTab.clubhouse.label }
-                .tag(ClubTab.clubhouse)
+            NavigationStack {
+                ClubhouseView(today: today, onStartEdit: openScoring)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button {
+                                showingSettings = true
+                            } label: {
+                                Label("Settings", systemImage: "gearshape")
+                                    .labelStyle(.iconOnly)
+                                    .symbolVariant(.fill)
+                                    .frame(minWidth: 44, minHeight: 44)
+                            }
+                        }
+                    }
+                    .navigationDestination(isPresented: $showingSettings) {
+                        SettingsView(theme: $theme, almanac: almanac, rotation: rotation)
+                            .environment(\.isTabDestination, true)
+                    }
+            }
+            .modifier(SeasonalEffects(visible: selection == .clubhouse && !showingScoring && appState.lastError == nil))
+            .modifier(TabInset(selection: $selection, openScoring: openScoring))
+            .tabItem { ClubTab.clubhouse.label }
+            .tag(ClubTab.clubhouse)
 
-            NavigationStack { SettingsView(theme: $theme, almanac: almanac, rotation: rotation) }
+            NavigationStack { MyGameView() }
                 .modifier(TabInset(selection: $selection, openScoring: openScoring))
-                .tabItem { ClubTab.settings.label }
-                .tag(ClubTab.settings)
+                .tabItem { ClubTab.myGame.label }
+                .tag(ClubTab.myGame)
+
+            NavigationStack { ClubSearchView(onStartEdit: openScoring) }
+                .modifier(TabInset(selection: $selection, openScoring: openScoring))
+                .tabItem { ClubTab.search.label }
+                .tag(ClubTab.search)
         }
     }
 }
@@ -125,6 +151,7 @@ struct ClubTabsHidden: PreferenceKey {
 
 private struct TabInset: ViewModifier {
     @Environment(AppState.self) private var appState
+    @State private var hidden = false
     @Binding var selection: ClubTab
     let openScoring: () -> Void
 
@@ -135,9 +162,11 @@ private struct TabInset: ViewModifier {
                 .modifier(FloatingTabs(selection: $selection, openScoring: openScoring))
         } else {
             content
+                .onPreferenceChange(ClubTabsHidden.self) { hidden = $0 }
+                .toolbar(hidden ? .hidden : .automatic, for: .tabBar)
                 .toolbarBackground(.thinMaterial, for: .tabBar)
                 .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if appState.activeRound != nil {
+                    if appState.activeRound != nil && !hidden {
                         LiveRoundBar(inline: false, openScoring: openScoring)
                             .padding(.vertical, 6)
                             .background(.regularMaterial)
@@ -146,6 +175,10 @@ private struct TabInset: ViewModifier {
                 }
         }
     }
+}
+
+private extension EnvironmentValues {
+    @Entry var isTabDestination = false
 }
 
 struct ClubTabRoot<Content: View>: View {
@@ -176,10 +209,37 @@ private final class TabNavigation {
     }
 }
 
+// Pushed lists and editors keep their own scroll position, not the tab root's.
+extension View {
+    @ViewBuilder func clubTabClearance(_ enabled: Bool) -> some View {
+        if #available(iOS 26, *), enabled {
+            modifier(TabDestinationClearance())
+        } else {
+            self
+        }
+    }
+}
+
+@available(iOS 26, *)
+private struct TabDestinationClearance: ViewModifier {
+    @Environment(TabNavigation.self) private var navigation
+    @State private var bottom: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .safeAreaPadding(.bottom, navigation.glassTop.map { max(0, bottom - $0) } ?? 0)
+            .onGeometryChange(for: CGFloat.self) {
+                $0.frame(in: .global).maxY - $0.safeAreaInsets.bottom
+            } action: { bottom = $0 }
+    }
+}
+
 @available(iOS 26, *)
 private struct RootScroll<Content: View>: View {
     let content: Content
     @Environment(TabNavigation.self) private var navigation
+    @Environment(\.isTabDestination) private var isDestination
+    @State private var destinationPosition = ScrollPosition()
     @State private var viewportBottom: CGFloat = 0
     @State private var bottom = ScrollBottom()
 
@@ -196,7 +256,7 @@ private struct RootScroll<Content: View>: View {
         ScrollView {
             content.padding(.bottom, clearance)
         }
-        .scrollPosition($navigation.position)
+        .scrollPosition(isDestination ? $destinationPosition : $navigation.position)
         .defaultScrollAnchor(bottom.pinned ? .bottom : nil, for: .sizeChanges)
         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { viewportBottom = $0 }
         .onScrollGeometryChange(for: ScrollBottom.self) { geometry in
@@ -206,7 +266,9 @@ private struct RootScroll<Content: View>: View {
         } action: { _, value in
             bottom = value
         }
-        .background(RootAnchor(navigation: navigation))
+        .background {
+            if !isDestination { RootAnchor(navigation: navigation) }
+        }
     }
 }
 
@@ -337,8 +399,9 @@ private struct GlassTabs: View {
     let select: (ClubTab) -> Void
 
     private var pillWidth: CGFloat {
-        if inline { return target / 3 }
-        return appState.activeRound == nil ? target : target * 1.34
+        let count = CGFloat(ClubTab.allCases.count)
+        if inline { return max(GolfSpace.target + 8, target / count) }
+        return max(count * GolfSpace.target + 8, appState.activeRound == nil ? target : target * 1.34)
     }
 
     var body: some View {

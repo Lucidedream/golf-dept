@@ -11,7 +11,7 @@ let package = Package(
         .library(name: "ScorecardCore", targets: ["ScorecardCore"]),
     ],
     targets: [
-        .target(name: "ScorecardCore"),
+        .target(name: "ScorecardCore", resources: [.process("Resources")]),
         .executableTarget(name: "ScorecardCoreCheck", dependencies: ["ScorecardCore"]),
         .testTarget(name: "ScorecardCoreTests", dependencies: ["ScorecardCore"]),
     ]

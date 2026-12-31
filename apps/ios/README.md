@@ -8,6 +8,27 @@ Native SwiftUI companion & backup app for the X4 Pro Golf Scorecard firmware. Sh
 - `apps/ios/ScorecardApp/` — Native SwiftUI iOS 17+ Xcode project (`ScorecardApp.xcodeproj`).
 - `shared/artwork/Golf.xcassets` — Home photos, major posters, emblems and print textures. The app catalog holds seasonal posters, Par’s outfits, icons and colors.
 
+## Bounded golf tools (Phase 7)
+
+Ask Caddie can negotiate read-only, on-device golf functions with an explicitly
+enabled bridge. OpenClaw selects only relevant offered zero-argument functions;
+the phone returns bounded anonymous local calculations for the selected golfer,
+never raw files, names, notes, exact dates, other golfers or model-selected
+archives. Memory and performance keep their independent sharing switches;
+review/comparison and live-card scopes retain their existing permissions.
+Coaching progress requires saved plans, an independent visit permission and
+explicit support from the bridge. It is never sent as a legacy summary or
+as part of a selected-card review.
+
+The request snapshot is invalidated on golfer/card/chat/visit/destination or
+permission changes, including cancellation and retry. Private-evidence answers
+and unclassified legacy answers remain visible locally but are not resent as
+online history. Opening another chat clears visit sharing. The loop caps at
+three distinct tools and 60 seconds total; it preserves answer streaming and
+falls back to the existing consented summary wire contract only when tool
+support is unavailable, never to a preset answer. The bridge rollout flag is
+off by default. See [the native protocol, limits, tests and rollout guide](../caddie/README.md#phase-7-bounded-native-golf-functions-opt-in-rollout-not-deployed).
+
 ## Opening animation
 
 Par 3 holes a putt on an island green on a fresh launch or after at least
@@ -179,11 +200,15 @@ separate bundle ID together. Normal builds use Par and keep the original data.
 
 ## Navigation
 
-Home, Clubhouse and Settings each have their own tab and navigation history.
+Home, Clubhouse, My Game and Search each have their own tab and navigation history.
+Tap the gear at the top right of Clubhouse to open Settings, then Back to return.
+Search shows recent courses and past rounds before you type. Search on device
+by course, tee, golfer or date, including rounds synced from X4. Tap a course
+for details or a golfer for their round menu without starting or editing a round.
 Open **Clubhouse → History** for past rounds or **Clubhouse → Courses** to
 browse courses and import JSON. Scan QR stays on Home. On iOS 26 and later,
-the floating tabs use a house, a 3:45 clock for Clubhouse and a gear for
-Settings. VoiceOver announces the localized tab names.
+the floating tabs use a house, a 3:45 clock for Clubhouse, a bar chart for
+My Game and a magnifying glass for Search. VoiceOver announces the localized tab names.
 During a round, tap the down chevron to browse without finishing. Tap the
 live score to resume from any section. Scrolling down moves the score beside
 the selected tab; scroll up or tap that tab to expand the bar. VoiceOver and
@@ -258,14 +283,15 @@ and Par 5 every local Gregorian year. The installation seed keeps the lineup
 stable across theme changes, relaunches and calendar revisits. These assignments
 are separate from Caddie, whose outfit follows the selected theme.
 
-**Settings → Match App Icon to Theme** dresses Par 3 for the effective theme,
-whether selected manually or automatically. Warm Heritage, Monochrome and
-matching off use the default icon. iOS announces icon changes.
+**Settings → Match App Icon to Theme** dresses the P-shaped Par for the
+current theme, whether selected manually or automatically. Warm Heritage,
+Monochrome and matching off use the classic P icon. iOS announces icon changes.
 
-Run `python3 tools/golf_major_icons.py` from the repository root (requires
-Pillow and `rsvg-convert`) to rebuild the five opaque icons, portraits and
-four uniforms from `ParFigure.imageset/ParFigure.png` in the iOS asset
-catalog. The generator leaves the source figure and Preview icon untouched.
+Run `python3 tools/golf_import_par_family.py --par-letter-icons` from the
+repository root with Pillow and the pinned `72331d2` artwork revision available
+locally to rebuild the classic and 12 themed icons from `par-portrait.png`.
+`golf_major_icons.py` and `golf_almanac_par.py` rebuild the in-app Par 3
+portraits and outfits without changing the app icons.
 
 ## Bellwick Golf Club
 
@@ -325,7 +351,8 @@ Choose Hound (the original default) or grey Whippet in **Settings → Default Ca
 This doesn’t opt you in. **Bring Caddie** lets you switch for one round without
 changing the default. The private round session keeps that choice through
 minimizing, relaunch and final feedback, even if you change Settings. Existing
-sessions use Hound. Both share the same advice, voice and conversations.
+sessions use Hound. Both use English voice and share the golfer's conversations
+and local profile, but each follows its own SOUL strategy.
 
 The selected caddie’s figure and portrait follow the theme on Home, in scoring,
 chat, recaps and the clubhouse lounge. Warm Heritage and Monochrome use the
@@ -335,17 +362,18 @@ run `python3 tools/golf_import_par_family.py --new-characters` with Pillow
 to regenerate all thirteen outfits for P, Quadruple Bogey and both caddies,
 plus the caddies’ portraits.
 
-Outside a round, tap **Ask Caddie** on Home. Select a golfer to review their
-last five complete rounds or ask about practice. In **Round Setup**, enable
+Outside a round, tap **Ask Caddie** on Home. Select a golfer to ask about
+practice or their saved-round performance. In **Round Setup**, enable
 **Bring Caddie** for this round, choose the caddie and golfer, and turn tee briefings and
 hole feedback on or off separately. Text only is the default. **Mute**
 stops playback immediately; you can still type or dictate a question.
 
 Already playing? Use **Round Menu → Bring Caddie** or minimize the round and
-tap **Ask Caddie** above **Resume Round** on Home. Confirm the caddie, golfer and
+tap **Ask Caddie** below **Resume Round** on Home. Confirm the caddie, golfer and
 options to start at the current hole, even in a round saved before Caddie
-was added. Once enabled, both entries open **Ask Caddie** directly. Caddie is
-unavailable while editing an archived round.
+was added. Once enabled, both entries open **Ask Caddie** directly.
+Live-round Caddie options are unavailable while editing an archived round. Explicit
+saved-card reviews remain separate from any live round.
 
 Caddie uses the chosen player’s score and tee, even if you switch the scoring
 cursor. Forward progress is tracked separately in private Application Support,
@@ -360,12 +388,165 @@ GPS, weather feed or course hazard map. The microphone asks for permission
 only on first use. Dictation requires on-device English recognition; stop
 to edit the transcript before sending, or cancel to discard it.
 
-**Ask Caddie** opens with your latest chats and a ready-to-type composer. Choose
+**Ask Caddie** pushes a full-page conversation onto Home's navigation stack.
+The system back button and swipe return Home; the floating tabs and live-round
+strip stay out of the conversation. Lounge and scoring entries keep their close
+controls. The quiet opening has a floating, expanding composer above the keyboard,
+with native glass on iOS 26, material on older iOS and an opaque Reduce Transparency
+fallback. Choose
 **New Chat** to start fresh. The first sent question creates the chat. Open
-**Chat History** at the top left to search titles, course names and messages.
+**Options → Chat History** to search titles, course names and messages.
 Tap a chat to continue, or use its menu to rename, pin, unpin or delete it.
 Pinned chats lead in History; recent chats follow the latest activity.
 Use the options menu for spoken replies, mute and Caddie Settings.
+Home keeps Ask Caddie, Season Snapshot and Last Round together after the hero or
+Resume Round card. Recent Courses follows that group when available, then the
+textured Scan QR to Sync card. Missing data does not leave empty sections.
+Tap the caddie name to choose Hound's steady percentage play or Whippet's scoring
+chances. A live round keeps its round-specific choice. Switching does not clear
+the conversation: each reply keeps the portrait and name of the caddie who answered;
+older unlabelled replies retain the neutral Caddie identity. Advice and voice remain
+English regardless of the interface language.
+
+### My Game and coaching
+
+Tap **My Game** in the bottom bar. It starts with the live Caddie golfer or
+current player, otherwise your primary golfer. Choose another golfer or the
+separate Guest profile to keep that choice across tab switches. **Ask Caddie → My Game**
+still opens a sheet for the conversation’s golfer. Review goals, edit the bag and memory, switch
+between lifetime, last ten and last five measures, or drill into course
+history offline. Recent windows refresh on a date change as well as archive
+reload. A same-day tie at a comparison boundary cannot support an ordered
+five-vs-five change.
+
+The dashboard shows a current coaching focus, a profile highlight, the bag
+count and separate complete 9/18 metrics. **Manage plans** opens all plans
+including paused and completed ones, with edit and removal controls.
+**Practice history** in the plan editor contains individual notes, corrections
+and removal. Select **My bag** and expand **More clubs** for the full bag.
+Expand **Recorded hole measures** for scoring patterns, zones and recovery.
+
+Use **Add a goal** or **Save to coaching** beneath a completed answer. Review
+the goal and steps, choose a focus and session target, then tap **Save**.
+The plan retains the original caddie attribution; older unattributed replies
+stay neutral. **Practice, edit & reflect** lets you log completed sessions,
+correct minutes or private notes, remove entries, pause/resume or complete the
+plan and reflect on results. Add or update a session **then save the plan**;
+cancelling discards the draft. Reaching a target never completes it automatically.
+Removing a plan also removes its practice records; deleting a chat or clearing
+Golf Memory does not erase separately saved plans. Both caddies use the same
+per-golfer, protected, backup-excluded `caddie-coaching-v1.json` in Application
+Support. Coaching never modifies a scorecard or X4 export.
+
+The evidence panel compares earlier vs later dated cards relative to the local
+day the plan was created. Same-day, undated and future cards are excluded.
+Partial cards contribute only played-hole measures. Complete 9/18 gross averages
+stay separate. The current validated archive supplies the observations, including
+X4 imports and subsequent edits or deletions. This is not a causal assessment.
+Optional prompts open the relevant local plan before scoring, on review of a
+dated round later than practice, or between rounds after three days. **Not now**
+suppresses that prompt until another practice entry. No notification or
+background request is scheduled.
+
+**Coaching progress & privacy** in ordinary or live chat previews the exact
+anonymous function result (up to ten newest plans). Its separate switch is off
+by default. Enabling it authorizes focus, status, practice minutes and counts,
+targets in sessions and the displayed aggregate scorecard measures, not goal
+text, recommendations, notes, reflections, names, IDs or dates. This does not
+enable broader performance or memory access. Only an explicit send or retry
+and a negotiated `coaching_progress` call can transmit these facts. Changing
+plans, archived evidence, destination, golfer, chat or visit resets sharing.
+The model cannot save or edit anything. Personal text you type into the
+composer is still sent as a question.
+
+For native synthetic component proofs on macOS, run `bash tools/render_coaching.sh`
+from the repository root. It builds the production SwiftUI dashboard, plan,
+memory, editor, settings and review components with the app’s palette values,
+Home metrics, textures and translations. PNGs under `build/previews/caddie-ux/`
+include light and compact dark layouts, both Chinese scripts and an accessibility
+layout. These are offscreen macOS renders with synthetic records, inert actions,
+and native macOS controls, not an iOS navigation, Dynamic Type or hardware test.
+No Keychain access or connection is needed.
+
+### Golf memory
+
+**Options → Golf Memory** deliberately reveals the selected golfer's remembered
+golf facts. Hound and Whippet share memory for this golfer. Each golfer, including
+Guest, has a separate local profile. Confirm **Clear this golfer's memory** to forget
+it without deleting saved messages or scorecards. The **Golf bag** section supports
+adding, editing and forgetting a club, usual carry with explicit yards or metres,
+and optional typical miss and confidence. Profile facts, including preferences and
+goals, can also be added, corrected and forgotten individually. Conversation-derived
+values are labelled unconfirmed; saving an edit marks the value user-confirmed.
+Manual values take priority over chat learning and survive relaunch and chat deletion.
+Deleting a chat removes its learned contributions; an earlier value from a remaining
+chat can become current again unless individually forgotten or manually overridden.
+**Forget** persistently blocks that fact from old and future chat learning until it
+is manually added again. **Clear** removes all manual and learned bag/profile values,
+keeps transcripts and scorecards, and allows new statements to be learned. Old turns
+and individually forgotten facts stay blocked.
+Memory is not displayed on the ordinary chat screen or shared online by default.
+The memory review has a default-off **Share golf summary online** toggle and an exact
+preview: at most 600 characters of allowlisted club carries and units, optional
+club miss/confidence, confirmation provenance, usual miss, handedness,
+handicap, preferences and practice goal, never transcripts, names or golfer IDs.
+Consent lasts only for this chat visit and selected golfer and configured destination;
+changing golfer, saving connection settings or leaving chat resets it. No token is
+stored in defaults: service credentials remain in Keychain.
+
+The local parser reads saved user turns only, never assistant responses, and makes
+no network or model calls. It accepts explicit-unit self-reports such as
+`My 7i carries 140 metres`, `I usually hit my 7 iron 150 yards carry`, and
+`Actually, my 7 iron carries 145 metres, not 140 metres`, plus allowlisted ordinary
+preferences and goals. Questions, uncertain/hypothetical/third-party reports,
+targets, and unitless or transient carry claims are not promoted to bag facts.
+Legacy unitless carries now require explicit units or a manual confirmation.
+
+### Golf profile API (Phase 3)
+
+`ParChatHistory.memory(for:)` remains the single profile read API for both caddies,
+live rounds, off-course chat and isolated saved-round review scopes. A `nil` golfer
+is Guest; a named golfer, even one literally named `guest`, is a different local key.
+`CaddieMemory.clubs` exposes validated `Club` values (`name`, integer `carry`,
+`unit: .yards/.metres`, optional allowlisted `miss`/`confidence`, and
+`source: .conversation/.confirmed`). The compatibility `carries` projection uses
+rounded yards; prefer `clubs` to preserve the golfer's actual units.
+`profileFacts` exposes stable `id`, normalized `value` and `source`.
+
+Persist edits with `saveClub(_:for:)`, `saveFact(_:value:for:)`,
+`forgetFact(_:for:)`, and `clearMemory(for:)`; do not persist a UI snapshot directly.
+Fact IDs are `miss`, `handedness`, `handicap`, `strategy`, `transport`, `goal`,
+or `club:<canonical-name>` for forgetting an entire club. Choices come from
+`clubNames`, `misses`, `confidences`, `factChoices`; invalid free text is rejected.
+`saveFact` returns false for invalid values; all persistence methods can throw.
+Manual overlays and per-fact suppression are backward-compatible optional fields
+in the existing protected, backup-excluded `ParChats/memory.index`, alongside the
+existing turn order and clear watermark. Chat JSON and review identity are unchanged.
+`onlineSummary` revalidates normalized values, includes fixed provenance tokens and
+stays within 600 Unicode scalars. Pass memory to `ParAdvice` or `CaddieRoundReview`
+only under the existing visit/golfer/destination consent. The OpenClaw bridge request
+shape and separate performance consent are unchanged; there are no new endpoints.
+
+Golf Memory also has a separate, default-off **Share performance stats online**
+switch, the selected golfer's scored-card count and a representative evidence
+preview. The app builds anonymous performance profiles on device from all of that
+golfer's saved rounds, including valid partial cards, and refreshes the cache after
+finish, sync, archive edits, deletion and import. No analysis runs on each keystroke.
+Only the exact selected golfer's profile can be used; Guest never falls back to
+another golfer. Enabling personal golf memory does not enable performance sharing,
+or vice versa. Both permissions are scoped to this golfer, configured destination
+and chat visit, reset on destination/scope changes or exit, and are not stored in
+defaults. Clearing personal golf memory does not erase scorecards or their derived
+performance; edit or delete the saved cards to change that evidence.
+
+The off-course **How well do you know my golf game?** prompt is available with
+scored history. If stats sharing is off, it offers **Share stats and ask**,
+**Review stats first** or **Cancel** without silently uploading. Ordinary typed
+questions still go to the bridge with only consented context. Performance evidence
+varies with the question within the existing context budget; the preview is not a
+promise that every measure accompanies every question. Raw scorecards, names,
+course names, exact dates and transcripts are not added as performance evidence.
+OpenClaw gets no background filesystem access and no background requests.
 
 Chats are private to this installation. Sent text, replies and their display
 context are stored in protected Application Support, excluded from backup,
@@ -375,22 +556,140 @@ after relaunch. When the hole changes, earlier messages are still readable
 but don’t supply the new hole’s advice. Off the course, choose a golfer to
 revisit their chats, including those labeled as past rounds.
 
-**Ask Caddie → Options → Caddie Settings → Online chat** is optional. Enter a full HTTPS
-`/v1/caddie` URL and a revocable access token for the service, not a model
-provider key. The setting and token are stored in Keychain. Save with
-online chat off to remove them. Only explicit questions Caddie cannot answer
-locally use the service. It and its model can receive the sent text,
+**Ask Caddie → Options → Caddie Settings → Caddie bridge** connects chat to your
+OpenClaw-backed HTTPS bridge. Enter its full `/v1/caddie` URL and a revocable bridge
+token, not a model provider key. The connection and token stay in Keychain; turn the
+bridge off and save to remove them. Every submitted question uses this service,
+including suggested prompts, score, practice, memory and distance questions, typed
+questions and reviewed dictation. A question over 2,000 Unicode scalars stays
+in the composer for shortening. A negotiated tool exchange may take several
+bounded requests. There are no preset chat answers or silent fallback
+providers. Without a valid connection, the question stays unsent in the composer and
+Caddie offers Settings; saving settings never sends it automatically.
+The bridge and its model can receive the sent text,
 up to three successful online exchanges from the same conversation and
-endpoint, and a limited numeric golf summary. Local-only exchanges, audio,
-player records and full scorecards are not included. Deleting a chat
+endpoint, and current numeric scorecard context. The separate remembered golf summary
+and relevant anonymous performance evidence are included only with their separate
+explicit consents described above. Legacy local-only exchanges, audio,
+player records and full scorecards are not included. Changing live score
+facts prevents replay of stale answers, even on the same hole. Deleting a chat
 removes the local copy; the online service may have its own retention policy.
 
 Online replies appear as Caddie receives them. Tap Stop to cancel, or scroll up
 to read without following each update. The down arrow returns to the latest
 message. Only a completed answer is saved, spoken or used in follow-ups.
 Stopping, leaving chat or going into the background discards the unfinished
-answer but keeps the sent question. Older services that return a single JSON
-reply still work without a second request. Offline answers remain immediate.
+answer but keeps the sent question. A minimal ink dot gently pulses until the first
+text arrives; Reduce Motion uses a still dot, VoiceOver has a localized waiting
+status, and the animation pauses offscreen or in the background. A failed request
+shows a status rather than a made-up answer. Tap **Retry** to explicitly request the
+same unanswered turn without adding a duplicate; no automatic retry occurs.
+Services that return one JSON reply still work without a second request.
+Previously saved local replies and attached round cards remain readable but are
+never replayed as online context. Automatic tee briefings, hole feedback and recaps
+remain on-device and are not changed by chat routing.
+
+**Ask Caddie to summarize** is also available on Round Complete, in the X4 Pro
+Synced/Already synced result beside View Card and Done, and in an archived round's
+detail screen. It opens the exact saved card, not the latest archive or active round.
+Choose a scored golfer when more than one is eligible; unscored slots are omitted.
+The Round Complete entry keeps the just-finished caddie, while sync and History use
+the default. Entering the review, changing golfers, reopening its history or syncing
+a card sends nothing: tap **Ask Caddie to summarize** inside the review or submit a
+question when ready. Each review retains its own saved conversation history.
+
+Review context contains only the chosen golfer's scored-hole totals and patterns,
+not names, course name, date, archive identifier or a full card. Follow-ups keep
+using that reviewed card even while another round is active. Review history is
+isolated by saved card and golfer; unrelated chat and live-hole messages are not
+replayed. The same bridge setup, pulsing dot, streaming, cancellation, explicit retry,
+localized review prompts and default-off golfer-and-destination memory consent apply.
+Selected-card-only remains the default. **Earlier comparable rounds** shows local
+gross, valid putts and penalty strokes per hole, plus FIR/GIR fractions, signed
+deltas and valid-hole sample sizes. Its baseline uses only this exact golfer's
+strictly earlier complete cards with the same scheduled length: 9 and 18 never
+mix, and the reviewed filename, same-day, later, undated and partial cards are
+excluded. An undated or future reviewed card has no baseline. Partial reviews use
+scored-hole rates, not projected full-round totals; fewer than five baseline cards
+are explicitly limited evidence, and no course/tee adjustment is implied.
+
+The separate, default-off **Share these comparisons with Caddie** switch authorizes
+only those anonymous aggregates on the next explicit send/retry, for this card,
+golfer, visit and destination. It does not enable personal memory or off-course
+performance sharing. Changing archive evidence revokes comparison consent and
+cancels a pending reply; edited/deleted selected cards cannot send stale facts.
+Historical comparison answers remain readable locally but are not replayed online,
+so deleted evidence or revoked consent cannot leak through a previous answer.
+The caddie is asked for evidence-supported strengths, avoidable losses, one
+practical practice priority and a measurable next-round goal, never a canned answer.
+
+For integration, `CaddieRoundComparison(entry:slot:history:today:)` rebuilds from the
+current archive via `GolfPerformanceProfile`; `metrics` exposes optional selected,
+baseline and delta rates with valid denominators, while `baselineCards`,
+`scoredHoles`, `scheduledHoles`, `hasReliableDate` and `isSmallSample` expose scope.
+`CaddieRoundReview.context(caddie:memory:comparison:shareComparison:)` defaults to
+no comparison sharing and retains the 2,000-scalar context budget independently of
+memory consent. `ParChat.Turn.reviewComparison` is backward-compatible optional
+metadata; `answer(...reviewComparison:)` records the actual retry's sharing state.
+No endpoint, credential, deployment or installation changes are required.
+
+### Course and hole history
+
+**Course History** is available from course details (choose a golfer), a live
+round's menu, an archived round and the golfer's History toolbar. It works
+offline and does not contact a service. Scored visits, partial cards, known-par
+hole best/average, scoring patterns, pars or better and actual penalty strokes
+are rebuilt from the current phone/X4 archive on the existing reload lifecycle.
+Editing, removing a golfer, deleting or reimporting a card cannot leave a
+separate persisted history cache behind. Only entered holes contribute; OB is
+two penalty strokes and a hazard is one, not one stroke per event.
+
+Complete-card best/average versus par are separated by 9/18 holes, selected
+nines, exact tee, the full nine's par and the selected golfer's yardages. Played
+nines are keyed by actual course-hole numbers, not row positions; reordering
+nines does not create new hole histories or mix the front/back. Compatible
+9-hole observations can contribute to those same holes on an 18-hole layout,
+but their complete-card totals never mix. Partial cards have no complete-card
+best/average. Missing par never enters relative-score denominators; percentages
+are unavailable without a denominator. Inconsistent/repeated nines retain
+pooled scored observations but have no hole mapping or layout comparisons.
+
+Course labels are local, exact archive labels, **not verified venue IDs**.
+Similar names are never fuzzy-merged; identical names and identical recorded
+metadata may still conceal different venues or layouts. Missing yardage/par is
+marked rather than filled from a current course catalog. The archive identifies
+golfers by exact name, so distinct golfers must use distinct names; ambiguous
+same-name slots on one card and conflicting duplicate archive revisions are
+excluded. There is no cross-golfer fallback. Fewer than five visits/observations
+is explicitly limited evidence. Trouble/opportunity candidates require at least
+three comparable known-par observations and describe recorded results, not
+reliable trends, predictions, inferred misses or causes.
+
+Live **Ask Caddie** can answer a relevant question about the current course/hole;
+**Ask about this course** opens an off-course chat with a locally selected
+course and golfer, even while another golfer's round is active. Opening either
+sends nothing. Questions still require a configured bridge and explicit
+send/retry. The existing separate, default-off **Share performance stats online**
+permission covers these relevant aggregates, only for this golfer, destination
+and chat visit. Switching golfer/destination, leaving chat or changing archived
+evidence revokes sharing; archive changes also cancel an in-flight performance
+reply. Memory permission remains independent. Selected-card review and its
+independently consented earlier-card comparison do not gain course history.
+Both Hound and Whippet retain their personality.
+
+For My Game and other consumers,
+`GolfPerformanceProfile.courseHistory` / `GolfCourseHistory(history:)` expose
+course `visits`, `partialCards`, `unmappedCards`, `layouts`, `holes`,
+`troubleHoles` and `opportunityHoles`. `Measures` exposes scoring counts and
+optional relative scores; `Rate` supplies the count, denominator and optional
+percentage. Configuration/hole keys and names are local selection metadata.
+`evidence(for:currentRound:slot:courseName:limit:)` resolves course/hole scope
+locally and returns only bounded anonymous aggregate facts, never player,
+course or tee strings, dates, notes, archive IDs or raw cards. Whole factual
+lines are retained with uncertainty warnings, prioritizing the requested hole,
+complete-card scores, trouble or opportunity topic within the request budget.
+The existing 2,000-scalar caddie context bound includes both optional memory and
+performance evidence. This evidence is not an offline canned caddie answer.
 
 ## Clubhouse
 

@@ -50,6 +50,19 @@ def artwork(revision, path):
     )
 
 
+def par_letter_icons():
+    for folder, suffix in THEMES.items():
+        path = f"shared/artwork/new-characters/{folder}/par-portrait.png"
+        with Image.open(io.BytesIO(artwork(CHARACTERS_REVISION, path))) as source:
+            if source.format != "PNG" or source.size != (1024, 1024):
+                raise ValueError(f"Unexpected Par icon artwork: {path}")
+            image = source.convert("RGBA")
+            if image.getchannel("A").getextrema() != (255, 255):
+                raise ValueError(f"Expected an opaque Par icon: {path}")
+            name = (suffix or "App") + "Icon"
+            image.convert("RGB").save(CATALOG / f"{name}.appiconset/{name}.png")
+
+
 def import_figures(revision, collection, figures):
     for folder, suffix in THEMES.items():
         for name, asset in figures.items():
@@ -105,11 +118,14 @@ def generate(*, icons_only=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     group = parser.add_mutually_exclusive_group()
-    group.add_argument("--icons-only", action="store_true", help="Leave the in-app figures and portraits unchanged.")
+    group.add_argument("--icons-only", action="store_true", help="Import only the Par 4 and Par 5 icons.")
+    group.add_argument("--par-letter-icons", action="store_true", help="Import the classic and themed P app icons.")
     group.add_argument("--score-family", action="store_true", help="Import only the seven score reaction characters.")
     group.add_argument("--new-characters", action="store_true", help="Import P, Quadruple Bogey and both caddies.")
     args = parser.parse_args()
-    if args.score_family:
+    if args.par_letter_icons:
+        par_letter_icons()
+    elif args.score_family:
         score_figures()
     elif args.new_characters:
         new_characters()

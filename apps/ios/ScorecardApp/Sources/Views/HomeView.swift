@@ -189,14 +189,14 @@ struct HomeView: View {
     @Environment(AppState.self) private var appState
     @State private var path: [Route] = []
     @State private var showQrScanner = false
-    @State private var askPar = false
     @State private var qrResult: QrSyncResult?
     @State private var showQrResult = false
     @State private var syncedCard: ArchivedRoundEntry?
+    @State private var syncedReview: ArchivedRoundEntry?
     @State private var result: (date: String, champion: MajorFinal.Champion)?
 
     private enum Route: Hashable {
-        case newRound, setup(GolfCourse)
+        case newRound, setup(GolfCourse), askCaddie
     }
 
     private func roundStarted() {
@@ -205,8 +205,8 @@ struct HomeView: View {
     }
 
     private var homeVisible: Bool {
-        isForegroundTab && path.isEmpty && !showQrScanner && !showQrResult && !askPar &&
-            syncedCard == nil && appState.lastError == nil
+        isForegroundTab && path.isEmpty && !showQrScanner && !showQrResult &&
+            syncedCard == nil && syncedReview == nil && appState.lastError == nil
     }
 
     var body: some View {
@@ -231,17 +231,20 @@ struct HomeView: View {
                         .toolbar(.hidden, for: .tabBar)
                 case .setup(let course):
                     RoundSetupView(course: course, onStart: roundStarted)
+                case .askCaddie:
+                    ParChatView(showsClose: false)
+                        .toolbar(.visible, for: .navigationBar)
                 }
             }
             .sheet(isPresented: $showQrScanner, onDismiss: { showQrResult = qrResult != nil }) {
                 QrScannerView { qrResult = $0 }
             }
-            .sheet(isPresented: $askPar) {
-                NavigationStack { ParChatView() }
-            }
             .alert(qrResult?.alreadySynced == true ? Text("Already synced") : Text("Synced"),
                    isPresented: $showQrResult, presenting: qrResult) { result in
                 Button("View Card") { syncedCard = result.entry }
+                if result.entry.round.enabledPlayerSlots.contains(where: { CaddieRoundReview(round: result.entry.round, slot: $0) != nil }) {
+                    Button("Ask Caddie to summarize") { syncedReview = result.entry }
+                }
                 Button("Done", role: .cancel) {}
             } message: { result in
                 Text("\(result.entry.round.courseName) · \(result.entry.round.displayDate(locale: locale))")
@@ -252,6 +255,13 @@ struct HomeView: View {
                     .environment(\.clubPalette, colors)
                     .tint(colors.accent)
             }
+            .sheet(item: $syncedReview) { entry in
+                let colors = entry.cardPalette(fallback: palette)
+                NavigationStack {
+                    CaddieRoundReviewView(entry: entry, caddie: .preferred(), showsClose: true)
+                }
+                .environment(\.clubPalette, colors).tint(colors.accent)
+            }
         }
     }
 
@@ -259,8 +269,9 @@ struct HomeView: View {
         VStack(spacing: 22) {
             calendarHeader
             VStack(alignment: .leading, spacing: 22) {
+                hero
                 if let round = appState.activeRound, !appState.isEditingArchivedRound {
-                    Button { askPar = true } label: {
+                    Button { path.append(.askCaddie) } label: {
                         HStack(spacing: 12) {
                             CaddiePortrait(size: 46)
                             VStack(alignment: .leading, spacing: 2) {
@@ -280,16 +291,15 @@ struct HomeView: View {
                     .buttonStyle(.plain)
                     .multilineTextAlignment(.leading)
                 }
-                hero
                 if appState.activeRound == nil {
-                    AskCaddieButton { askPar = true }
-                }
-                if appState.activeRound == nil && !appState.recentCourses.isEmpty {
-                    recentCourses
+                    AskCaddieButton { path.append(.askCaddie) }
                 }
                 snapshot
                 if let latest = appState.archivedRounds.first, let slot = latest.round.enabledPlayerSlots.first {
                     latestRound(latest, slot: slot)
+                }
+                if appState.activeRound == nil && !appState.recentCourses.isEmpty {
+                    recentCourses
                 }
                 scanButton
             }
@@ -570,15 +580,17 @@ struct HomeView: View {
             showQrScanner = true
         } label: {
             HStack(spacing: 14) {
-                Image(systemName: "qrcode.viewfinder").font(.title3).foregroundStyle(palette.accent)
-                Text("Scan QR to Sync").font(.club(.title3)).foregroundStyle(palette.ink)
+                Image(systemName: "qrcode.viewfinder").font(.title2).foregroundStyle(palette.accent)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Scan QR to Sync").font(.club(.headline)).foregroundStyle(palette.ink)
+                    Text("X4 Pro").font(.caption).foregroundStyle(palette.graphite)
+                }
+                .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 4)
-                Text("X4 Pro").font(.subheadline).foregroundStyle(palette.graphite)
                 Image(systemName: "arrow.up.right").font(.footnote).foregroundStyle(palette.accent)
             }
-            .padding(.horizontal, 4)
-            .frame(minHeight: 60)
-            .background(palette.paper)
+            .frame(minHeight: 44)
+            .padding(14).golfSurface(palette, textured: true)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -680,7 +692,7 @@ struct SettingsView: View {
                         themePreview
                     }
                     Toggle(isOn: $seasonalIcons) {
-                        setting("Match App Icon to Theme", detail: "Dress Par 3 in the current theme.")
+                        setting("Match App Icon to Theme", detail: "Dress Par (P) in the current theme.")
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 12)

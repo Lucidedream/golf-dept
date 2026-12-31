@@ -5,7 +5,7 @@ import XCTest
 
 @MainActor
 final class ParStreamingTests: XCTestCase {
-    private func reply(_ path: String, partial: @MainActor @Sendable (String) -> Void = { _ in }) async throws -> String? {
+    private func reply(_ path: String, partial: @escaping @MainActor @Sendable (String) -> Void = { _ in }) async throws -> String? {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [StreamStub.self]
         config.timeoutIntervalForResource = 3

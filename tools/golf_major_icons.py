@@ -1,4 +1,4 @@
-"""Make Clubhouse's five Par icons, portraits and kits from the original iOS figure."""
+"""Make Clubhouse's Par 3 portraits and kits from the original iOS figure."""
 
 import io
 import json
@@ -175,9 +175,7 @@ def generate():
             save_image(f"ParFigure{prefix}", figure)
         else:
             bg, line, figure = "#FFE3A1", "#104A2A", original
-        name = (prefix or "App") + "Icon"
         icon = portrait(figure, bg, line, prefix)
-        icon.save(CATALOG / f"{name}.appiconset/{name}.png")
         save_image(f"ParPortrait{prefix}", icon.resize((384, 384), LANCZOS))
 
 

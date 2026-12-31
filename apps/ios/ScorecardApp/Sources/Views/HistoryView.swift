@@ -1,6 +1,169 @@
 import ScorecardCore
 import SwiftUI
 
+struct GolferCourseHistoryView: View {
+    @Environment(AppState.self) private var appState
+    @Environment(\.clubPalette) private var palette
+    let golfer: String
+    var courseName: String? = nil
+
+    private var courses: [GolfCourseHistory.Course] {
+        let all = appState.performanceProfile(for: golfer)?.courseHistory.courses ?? []
+        return all.filter { courseName == nil || $0.name == courseName }
+    }
+
+    var body: some View {
+        List {
+            Section {
+                CaddieValue(title: "Golfer", value: golfer).font(palette.displayFont(.title3))
+                Text("Saved phone and X4 scores only. Available offline; opening history never contacts Caddie.")
+                    .font(.subheadline).foregroundStyle(palette.graphite)
+            }
+            .listRowBackground(palette.paper)
+            if courses.isEmpty {
+                ContentUnavailableView("No saved course history", systemImage: "map",
+                                       description: Text("Score and save a round for this golfer to build course and hole history."))
+                    .listRowBackground(palette.stock)
+            }
+            ForEach(courses) { course in
+                Section {
+                    CourseHistoryDetails(course: course)
+                    if !appState.isEditingArchivedRound {
+                        NavigationLink {
+                            ParChatView(showsClose: false, historyGolfer: golfer, courseHistoryName: course.name)
+                        } label: {
+                            Label("Ask about this course", systemImage: "bubble.left.and.bubble.right")
+                                .font(palette.displayFont(.headline)).foregroundStyle(palette.accent)
+                                .frame(minHeight: GolfSpace.target)
+                        }
+                        Text("Ask Caddie needs a configured connection and an explicit question. Course and hole evidence uses the separate, default-off performance permission for this golfer, destination and chat visit.")
+                            .font(.footnote).foregroundStyle(palette.graphite)
+                    }
+                } header: {
+                    Text(verbatim: course.name).font(palette.displayFont(.title3))
+                        .textCase(nil).foregroundStyle(palette.accent).fixedSize(horizontal: false, vertical: true)
+                }
+                .listRowBackground(palette.stock)
+            }
+            Section {
+                DisclosureGroup("How scores are counted") {
+                    Text("Course labels are not verified venue identities. Similar names stay separate; identical names may still refer to different venues. Tee, selected nines, par and yardage variants stay separate.")
+                    Text("Only entered holes count. Missing par has no relative score or percentage denominator. Penalties count actual strokes: hazard +1, OB +2. Partial cards never become complete-round bests or averages.")
+                    Text("Fewer than five visits or hole observations is limited evidence. Trouble and opportunity candidates need at least three comparable known-par observations and describe recorded results, not future outcomes or causes.")
+                    Text("Names are the archive’s golfer identity. Keep different golfers under distinct names; duplicate same-name slots on one card are excluded. Edits and deletions update this history.")
+                }
+            }
+            .font(.subheadline).foregroundStyle(palette.graphite).listRowBackground(palette.paper)
+        }
+        .foregroundStyle(palette.ink).tint(palette.accent)
+        .disclosureGroupStyle(CaddieDisclosureStyle())
+        .clubList(palette)
+        .navigationTitle("Course History")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct CourseHistoryDetails: View {
+    @Environment(\.locale) private var locale
+    @Environment(\.clubPalette) private var palette
+    let course: GolfCourseHistory.Course
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("\(course.visits) scored visits · \(course.partialCards) partial cards")
+                .font(palette.displayFont(.headline).monospacedDigit())
+            if course.isSmallSample { Text("Limited sample, not a reliable trend.").foregroundStyle(palette.saddle) }
+            CourseHistoryMeasures(measures: course.measures)
+            Text("Pooled hole observations across variants; not comparable round scores.")
+                .font(.footnote).foregroundStyle(palette.graphite)
+            if course.unmappedCards > 0 {
+                Text("\(course.unmappedCards) cards have inconsistent nines; hole mapping and layout comparisons excluded.")
+            }
+            DisclosureGroup("Comparable layouts") {
+                ForEach(Array(course.layouts.enumerated()), id: \.element.id) { index, layout in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Variant \(index + 1) · \(layout.configuration.holeCount) holes")
+                            .font(.headline)
+                        Text(verbatim: layout.configuration.tee)
+                        Text("Course holes: \(layout.configuration.nines.map { "\($0.index * 9 + 1)–\($0.index * 9 + 9)" }.joined(separator: ", "))")
+                        Text("\(layout.visits) visits · \(layout.comparableCards) complete known-par cards")
+                        CaddieValue(title: "Best complete card vs par",
+                                       value: layout.bestToPar.map(GolfStats.formatToPar) ?? unavailable)
+                        CaddieValue(title: "Average complete card vs par", value: number(layout.averageToPar))
+                        if !layout.configuration.hasCompleteMetadata {
+                            Text("Missing par or yardage may conceal layout differences.").foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.vertical, 8)
+                }
+            }
+            DisclosureGroup("Hole history") {
+                ForEach(course.holes) { hole in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Course hole \(hole.key.number)").font(.headline)
+                        Text(verbatim: hole.key.tee).font(.caption)
+                        let par = hole.key.nine.par[(hole.key.number - 1) % 9]
+                        let yards = hole.key.nine.yards[(hole.key.number - 1) % 9]
+                        CaddieValue(title: "Nine", value: (hole.key.nine.index + 1).formatted(.number.locale(locale)))
+                        CaddieValue(title: "Par", value: (3...6).contains(par) ? par.formatted(.number.locale(locale)) : unavailable)
+                        CaddieValue(title: "Recorded tee length (yd)", value: yards > 0 ? yards.formatted(.number.locale(locale)) : unavailable)
+                        if hole.isSmallSample { Text("Limited sample, not a reliable trend.").foregroundStyle(.secondary) }
+                        if !hole.key.nine.hasCompleteMetadata {
+                            Text("Missing par or yardage may conceal layout differences.").foregroundStyle(.secondary)
+                        }
+                        if course.troubleHoles.contains(where: { $0.key == hole.key }) {
+                            Text("Observed trouble candidate").font(.caption.weight(.semibold))
+                        }
+                        if course.opportunityHoles.contains(where: { $0.key == hole.key }) {
+                            Text("Observed par-or-better opportunity").font(.caption.weight(.semibold))
+                        }
+                        CourseHistoryMeasures(measures: hole.measures)
+                    }
+                    .padding(.vertical, 8)
+                }
+            }
+        }
+        .font(.subheadline)
+    }
+
+    private var unavailable: String { String(localized: "Unavailable", locale: locale) }
+    private func number(_ number: Double?) -> String {
+        number?.formatted(.number.locale(locale).precision(.fractionLength(2)).sign(strategy: .always())) ?? unavailable
+    }
+}
+
+private struct CourseHistoryMeasures: View {
+    @Environment(\.locale) private var locale
+    let measures: GolfCourseHistory.Measures
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("\(measures.holes) scored holes · \(measures.knownParHoles) with known par")
+            CaddieValue(title: "Best vs par / known-par hole",
+                           value: measures.bestToPar.map(GolfStats.formatToPar) ?? String(localized: "Unavailable", locale: locale))
+            CaddieValue(title: "Average vs par / known-par hole",
+                           value: measures.averageToPar?.formatted(.number.locale(locale).precision(.fractionLength(2)).sign(strategy: .always()))
+                            ?? String(localized: "Unavailable", locale: locale))
+            CaddieValue(title: "Pars or better", value: rate(measures.parsOrBetter))
+            CaddieValue(title: "Double bogey or worse", value: rate(measures.doubleOrWorse))
+            CaddieValue(title: "Penalty strokes", value: measures.penaltyStrokes.formatted(.number.locale(locale)))
+            CaddieValue(title: "Holes with penalties", value: rate(measures.withPenalty))
+            DisclosureGroup("Scoring patterns") {
+                ForEach(0..<6) { index in
+                    CaddieValue(title: LocalizedStringKey(["Eagle or better", "Birdie", "Par", "Bogey", "Double bogey", "Triple bogey or worse"][index]),
+                                   value: measures.distribution[index].formatted(.number.locale(locale)))
+                }
+            }
+        }
+        .monospacedDigit()
+    }
+
+    private func rate(_ rate: GolfCourseHistory.Rate) -> String {
+        guard let percent = rate.percent else { return String(localized: "Unavailable", locale: locale) }
+        return "\(rate.count.formatted(.number.locale(locale)))/\(rate.denominator.formatted(.number.locale(locale))) (\((percent / 100).formatted(.percent.locale(locale).precision(.fractionLength(0)))))"
+    }
+}
+
 private struct HistoryTeeBadge: View {
     @Environment(\.clubPalette) private var palette
     let tee: String
@@ -125,6 +288,15 @@ struct PlayerHistoryDetailView: View {
         .clubPage(palette)
         .navigationTitle(currentGroup.name)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                NavigationLink {
+                    GolferCourseHistoryView(golfer: group.name)
+                } label: {
+                    Label("Course History", systemImage: "map")
+                }
+            }
+        }
         .confirmationDialog(
             pendingRemoval.map { removal -> LocalizedStringKey in
                 removal.isMultiplayer
@@ -368,6 +540,22 @@ struct ArchivedRoundMenuView: View {
 
                 // Bottom Actions
                 VStack(spacing: 10) {
+                    NavigationLink {
+                        GolferCourseHistoryView(golfer: player.name, courseName: round.courseName)
+                    } label: {
+                        Label("Course History", systemImage: "map")
+                            .font(.headline).frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.bordered)
+                    if CaddieRoundReview(round: entry.round, slot: playerSlot) != nil {
+                        NavigationLink {
+                            CaddieRoundReviewView(entry: entry, playerSlot: playerSlot, caddie: .preferred())
+                        } label: {
+                            Label("Ask Caddie to summarize", systemImage: "bubble.left.and.bubble.right")
+                                .font(.headline).frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.bordered)
+                    }
                     Button {
                         if !appState.isEditingArchivedRound {
                             appState.beginEditingArchivedRound(entry)

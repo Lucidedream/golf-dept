@@ -110,9 +110,11 @@ struct ScorecardApp: App {
                 }
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
                     today = .now
+                    appState.refreshProfilesIfNeeded()
                 }
                 .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
                     today = .now
+                    appState.refreshProfilesIfNeeded()
                 }
                 .onChange(of: scenePhase, initial: true) { oldPhase, newPhase in
                     if oldPhase == .background && newPhase != .background {
@@ -121,6 +123,7 @@ struct ScorecardApp: App {
                         homePhotos = [refreshed.suffix: refreshed.draw()]
                     }
                     if newPhase == .active {
+                        appState.refreshProfilesIfNeeded()
                         preferredLanguages = Locale.preferredLanguages
                         today = .now
                         opening.activate(hasRound: appState.activeRound != nil || appState.isEditingArchivedRound)

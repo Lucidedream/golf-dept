@@ -309,6 +309,7 @@ struct ParRecap: View {
     @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
     @Environment(\.clubPalette) private var palette
+    @Environment(\.caddie) private var caddie
     let round: GolfRound
     let slot: Int
     let hole: Int
@@ -372,7 +373,7 @@ struct ParRecap: View {
                     }.fixedSize(horizontal: false, vertical: true).padding(.vertical, 14)
                 }
             }.golfSurface(palette)
-            ParFeedback(message: ParAdvice.feedback(round, slot: slot, hole: hole))
+            ParFeedback(message: ParAdvice.feedback(round, slot: slot, hole: hole, caddie: caddie))
             VStack(alignment: .leading, spacing: 8) {
                 Text("Next tee").clubLabel().foregroundStyle(palette.graphite)
                 Label("Hole \(round.courseHoleNumber(for: next))", systemImage: "flag.fill").font(.club(.title3))

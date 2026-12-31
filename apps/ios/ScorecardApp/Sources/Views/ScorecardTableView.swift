@@ -456,6 +456,7 @@ struct RoundSummaryView: View {
     @Environment(\.locale) private var locale
     @Environment(\.clubPalette) private var palette
     @Environment(AppState.self) private var appState
+    @Environment(\.caddie) private var caddie
     let entry: ArchivedRoundEntry
     let parMessage: String?
     @Binding var speaking: Bool
@@ -501,6 +502,15 @@ struct RoundSummaryView: View {
                                 .font(.subheadline.weight(.medium))
                         }
                     }
+                }
+                if entry.round.enabledPlayerSlots.contains(where: { CaddieRoundReview(round: entry.round, slot: $0) != nil }) {
+                    NavigationLink {
+                        CaddieRoundReviewView(entry: entry, caddie: caddie)
+                    } label: {
+                        Label("Ask Caddie to summarize", systemImage: "bubble.left.and.bubble.right")
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.bordered)
                 }
             }
             .padding()

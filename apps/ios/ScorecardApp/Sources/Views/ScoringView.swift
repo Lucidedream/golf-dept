@@ -10,7 +10,7 @@ struct ScoringView: View {
     let onExitToHome: () -> Void
 
     private enum Panel: Identifiable, Hashable {
-        case statistics, holes, share, mark(GolfField), fairway(Int), chat, recap(Int, ScoreReaction?)
+        case statistics, holes, courseHistory, share, mark(GolfField), fairway(Int), chat, recap(Int, ScoreReaction?)
 
         var id: Self { self }
     }
@@ -67,7 +67,7 @@ struct ScoringView: View {
                 let par = appState.par
                 guard let (entry, result) = appState.finishActiveRound(theme: palette.theme) else { return }
                 finalNote = par?.finalFeedback(entry.round)
-                finalCaddie = par?.options.caddie ?? .hound
+                finalCaddie = par?.options.caddie ?? .preferred()
                 if let finalNote, par?.options.speak == true {
                     speakingFinal = true
                     appState.voice.speak(finalNote)
@@ -114,6 +114,7 @@ struct ScoringView: View {
             Button("View Card", systemImage: "tablecells") { showCard = true }
             Button("Statistics", systemImage: "chart.bar.fill") { panel = .statistics }
             Button("Hole by Hole", systemImage: "list.number") { panel = .holes }
+            Button("Course History", systemImage: "map") { panel = .courseHistory }
             if !appState.isEditingArchivedRound {
                 Button("Share / Export", systemImage: "square.and.arrow.up") { panel = .share }
             }
@@ -143,6 +144,7 @@ struct ScoringView: View {
                 NavigationStack {
                     ParRecap(round: round, slot: par.options.slot, hole: hole) { editHole = hole }
                 }
+                .environment(\.caddie, par.options.caddie)
                 .scoreReaction(score) { panel == selection && appState.startScoreReaction($0) }
             }
         default:
@@ -152,6 +154,8 @@ struct ScoringView: View {
                     RoundStatisticsView(round: round, playerSlot: round.currentPlayer)
                 case .holes:
                     HoleReviewView(round: round, playerSlot: round.currentPlayer)
+                case .courseHistory:
+                    GolferCourseHistoryView(golfer: round.players[round.currentPlayer].name, courseName: round.courseName)
                 case .share:
                     ShareRoundSheet(round: round)
                 case .chat:
@@ -578,7 +582,7 @@ struct ScoringView: View {
         } else if let hole = result?.recap, let par = appState.par, let round = appState.activeRound {
             panel = .recap(hole, result?.reaction)
             if par.options.speak {
-                appState.voice.speak(ParAdvice.feedback(round, slot: par.options.slot, hole: hole))
+                appState.voice.speak(ParAdvice.feedback(round, slot: par.options.slot, hole: hole, caddie: par.options.caddie))
             }
         } else {
             reaction = result?.reaction

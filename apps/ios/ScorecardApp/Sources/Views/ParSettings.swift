@@ -2,7 +2,7 @@ import ScorecardCore
 import Security
 import SwiftUI
 
-struct ParConnection: Codable {
+struct ParConnection: Codable, Equatable {
     let endpoint: String
     let token: String
 
@@ -35,9 +35,62 @@ struct ParConnection: Codable {
     }
 }
 
+struct CaddieBridgeForm: View {
+    @Environment(\.locale) private var locale
+    @Environment(\.clubPalette) private var palette
+    @Binding var enabled: Bool
+    @Binding var endpoint: String
+    @Binding var token: String
+    let error: LocalizedStringKey?
+
+    var body: some View {
+        CaddiePage {
+            if locale.language.languageCode == .chinese {
+                Text("Caddie advice, chat replies, spoken feedback and dictation are available in English only.")
+                    .font(.subheadline).foregroundStyle(palette.graphite)
+            }
+            CaddieSection(title: "Caddie service") {
+                CaddieToggle(title: "Caddie bridge", isOn: $enabled)
+                    .font(palette.displayFont(.headline))
+                if enabled {
+                    Divider()
+                    CaddieField(title: "Destination") {
+                        TextField("https://example.com/v1/caddie", text: $endpoint, axis: .vertical)
+                            #if os(iOS)
+                            .keyboardType(.URL).textContentType(.URL)
+                            #endif
+                    }
+                    CaddieField(title: "Access token") {
+                        SecureField("", text: $token)
+                    }
+                }
+                if let error { Text(error).foregroundStyle(palette.claret) }
+                if enabled {
+                    Text("Use a revocable bridge token, not a model provider key. Leave blank to keep the token for this URL. Turning off the bridge and saving removes the connection from Keychain. Questions stay unsent until you connect again.")
+                        .font(.footnote).foregroundStyle(palette.graphite)
+                }
+            }
+            #if os(iOS)
+            .textInputAutocapitalization(.never)
+            #endif
+            .autocorrectionDisabled()
+            VStack(alignment: .leading, spacing: 10) {
+                CaddieHeading(title: "Memory & privacy")
+                Text("Every question, recent online messages and numeric card context go to this bridge and its model. Don’t enter personal details.")
+                    .font(.subheadline)
+                Text("Memory, performance, comparison and coaching progress each require separate permission.")
+                    .font(.subheadline).foregroundStyle(palette.graphite)
+                DisclosureGroup("How sharing works") {
+                    Text("Every chat question goes to your configured HTTPS Caddie bridge and its model, including score, practice and distance questions. Sent text (including reviewed dictation), recent online messages and numeric context for the current or reviewed scorecard are included. Personal golf memory and saved-round performance stats stay local unless you enable their separate switches in Golf Memory for this golfer, destination and visit. No audio, player names, IDs or full history are added. Don’t type personal details. Automatic briefings and feedback stay on this device.")
+                        .font(.subheadline).foregroundStyle(palette.graphite)
+                }
+            }
+        }
+    }
+}
+
 struct ParSettings: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.locale) private var locale
     @State private var enabled = false
     @State private var endpoint = ""
     @State private var token = ""
@@ -45,43 +98,18 @@ struct ParSettings: View {
     let saved: () -> Void
 
     var body: some View {
-        Form {
-            if locale.language.languageCode == .chinese {
-                Text("Caddie advice, chat replies, spoken feedback and dictation are available in English only.")
-                    .font(.subheadline)
+        CaddieBridgeForm(enabled: $enabled, endpoint: $endpoint, token: $token, error: error)
+            .navigationTitle("Caddie Settings")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Save", action: save) }
             }
-            Section {
-                Toggle("Online chat", isOn: $enabled)
-            } footer: {
-                Text("Caddie answers locally first. For other questions, sent text (including dictation), recent online messages and a limited golf summary may go to your service and its model. No audio, player names, IDs or full history are added. Don’t type personal details. Briefings and feedback stay offline.")
-            }
-            if enabled {
-                Section {
-                    TextField("https://example.com/v1/caddie", text: $endpoint)
-                        .keyboardType(.URL).textContentType(.URL)
-                    SecureField("Access token", text: $token)
-                } header: {
-                    Text("Caddie service")
-                } footer: {
-                    Text("Use a revocable service token, not a model provider key. Leave blank to keep the token for this URL. Turning off online chat and saving removes it from Keychain.")
+            .onAppear {
+                if let connection = ParConnection.load() {
+                    endpoint = connection.endpoint
+                    enabled = true
                 }
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
             }
-            if let error { Text(error).foregroundStyle(.red) }
-        }
-        .navigationTitle("Caddie Settings")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-            ToolbarItem(placement: .confirmationAction) { Button("Save", action: save) }
-        }
-        .onAppear {
-            if let connection = ParConnection.load() {
-                endpoint = connection.endpoint
-                enabled = true
-            }
-        }
     }
 
     private func save() {

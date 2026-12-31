@@ -6,6 +6,24 @@ final class ParChatHistoryTests: XCTestCase {
     private let home = ParChat.Scope(golfer: "Alex")
     private let service = "https://chat.invalid/v1/caddie"
 
+    func testSharedEvidenceAndUnclassifiedLegacyAnswersNeverReplayAfterPermissionChanges() throws {
+        var chat = try XCTUnwrap(ParChat(question: "Assess my saved stats", scope: home))
+        chat.answer("Private bounded assessment", turnID: chat.turns[0].id, endpoint: service,
+                    sharedGolfEvidence: true)
+        chat.ask("General golf question", in: home)
+        XCTAssertTrue(chat.onlineHistory(in: home, endpoint: service).isEmpty)
+        chat.answer("General model answer", turnID: chat.turns.last!.id, endpoint: service)
+        XCTAssertEqual(chat.onlineHistory(in: home, endpoint: service).map(\.content),
+                       ["General golf question", "General model answer"])
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(chat)) as? [String: Any])
+        var turns = try XCTUnwrap(json["turns"] as? [[String: Any]])
+        for index in turns.indices { turns[index].removeValue(forKey: "sharedGolfEvidence") }
+        json["turns"] = turns
+        let legacy = try JSONDecoder().decode(ParChat.self, from: JSONSerialization.data(withJSONObject: json))
+        XCTAssertEqual(legacy.turns.last?.answer, "General model answer")
+        XCTAssertTrue(legacy.onlineHistory(in: home, endpoint: service).isEmpty)
+    }
+
     func testRestartSearchPinRenameAndRemove() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -99,5 +117,73 @@ final class ParChatHistoryTests: XCTestCase {
         XCTAssertTrue(chat.onlineHistory(in: home, endpoint: "https://other.invalid").isEmpty)
         XCTAssertTrue(chat.onlineHistory(in: .init(golfer: "Robin"), endpoint: service).isEmpty)
         XCTAssertFalse(String(decoding: try JSONEncoder().encode(chat), as: UTF8.self).contains(service))
+    }
+
+    func testReviewScopesIsolateSavedChatsFollowUpsAndReplayButShareGolferMemory() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let review = ParChat.Scope(golfer: "Alex", reviewID: "selected-card-slot-0-revision-1")
+        let otherCard = ParChat.Scope(golfer: "Alex", reviewID: "other-card-slot-0-revision-1")
+        let otherSlot = ParChat.Scope(golfer: "Alex", reviewID: "selected-card-slot-1-revision-1")
+        let edited = ParChat.Scope(golfer: "Alex", reviewID: "selected-card-slot-0-revision-2")
+        let otherGolfer = ParChat.Scope(golfer: "Robin", reviewID: review.reviewID)
+        let live = ParChat.Scope(golfer: "Alex", roundID: UUID(), hole: 1)
+        var chat = try XCTUnwrap(ParChat(question: "My 7-iron carries 150 yards.", scope: review))
+        chat.answer("Provider review", turnID: chat.turns[0].id, endpoint: service)
+        for unrelated in [home, live, otherCard, otherSlot, edited, otherGolfer] {
+            XCTAssertFalse(chat.visible(in: unrelated))
+            chat.ask("Must not append", in: unrelated)
+            XCTAssertEqual(chat.turns.count, 1)
+            XCTAssertTrue(chat.onlineHistory(in: unrelated, endpoint: service).isEmpty)
+        }
+        chat.ask("What should I practice?", in: review)
+        chat.answer("Provider practice", turnID: chat.turns[1].id, endpoint: service)
+        XCTAssertEqual(chat.onlineHistory(in: review, endpoint: service).map(\.content),
+                       ["My 7-iron carries 150 yards.", "Provider review", "What should I practice?", "Provider practice"])
+        XCTAssertTrue(chat.onlineHistory(in: review, endpoint: "https://other.invalid").isEmpty)
+        var history = ParChatHistory(directory: root)
+        try history.save(chat)
+        let normal = try XCTUnwrap(ParChat(question: "Normal question", scope: home))
+        let liveChat = try XCTUnwrap(ParChat(question: "Live question", scope: live))
+        let another = try XCTUnwrap(ParChat(question: "Another card", scope: otherCard))
+        for session in [normal, liveChat, another] { try history.save(session) }
+        var restored = ParChatHistory(directory: root)
+        try restored.load()
+        XCTAssertEqual(restored.sessions(in: review).map(\.id), [chat.id])
+        XCTAssertEqual(Set(restored.sessions(in: home).map(\.id)), [normal.id, liveChat.id])
+        XCTAssertEqual(restored.sessions(in: live).map(\.id), [liveChat.id])
+        XCTAssertEqual(restored.sessions(in: otherCard).map(\.id), [another.id])
+        XCTAssertTrue(restored.sessions(in: otherSlot).isEmpty)
+        XCTAssertTrue(restored.sessions(in: otherGolfer).isEmpty)
+        XCTAssertEqual(restored.memory(for: "Alex").carries["7-iron"], 150)
+        XCTAssertTrue(restored.memory(for: "Robin").facts.isEmpty)
+        let resumed = try XCTUnwrap(restored.sessions(in: review).first)
+        XCTAssertEqual(resumed.origin.reviewID, review.reviewID)
+        XCTAssertEqual(resumed.onlineHistory(in: review, endpoint: service).count, 4)
+    }
+
+    func testLegacyScopeWithoutReviewIDRetainsOrdinaryVisibility() throws {
+        let old = try JSONDecoder().decode(ParChat.Scope.self, from: Data(#"{"golfer":"Alex"}"#.utf8))
+        XCTAssertNil(old.reviewID)
+        let chat = try XCTUnwrap(ParChat(question: "Old saved question", scope: old))
+        XCTAssertTrue(chat.visible(in: home))
+        XCTAssertFalse(chat.visible(in: .init(golfer: "Alex", reviewID: "new-review")))
+    }
+
+    func testLiveFactsAndSelectedCourseChatsDoNotReplayInUnrelatedScopes() throws {
+        let first = ParChat.Scope(golfer: "Alex", course: "North")
+        let other = ParChat.Scope(golfer: "Alex", course: "South")
+        let live = ParChat.Scope(golfer: "Alex", roundID: UUID(), course: "North", hole: 2)
+        var chat = try XCTUnwrap(ParChat(question: "Score?", scope: live))
+        chat.answer("Live score", turnID: chat.turns[0].id, endpoint: service, liveContext: "4 gross")
+        XCTAssertEqual(chat.onlineHistory(in: live, endpoint: service, liveContext: "4 gross").count, 2)
+        XCTAssertTrue(chat.onlineHistory(in: live, endpoint: service, liveContext: "5 gross").isEmpty)
+        XCTAssertTrue(chat.visible(in: home))
+        XCTAssertTrue(chat.onlineHistory(in: home, endpoint: service).isEmpty)
+        XCTAssertFalse(chat.visible(in: first))
+        var course = try XCTUnwrap(ParChat(question: "Plan?", scope: first))
+        course.answer("Plan", turnID: course.turns[0].id, endpoint: service)
+        XCTAssertTrue(course.onlineHistory(in: other, endpoint: service).isEmpty)
+        XCTAssertEqual(course.onlineHistory(in: first, endpoint: service).count, 2)
     }
 }

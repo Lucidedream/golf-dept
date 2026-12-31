@@ -314,59 +314,8 @@ final class ParTests: XCTestCase {
         XCTAssertTrue(next.brief)
     }
 
-    func testLocalAnswersDoNotUseTeeLengthAsRemainingOrGuessMissingFacts() throws {
-        var r = round()
-        GolfRules.seedHoleAtPar(&r.players[1].score, hole: 0, par: 4)
-        _ = GolfRules.appendPenalty(&r.players[1].score, hole: 0, field: .out100, kind: .ob)
-        var advice = ParAdvice(round: r, slot: 1)
-        let tee = try XCTUnwrap(advice.answer("Brief me on this hole"))
-        XCTAssertTrue(tee.contains("Hole 10"))
-        XCTAssertTrue(tee.contains("350 yards from the tee"))
-        XCTAssertTrue(try XCTUnwrap(advice.answer("What’s my score?")).contains("7 gross"))
-        XCTAssertFalse(advice.context.contains("Sam"))
-        XCTAssertFalse(advice.context.contains("Private course"))
-        XCTAssertFalse(advice.context.contains("White"))
-        XCTAssertTrue(try XCTUnwrap(advice.answer("Which club? My 7-iron carries 150.")).contains("measured"))
-        let reply = try XCTUnwrap(advice.answer("148 yards to the flag. My 7-iron carries 150 and my 6 carries 163."))
-        XCTAssertTrue(reply.contains("7-iron"))
-        XCTAssertTrue(reply.contains("2 yards long"))
-        XCTAssertTrue(try XCTUnwrap(advice.answer("Should I take a little off?")).contains("7-iron"))
-        r.par[0] = 0
-        r.players[1].yards[0] = 0
-        advice = ParAdvice(round: r, slot: 1)
-        XCTAssertTrue(try XCTUnwrap(advice.answer("Tee briefing")).contains("No tee yardage"))
-        XCTAssertFalse(advice.context.contains("even"))
-        XCTAssertNil(advice.answer("Why were featheries expensive?"))
-    }
-
-    func testPracticeUsesOnlyCompleteRoundsAndTheSelectedPlayer() {
-        var r = round()
-        for h in 0..<9 {
-            GolfRules.seedHoleAtPar(&r.players[1].score, hole: h, par: 4)
-        }
-        r.players[1].score.putts[0] = 3
-        r.players[1].score.in100[0] = 3
-        let complete = ArchivedRoundEntry(filename: "a", round: r)
-        r.players[1].score.in100[8] = 0
-        r.players[1].score.out100[8] = 0
-        let partial = ArchivedRoundEntry(filename: "b", round: r)
-        let advice = ParAdvice(history: PlayerHistoryGroup(name: "Sam", rounds: [(partial, 1), (complete, 1)]))
-        XCTAssertEqual(advice.recent.map(\.threePutts), [1])
-        XCTAssertTrue(advice.practice.contains("10-minute ladder"))
-        XCTAssertTrue(ParAdvice().practice.contains("don’t have a complete round"))
-    }
-
-    func testUnknownPositionAndUnscoredHolesStayUnknown() throws {
-        var advice = ParAdvice(round: round())
-        XCTAssertTrue(try XCTUnwrap(advice.answer("How far to the green?")).contains("position"))
-        XCTAssertTrue(try XCTUnwrap(advice.answer("What is my score?")).contains("No holes scored"))
-        XCTAssertTrue(try XCTUnwrap(advice.answer("Which tee am I playing?")).contains("Blue"))
-        XCTAssertTrue(try XCTUnwrap(advice.answer("How many fairways have I hit?")).contains("No fairway"))
-        XCTAssertFalse(try XCTUnwrap(advice.answer("148 meters to the flag, my 7-iron carries 150")).contains("closest"))
-    }
-
     @MainActor
-    func testOnlineContractAndOfflineFailures() async throws {
+    func testOnlineContractAndProviderFailures() async throws {
         XCTAssertNil(ParChatService(endpoint: "http://example.invalid/v1/caddie", token: "test"))
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [ParStub.self]
