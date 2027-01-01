@@ -37,6 +37,8 @@
     // A short pendulum for the greens: the hands barely move and the head stays low
     putt: { l: [7, -10], r: [9, -9], club: [13, -1] }, puttback: { l: [5, -10], r: [7, -9], club: [5, -2] }, puttthru: { l: [9, -10], r: [11, -9], club: [20, -3] },
     cheer1: { l: [-12, -23], r: [11, -23] }, cheer2: { l: [-12, -26], r: [11, -26], up: 2 },
+    // Watching: hands on the head, and shoulders down
+    gasp: { l: [-7, -25], r: [7, -25] }, sad: { l: [-7, -7], r: [7, -7], up: -1 },
     // No club in the clubhouse
     idle: { l: [-10, -10], r: [10, -10] }, stroll1: { l: [-11, -12], r: [9, -9], lift: 1 }, stroll2: { l: [-9, -10], r: [11, -12], lift: 2 },
   };
@@ -178,5 +180,11 @@
     Autumn: ['....kk....', '...kyyk...', '.kkyrrykk.', 'kyyrrrryyk', '.krrrrrrk.', 'kyrrrrrryk', '.kkrrrrkk.', '...krrk...', '....RR....', '....RR....'], Winter: ['....ss....', '.s.sws.s..', '..sswss...', '.s.sws.s..', 'sswwwwwss.', '.s.sws.s..', '..sswss...', '.s.sws.s..', '....s.....', '..........'],
   };
   const badge = (k) => bake(`icon${k}`, () => new Px(10, 10, 0, 0).rows(ICONS[k], 0, 0));
-  Object.assign(G, { TW, TH, TZ, INK, Px, roomy, ink, noise, spot: at, house, shadow, leafy, bake, golfer, golferPx, thing, sign, flag, forSale, mower, cart, bunting, festive, held, crate, podium, cup, umbrella, duck, skyIcon, ball, badge });
+  /** A golfer at the top of their swing, in bronze on a plinth. */
+  const casts = new Map(), METAL = ['#2b1a10', '#6b3f1d', '#a0652f', '#cf9450', '#f0c889'].map((c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)));
+  function bronze(name) {
+    if (casts.has(name)) return casts.get(name); const base = bake('statuebase', () => { const p = roomy(64, 70, 32, 50); p.oval(0, 2, 20, 9, '#1c2b2b40'); house(p).box(-0.3, -0.3, 0.3, 0.3, 0.5, '#dfe8ec', '#a9b8bf', '#ffffff'); const [u, v] = at(0, 0.3, 0.25); p.rect(u - 5, v - 3, 9, 5, INK).rect(u - 4, v - 2, 7, 3, '#ffc42e'); return p; }), g = golfer(name, 'thru', false), up = 16, im = document.createElement('canvas'), ox = Math.max(base.ox, g.ox), oy = Math.max(base.oy, g.oy + up); im.width = ox + Math.max(base.im.width - base.ox, g.im.width - g.ox); im.height = oy + Math.max(base.im.height - base.oy, 4); const q = im.getContext('2d'); q.drawImage(g.im, ox - g.ox, oy - g.oy - up);
+    const d = q.getImageData(0, 0, im.width, im.height); for (let i = 0; i < d.data.length; i += 4) if (d.data[i + 3]) { const l = d.data[i] * 0.3 + d.data[i + 1] * 0.59 + d.data[i + 2] * 0.11, c = METAL[l < 45 ? 0 : l < 100 ? 1 : l < 160 ? 2 : l < 225 ? 3 : 4]; d.data.set(c, i); } q.putImageData(d, 0, 0); q.globalCompositeOperation = 'destination-over'; q.drawImage(base.im, ox - base.ox, oy - base.oy); const s = { im, ox, oy, w: im.width, h: im.height }; casts.set(name, s); return s;
+  }
+  Object.assign(G, { bronze, TW, TH, TZ, INK, Px, roomy, ink, noise, spot: at, house, shadow, leafy, bake, golfer, golferPx, thing, sign, flag, forSale, mower, cart, bunting, festive, held, crate, podium, cup, umbrella, duck, skyIcon, ball, badge });
 })();

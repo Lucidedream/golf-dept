@@ -72,17 +72,18 @@
   /** t: the course, from course(s). */
   function enter(s, t) {
     const why = shut(s); if (why) return no(why); const c = terms(s), holes = t.holes, won = s.azalea?.won || 0; t.rng = Math.floor(G.random(s) * 4294967296) >>> 0; const winds = holes.map(() => G.gust(t)); log(s).year = yearOf(s);
-    const field = RIVALS.map(({ name, edge, art, about }, i) => { const k = Math.min(105, c.skill + i * 2 - 4 + won * 2), g = { shape: [0, -1, 1, 0, 1][i], carry: k - 3, control: k - 3, putting: k - 3 }; g[edge] = k + 6; return { name, art, about, skill: g, scores: holes.map((h, n) => G.simHole(t, h, g, winds[n]).score) }; });
+    const field = RIVALS.map(({ name, edge, art, about }, i) => { const k = Math.min(105, c.skill + i * 2 - 4 + won * 2), g = { shape: [0, -1, 1, 0, 1][i], carry: k - 3, control: k - 3, putting: k - 3 }; g[edge] = k + 6; G.honed(s, name, g); return { name, art, about, skill: g, scores: holes.map((h, n) => G.simHole(t, h, g, winds[n]).score) }; });
     return { ok: true, contest: c, holes, field, winds, away: true };
   }
   /** i: who we sent, or our own golfer when byYou. */
   function settle(s, entry, name, scores, i, byYou) {
     const sum = (q) => q.scores.reduce((a, b) => a + b, 0), table = [...entry.field, { name, scores, art: i, ours: true }].map((q) => ({ ...q, total: sum(q) })).sort((a, b) => a.total - b.total || (entry.lost ? (entry.lost === b.name) - (entry.lost === a.name) || 0 : (b.ours ? 1 : 0) - (a.ours ? 1 : 0)));
     const place = table.findIndex((q) => q.ours) + 1, c = entry.contest, share = [1, 0.4, 0.2][place - 1] || 0, prize = Math.round(c.prize * share), hearts = Math.round(c.hearts * share), a = log(s), fresh = [], g = s.guests[i], ours = table[place - 1];
+    for (const q of table) if (!q.ours) { const r = (s.rivals[q.name] = s.rivals[q.name] || { played: 0, wins: 0, beat: 0 }); r.played++; if (table[0] === q) r.wins++; if (table.indexOf(q) < place - 1) r.beat++; } G.remember(s, entry, { table, place }, byYou ? 'You' : name);
     if (prize) G.book(s, 'prizes', prize); s.hearts += hearts;
     if (place === 1) { a.won++; if (a.won === 1) { G.moment(s, `${byYou ? 'We win' : `${name} wins`} the ${c.name}`, 'azalea'); fresh.push('That goes straight into the club’s story'); } }
     if (!a.best || ours.total < a.best.total) { if (a.best) fresh.push(`${ours.total} is our lowest round at Azalea Hollow`); a.best = { total: ours.total, who: byYou ? 'You' : name, y: yearOf(s) }; }
-    a.rounds.push({ y: yearOf(s), who: byYou ? 'You' : name, total: ours.total, place, champ: table[0].ours ? '' : table[0].name }); if (a.rounds.length > 12) a.rounds.shift();
+    a.rounds.push({ y: yearOf(s), who: byYou ? 'You' : name, art: i, total: ours.total, place, champ: table[0].ours ? '' : table[0].name }); if (a.rounds.length > 12) a.rounds.shift();
     g.played = (g.played || 0) + 1; g.joy = Math.min(100, g.joy + (place === 1 ? 12 : 4)); if (!byYou && !s.sandbox) g.rest = s.month + (GUESTS[i].talent === 'workhorse' ? 1 : 3); G.note(s, i, place === 1 ? `Won the ${c.name}` : `Finished ${place}${['', 'st', 'nd', 'rd'][place] || 'th'} at the ${c.name}`);
     return { table, place, prize, hearts, fresh, extra: entry.extra || 0 };
   }

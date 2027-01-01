@@ -68,7 +68,7 @@
     const joy = G.enjoy(s, h, p.i, score, { waited: p.waited, company: w.on.length - 1 }) + G.weathered(s, p.i) + G.company(w, p.i), fee = Math.round(G.fee(s, h) * (p.loop ? (G.done(s, 'rooms') ? 0.9 : 0.6) : 1)), who = GUESTS[p.i]; // day visitors pay less than club golfers
      h.wear = Math.min(100, h.wear + 0.55 * G.sky(s).mud * G.hardy(s)); p.holes = (p.holes || 0) + 1;
     h.played++; s.total++; h.form = h.played > 1 ? h.form + (score - h.form) * Math.max(0.06, 1 / h.played) : score; // a true average at first, then the recent trend
-     h.rounds++; h.strokes += score; if (G.record(s, h, score, who.name) && h.played > 30) w.news.push({ title: `Course record at ${G.called(s, h)}`, text: `${who.name} goes round it in ${score}.` }); p.total += score - r.par;
+     h.rounds++; h.strokes += score; if (G.record(s, h, score, who.name) && h.played > 30) w.news.push({ title: `Course record at ${G.called(s, h)}`, text: `${who.name} goes round it in ${score}.` }); p.total += score - r.par; if (score === 1) { G.plaque(s, h, `${who.name} made a hole in one`); w.news.push({ title: 'Hole in one!', text: `${who.name}, at ${G.called(s, h)}.` }); }
     G.book(s, 'fees', fee); p.spent += fee; if (!g.low || score - r.par < g.low) { if (score - r.par <= -2) G.note(s, p.i, `Made ${score === 1 ? 'a hole in one' : 'an eagle'} on hole ${s.holes.indexOf(h) + 1}`); g.low = Math.min(g.low || 9, score - r.par); }
     // Golfers expect more of a famous club
     g.joy = Math.max(g.life ? 70 : 0, Math.min(100, g.joy + Math.max(-2.5, Math.min(2, (joy - 40 - s.rank * 4 - g.joy * 0.25) / 12))));

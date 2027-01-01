@@ -93,7 +93,7 @@
   /** What a hole between two tiles would cost, score and earn. Adding one spreads the same golfers over more holes. */
   function preview(s, tee, cup) {
     const plan = G.planHole(s, tee, cup); if (!plan.ok) return plan; const t = copy(s); G.addHole(t, tee, cup, true); const h = t.holes.at(-1), fee = G.fee(t, h), p = plays(s), round = (n) => Math.round((fee * n) / 10) * 10, [low, high] = [p.low, p.high].map(round), up = G.upkeep(t) - G.upkeep(s), months = (n) => (n * fee > up ? Math.ceil(plan.cost / (n * fee - up)) : 0);
-    return { ...plan, fee, plays: p, earns: round(p.n), low, high, design: design(t, h), pays: months(p.high) ? [months(p.high), months(p.low)] : null }; // the new hole alone: judging what it does to all the others is too slow to follow the mouse
+    return { ...plan, fee, plays: p, earns: round(p.n), low, high, design: design(t, h), hits: G.ripples(s, t, h.id), pays: months(p.high) ? [months(p.high), months(p.low)] : null }; // the new hole alone: judging what it does to all the others is too slow to follow the mouse
   }
   /** The club in a few figures, to set one plan beside another. */
   const appraise = (s) => ({ score: course(s).score, grade: course(s).grade, upkeep: Math.round(G.upkeep(s)), comfort: G.comfort(s), holes: s.holes.map((h) => { const d = design(s, h); return { id: h.id, name: G.called(s, h), score: d.score, grade: d.grade, fee: G.fee(s, h), plays: plays(s, h) }; }) });

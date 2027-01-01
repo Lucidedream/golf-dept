@@ -113,6 +113,7 @@
   /** After a contest: the golfer needs a rest, and remembers how it went. */
   function playedFor(s, i, c, r, byYou = false) {
     const says = [...(r.place === 1 && s.won[c.id] === 1 ? cupCrowd(s, c, byYou ? 'Our own player' : GUESTS[i].name, r.extra) : []), ...G.aftermath(s, i, c, r)], g = s.guests[i], who = GUESTS[i]; g.played = (g.played || 0) + 1; if (!byYou) g.rest = s.month + (who.talent === 'workhorse' ? 1 : 3);
+    if (r.place === 1 && s.honours.at(-1)?.ours) s.honours.at(-1).art = i;
     if (r.place === 1) { g.cups = (g.cups || 0) + 1; g.won = { ...g.won, [c.id]: 1 }; note(s, i, `Won the ${c.name}`); } else note(s, i, `Finished ${r.place}${['', 'st', 'nd', 'rd'][r.place] || 'th'} in the ${c.name}`);
     g.joy = Math.min(100, g.joy + (r.place === 1 ? 12 : 3)); return says;
   }

@@ -32,6 +32,7 @@
     proshop: { name: 'Pro shop', group: 'Shops', cost: 1500, up: 45, shop: 1, serves: ['gear'], price: 55, tall: 0.9, hint: 'Happy guests buy gear' },
     restaurant: { name: 'Restaurant', group: 'Shops', cost: 2200, up: 60, shop: 1, serves: ['food'], price: 42, tall: 1, hint: 'For hungry guests' },
     lodge: { name: 'Lodge', group: 'Shops', cost: 6000, up: 130, shop: 1, serves: ['rest'], price: 110, tall: 1.2, hint: 'A proper rest' },
+    monument: { name: 'Statue', group: 'Honour', cost: 4000, up: 2, scenery: 8, tall: 0.9, hint: 'A champion, in bronze' },
     tee: { name: 'Tee' },
   };
   const FIRST = ['rough', 'fairway', 'green', 'bunker', 'pond', 'path', 'raise', 'lower', 'pine', 'flowers', 'birch', 'hedge', 'reeds', 'bench', 'vending'];
@@ -176,7 +177,7 @@
     return { off: Math.hypot(a[0] + dx * t - px, a[1] + dy * t - py), t, side: Math.sign((px - a[0]) * dy - (py - a[1]) * dx) };
   }
   const pinned = (s, x, y) => s.holes.some((h) => (h.tee[0] === x && h.tee[1] === y) || (h.cup[0] === x && h.cup[1] === y));
-  const building = (k) => KINDS[k].group === 'Shops' || k === 'bell';
+  const building = (k) => KINDS[k].group === 'Shops' || k === 'bell' || k === 'monument';
 
   /** What a new hole between two tiles would lay down and cost. */
   function planHole(s, tee, cup) {
@@ -351,7 +352,7 @@
     if (r.winners) list.push({ text: 'Golfers who have won a cup', have: s.guests.filter((g) => g.cups).length, need: r.winners });
     if (r.happy) list.push({ text: `Months in a row at ${r.happy[0]} joy`, have: streak(s, r.happy[0]), need: r.happy[1], joy: r.happy[0] });
     if (r.projects) list.push({ text: `Project${r.projects > 1 ? 's' : ''} finished`, have: G.finished(s), need: r.projects });
-    if (r.profit) list.push({ text: 'Profit over the last twelve months', have: Math.max(0, G.thrift(s)), need: r.profit });
+    if (r.profit) list.push({ text: 'Profit over the last twelve months', have: Math.max(0, G.thrift(s)), need: r.profit, profit: true });
     if (r.life) list.push({ text: 'Members for life', have: s.guests.filter((g) => g.life).length, need: r.life });
     if (r.place) list.push({ text: `End a year in the top ${r.place}`, have: s.place && s.place <= r.place ? 1 : 0, need: 1 });
     return list;
@@ -432,13 +433,14 @@
   function enterContest(s, c) {
     const why = barred(s, c);
     if (why) return no(why);
-    spend(s, 'promotion', c.entry); s.contests++; s.contestMonth = s.month; if (c.id === 'M') s.mastered = Math.floor(s.month / 12);
+    if (!afford(s, c.entry + G.hostCost(s, c))) return no(`Hosting it this way takes ${(c.entry + G.hostCost(s, c)).toLocaleString('en-US')} G with the entry`);
+    spend(s, 'promotion', c.entry); const host = G.host(s, c); s.contests++; s.contestMonth = s.month; if (c.id === 'M') s.mastered = Math.floor(s.month / 12);
     const holes = s.holes.slice(0, c.holes), winds = holes.map(() => G.gust(s));
     const field = RIVALS.map(({ name, edge, art, about }, i) => {
-      const k = Math.min(108, c.skill + i * 2 - 4 + (s.won[c.id] || 0) * 3), g = { shape: [0, -1, 1, 0, 1][i], carry: k - 3, control: k - 3, putting: k - 3 }; g[edge] = k + 6;
+      const k = Math.min(108, c.skill + i * 2 - 4 + (s.won[c.id] || 0) * 3), g = { shape: [0, -1, 1, 0, 1][i], carry: k - 3, control: k - 3, putting: k - 3 }; g[edge] = k + 6; G.honed(s, name, g);
       return { name, art, about, skill: g, scores: holes.map((h, n) => G.simHole(s, h, g, winds[n]).score) };
     });
-    return { ok: true, contest: c, holes, field, winds };
+    return { ok: true, contest: c, holes, field, winds, host };
   }
   function settleContest(s, entry, name, scores) {
     const sum = (q) => q.scores.reduce((a, b) => a + b, 0);
@@ -450,9 +452,10 @@
     if (place === 1) { s.won[c.id] = (s.won[c.id] || 0) + 1; G.keepCard(s, entry, name, scores); if (entry.extra && s.won[c.id] > 1) G.moment(s, `${name === 'You' ? 'We win' : `${name} wins`} the ${c.name} in a playoff`, `playoff${c.id}`); }
     for (const q of table) if (!q.ours) { const r = (s.rivals[q.name] = s.rivals[q.name] || { played: 0, wins: 0, beat: 0 }); r.played++; if (table[0] === q) r.wins++; if (table.indexOf(q) < place - 1) r.beat++; }
     s.honours.push({ month: s.month, contest: c.name, who: table[0].name, ours: place === 1, total: table[0].total }); if (s.honours.length > 40) s.honours.shift();
+    G.remember(s, entry, { table, place }, name); const joined = G.hosted(s, entry); if (place === 1) G.plaque(s, entry.holes.at(-1), `${name === 'You' ? 'We' : name} won the ${c.name} here${entry.extra ? ', in a playoff' : ''}`);
     const fresh = [], best = s.records[c.id]; entry.holes.forEach((h, n) => { for (const q of table) if (G.record(s, h, q.scores[n], q.name) && h.played > 20) fresh.push(`${q.name} sets a record at ${G.called(s, h)}: ${q.scores[n]}`); });
     if (!best || table[0].total < best.total) { s.records[c.id] = { total: table[0].total, who: table[0].name, month: s.month }; if (best) fresh.push(`${table[0].total} is the lowest score ever at the ${c.name}`); }
-    return { table, place, prize, hearts, fresh, extra: entry.extra || 0 };
+    return { table, place, prize, hearts, joined, fresh, extra: entry.extra || 0 };
   }
   /** Rivals level with us at the top, who must be beaten in a playoff. */
   function level(entry, scores) { const sum = (q) => q.reduce((a, b) => a + b, 0), us = sum(scores), low = Math.min(...entry.field.map((q) => sum(q.scores))); return us === low ? entry.field.filter((q) => sum(q.scores) === low) : []; }
@@ -473,14 +476,14 @@
     const extra = [...G.runMonth(s), ...G.clubMonth(s)]; G.fade(s); s.last = { ...s.books, month: s.month }; s.books = blank();
     s.moods.push(G.mood(s)); if (s.moods.length > 24) s.moods.shift();
     s.month++; s.buzz = Math.max(0, s.buzz - 1); breeze(s);
-    const news = [...extra, ...G.fairNews(s)];
+    const news = [...extra, ...G.fairNews(s), ...G.rivalsMonth(s), ...G.ideasMonth(s)];
     if (s.month % 12 === 0) {
       const table = ranking(s);
       s.place = table.findIndex((c) => c.ours) + 1;
       const hearts = Math.max(2, 12 - s.place);
       s.hearts += hearts;
       news.push({ big: true, title: `Year ${s.month / 12}: ranked ${s.place} of ${table.length}`, text: `Sales ${Math.round(s.yearSales).toLocaleString('en-US')} G · +${G.hearts(hearts)}` });
-      s.year = blank(); s.yearSales = 0; G.snap(s, `End of year ${s.month / 12}`);
+      G.yearEnd(s, s.yearSales); s.year = blank(); s.yearSales = 0; G.snap(s, `End of year ${s.month / 12}`);
     }
     return news;
   }

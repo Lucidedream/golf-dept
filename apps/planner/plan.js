@@ -15,7 +15,7 @@
   }
   /** Lifts the landscaping from a rectangle. Plain rough is left out, so pasting never flattens what is there. */
   function copyArea(s, a, b) {
-    const x0 = Math.min(a[0], b[0]), y0 = Math.min(a[1], b[1]), cells = box(a, b).map(([x, y]) => [x - x0, y - y0, G.inside(x, y) ? kind(s, x, y) : 'rough']).filter(([, , k]) => k !== 'rough' && k !== 'tee' && !KINDS[k].shop);
+    const x0 = Math.min(a[0], b[0]), y0 = Math.min(a[1], b[1]), cells = box(a, b).map(([x, y]) => [x - x0, y - y0, G.inside(x, y) ? kind(s, x, y) : 'rough']).filter(([, , k]) => k !== 'rough' && k !== 'tee' && !building(k));
     return cells.length ? { w: Math.abs(a[0] - b[0]) + 1, h: Math.abs(a[1] - b[1]) + 1, cells } : null;
   }
   const turned = (p) => ({ w: p.h, h: p.w, cells: p.cells.map(([x, y, k]) => [p.h - 1 - y, x, k]) });
@@ -27,6 +27,7 @@
     const k = kind(s, x, y), old = kind(s, u, v), cost = moveCost(k); if (!building(k)) return no('There’s no building there'); if (x === u && y === v) return no('It’s already there');
     if (!owned(s, u, v)) return no('You don’t own that plot yet'); if (pinned(s, u, v) || building(old)) return no('Something is already there'); if (!s.sandbox && s.money < cost) return no(`Moving it costs ${cost} G`);
     s.grid[at(u, v)] = k; s.grid[at(x, y)] = 'rough'; const from = `${x},${y}`, shelf = s.stock[from]; delete s.stock[from]; if (shelf !== undefined) s.stock[`${u},${v}`] = shelf; else delete s.stock[`${u},${v}`];
+    if (s.bronze?.[from] !== undefined) { s.bronze[`${u},${v}`] = s.bronze[from]; delete s.bronze[from]; }
     G.spend(s, 'building', cost); s.rev++; return { ok: true, cost };
   }
   /** Plays a hole earlier or later in the round. */

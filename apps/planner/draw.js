@@ -125,7 +125,7 @@
     rc.putImageData(im, x0, 0);
   }
   let things = [];
-  const SHOPS = (k) => (KINDS[k].group === 'Nature' && k !== 'bridge') || KINDS[k].group === 'Shops';
+  const SHOPS = (k) => (KINDS[k].group === 'Nature' && k !== 'bridge') || KINDS[k].group === 'Shops' || k === 'monument';
   /** Which sides of a flower bed or hedge carry on into another one, so they are drawn as one. */
   const beds = (s, x, y, same) => { const [a, b] = VT(x, y); return [[1, 0], [-1, 0], [0, 1], [0, -1]].reduce((m, [p, q], i) => { const [u, v] = UT(a + p, b + q); return m + (v >= 0 && G.inside(u, v) && kind(s, u, v) === same ? 1 << i : 0); }, 0); };
   /** Ground a building stands on, or that would hide it. */
@@ -229,9 +229,9 @@
       if (q.k) {
         const [u, v] = at(q.x + 0.5, q.y + 0.5); if (u < -120 || u > lw + 120 || v < -40 || v > lh + 120) continue;
         if (extra.stage && KINDS[q.k].tall && Math.hypot(q.x + 0.5 - extra.stage[0], q.y + 0.5 - extra.stage[1]) < 4.2) continue;
-        const f = extra.focus, fo = f && deep(f[0], f[1]), near = f && KINDS[q.k].tall > 0.6 && q.d > fo && q.d - fo < 4.5 && Math.abs(iso(q.x + 0.5, q.y + 0.5)[0] - iso(f[0], f[1])[0]) < 1.5 * TW; if (near) c.globalAlpha = 0.35; put(G.thing(q.k, when, q.n), u, v); c.globalAlpha = 1;
+        const f = extra.focus, fo = f && deep(f[0], f[1]), near = f && KINDS[q.k].tall > 0.6 && q.d > fo && q.d - fo < 4.5 && Math.abs(iso(q.x + 0.5, q.y + 0.5)[0] - iso(f[0], f[1])[0]) < 1.5 * TW; if (near) c.globalAlpha = 0.35; put(q.k === 'monument' ? G.bronze(art(s.bronze?.[`${q.x},${q.y}`] ?? 0)) : G.thing(q.k, when, q.n), u, v); c.globalAlpha = 1;
       } else if (q.flag) { const [u, v] = at(...mid(q.flag.cup)); c.fillStyle = INK; c.fillRect(u - 3, v - 1, 6, 3); if (extra.noFlag !== q.flag.id) { const [wx, wy] = extra.wind || s.wind, blow = Math.hypot(wx, wy), left = heading(wx, wy)[0] < 0, f = G.flag(Math.floor(time * (1.5 + blow * 0.45) + q.d) % 4); if (left) { c.save(); c.translate(u, v); c.scale(-1, 1); c.drawImage(f.im, -f.ox - 1, -f.oy); c.restore(); } else put(f, u, v); } }
-      else if (q.sign) { const [x, y] = VT(...q.sign.tee), [u, v] = atV(x + 1.12, y - 0.12); put(G.sign(q.n), u, v + 1); for (const o of [0.22, 0.78]) { const [a, b] = atV(x + 0.75, y + o); c.fillStyle = INK; c.fillRect(a - 2, b - 3, 5, 4); c.fillStyle = '#e2452e'; c.fillRect(a - 1, b - 3, 3, 3); } }
+      else if (q.sign) { const [x, y] = VT(...q.sign.tee), [u, v] = atV(x + 1.12, y - 0.12); put(G.sign(q.n), u, v + 1); if (q.sign.tales?.length) { c.fillStyle = INK; c.fillRect(u - 7, v - 11, 15, 6); c.fillStyle = '#ffc42e'; c.fillRect(u - 6, v - 10, 13, 4); c.fillStyle = '#b8740c'; c.fillRect(u - 4, v - 9, 9, 1); c.fillRect(u - 4, v - 7, 6, 1); } /* a brass plate where something happened */ for (const o of [0.22, 0.78]) { const [a, b] = atV(x + 0.75, y + o); c.fillStyle = INK; c.fillRect(a - 2, b - 3, 5, 4); c.fillStyle = '#e2452e'; c.fillRect(a - 1, b - 3, 3, 3); } }
       else if (q.sale !== undefined) { const [u, v] = at((q.sale % 3) * PLOT + 6, Math.floor(q.sale / 3) * PLOT + 6); put(G.forSale(), u, v); }
       else if (q.board) { const [u, v] = at(...q.board); put(G.forSale(), u, v); }
       else if (q.b) { const [u, v] = at(q.b[0], q.b[1]), b = at(...q.b); c.fillStyle = '#1c2b2b80'; c.fillRect(u - 2, v, 4, 2); put(G.ball(), b[0], b[1]); }
@@ -323,6 +323,12 @@
     for (let j = 0; j < 24; j++) for (let i = 0; i < 48; i++) { const px = Math.floor(((i - 24) * TW) / 24), py = Math.floor((j * TH) / 12) + TH * 10, [x, y] = unIso(px + 0.5, py + 0.5); // the tile at 5, 5
       if (Math.floor(x) === 5 && Math.floor(y) === 5) o[j * 48 + i] = ink(pixel(g, px, py, landOf(s), turfOf(s))); } q.putImageData(d, 0, 0); swatches.set(key, im); return im;
   }
+  /** The picture in the frame: a champion holding the cup up, in the weather of the month. q: i, tier of cup or nothing, m month. */
+  function photo(canvas, q) {
+    const W = 112, H = 76, p = canvas.getContext('2d'), n = SEASONS[Math.floor((q.m % 12) / 3)], soil = (q.tier === 4 ? LANDS.azalea : LAND)[n], tree = (k, x, y) => { const g = G.thing(k, n, (x * 7) % 4); p.drawImage(g.im, x - g.ox, y - g.oy); }; canvas.width = W; canvas.height = H; p.fillStyle = n === 'Winter' ? '#b9d3e0' : n === 'Autumn' ? '#f3c98b' : '#8fd3f4'; p.fillRect(0, 0, W, H); p.fillStyle = '#ffffff90'; p.fillRect(14, 9, 20, 4); p.fillRect(20, 6, 10, 3); p.fillRect(80, 14, 22, 4);
+    p.fillStyle = soil[2]; for (let x = 0; x < W; x++) p.fillRect(x, 38 + Math.round(Math.sin(x / 13) * 3), 1, H); for (const [k, x, y] of [['pine', 10, 52], ['birch', 30, 47], ['pine', 92, 48], [q.tier === 4 ? 'maple' : 'pine', 106, 55]]) tree(k, x, y); p.fillStyle = soil[0]; p.fillRect(0, 54, W, H); p.fillStyle = soil[3]; for (let i = 0; i < 16; i++) p.fillRect((i * 37) % W, 57 + ((i * 11) % 18), 2, 1);
+    p.fillStyle = '#1c2b2b50'; p.fillRect(W / 2 - 9, 69, 18, 4); const g = G.golfer(art(q.i), q.tier === undefined ? 'idle' : 'cheer1', false); p.drawImage(g.im, W / 2 - g.ox, 71 - g.oy); if (q.tier !== undefined) { const u = G.cup(Math.max(0, q.tier)); p.drawImage(u.im, W / 2 - u.ox, 71 - 25 - u.oy); }
+  }
   function face(canvas, i) { canvas.width = 24; canvas.height = 24; const sp = G.golfer(art(i), typeof i === 'string' && !i.startsWith('rival') ? 'idle' : 'stand', true), b = G.BODIES[art(i)], w = b.art.trim().split('\n'); canvas.getContext('2d').drawImage(sp.im, 12 - sp.ox + b.legs - Math.round(w[0].length / 2), 3 - (sp.oy - 5 - w.length)); }
   function badge(canvas, k) { canvas.width = canvas.height = 10; canvas.getContext('2d').drawImage(G.badge(k).im, 0, 0); }
   function drawSky(canvas, k) { const t = G.skyIcon(k); canvas.width = t.w; canvas.height = t.h; canvas.getContext('2d').drawImage(t.im, 0, 0); }
@@ -335,5 +341,5 @@
     if (part === 'green') { q.translate(19, 15); q.scale(4.6, 4.6); const pts = G.greenEdge({ k, at: [0, 0], turn: -Math.PI / 2, flip: side < 0 }).map(([x, y]) => [x - 0.5, y - 0.5]), path = () => { q.beginPath(); pts.forEach((p, i) => q[i ? 'lineTo' : 'moveTo'](...p)); q.closePath(); }; q.fillStyle = q.strokeStyle = '#7cc23f'; q.lineWidth = 0.7; q.lineJoin = 'round'; path(); q.stroke(); q.fillStyle = '#c2ec74'; path(); q.fill(); q.setTransform(1, 0, 0, 1, 0, 0); q.fillStyle = INK; q.fillRect(19, 9, 1, 7); q.fillStyle = '#e2452e'; q.fillRect(20, 9, 4, 3); return; }
     const n = 13, p = G.FAIRWAYS[k].cut; for (let x = 0; x < 30; x++) for (let y = 0; y < 38; y++) { const d = (x / 30) * n, v = ((y - 19) / 3.6) * side; if (d < 1.9) continue; const [w, c, island] = p(d, 6.4, n); if (d < n - 1.6 && Math.abs(v - c) < w * Math.sqrt(Math.min(1, (d - 1.9) / 1)) && !(island > 0 && Math.abs(v - c) < island)) { q.fillStyle = (x >> 2) & 1 ? '#8ed34f' : '#9fdd5c'; q.fillRect(y, 29 - x, 1, 1); } } q.fillStyle = '#d2ee8f'; q.beginPath(); q.arc(19, 4, 4, 0, 7); q.fill(); q.fillStyle = '#e2452e'; q.fillRect(20, 1, 3, 2); q.fillStyle = INK; q.fillRect(19, 1, 1, 4); q.fillStyle = '#ffffff'; q.fillRect(17, 27, 5, 2);
   }
-  Object.assign(G, { outline, miniature, drawSky, iso, unIso, rise, pickAt, heading, toView: V, fromView: U, chart, face4, facing: () => R, scene, icon, face, drawBadge: badge, season });
+  Object.assign(G, { outline, miniature, drawSky, iso, unIso, rise, pickAt, heading, toView: V, fromView: U, chart, face4, facing: () => R, scene, icon, face, photo, drawBadge: badge, season });
 })();

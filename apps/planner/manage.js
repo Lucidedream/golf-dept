@@ -86,7 +86,7 @@
     for (const g of s.guests) for (const q of g.story || []) q[1] = q[1].replace(/ lessons from (.+)$/, (t, n) => ` lessons from ${WAS[n] || n}`);
     for (const h of s.holes) { h.wear = h.wear || 0; h.name = h.name || ''; h.rounds = h.rounds || 0; if (!(h.form > 0) || h.played < 25) h.form = h.played ? h.strokes / h.played : 0; }
     s.climate = s.climate || (s.rng >>> 0) || 1; s.bonds = s.bonds || {}; s.moods = s.moods || []; s.records = s.records || {}; s.laurels = s.laurels || [];
-    s.tale = s.tale || []; G.adoptClub(s); s.heat = s.heat || G.heat(); s.awards = s.awards || []; G.adoptCareer(s); for (const k of ['birch', 'hedge', 'reeds']) if (!s.open.includes(k)) s.open.push(k);
+    s.tale = s.tale || []; G.adoptClub(s); s.fairLog = Array.isArray(s.fairLog) ? s.fairLog : []; s.heat = s.heat || G.heat(); s.awards = s.awards || []; G.adoptCareer(s); G.adoptLegacy(s); for (const k of ['birch', 'hedge', 'reeds']) if (!s.open.includes(k)) s.open.push(k);
     for (const g of s.guests) if (!g.story) { g.story = []; g.chapter = 0; if (g.request === 2) { g.request = 0; g.chapter = 1; } }
     for (const b of [s.books, s.year, s.last]) if (b) for (const k of ['wages', 'stock', 'repairs', 'events']) b[k] = b[k] || 0;
     // A running club already has people doing this work, so it starts with enough of them.
