@@ -9,10 +9,11 @@
 
   let s = G.restore(read(SAVE) || '') || G.fresh();
   if (location.hash === '#sandbox') sandbox(true);
-  let w = G.world(s), speed = 1, tool = 'look', group = 'Course', tab = null, pick = null, play = null, undo = [], time = 0;
+  let w = G.world(s), speed = 1, tool = 'look', group = 'Course', tab = null, pick = null, play = null, undo = [], time = 0, turn = 0;
   let size = [0, 0, 1], hover = null, tee = null, moving = null, press = null, sound = read(`${SAVE}-sound`) !== 'off';
   const cam = { x: 0, y: 0, z: 1 }, want = { x: 0, y: 0, z: 1 }, keys = new Set();
-  const ratio = () => devicePixelRatio || 1, home = () => { want.z = Math.max(2, Math.round((innerWidth * ratio()) / 850)) / ratio(); want.x = Math.max(60, Math.min(130, innerWidth * 0.09)); want.y = innerHeight / 2 / want.z - 48; }; // the clubhouse just under the top bar
+  const ratio = () => devicePixelRatio || 1, home = () => { want.z = Math.max(2, Math.round((innerWidth * ratio()) / 850)) / ratio(); want.x = Math.max(60, Math.min(130, innerWidth * 0.09)); want.y = innerHeight / 2 / want.z - G.hallSize(s)[1] * 12 - 46; }; // the clubhouse at the top
+  const indoors = () => !!(KINDS[tool]?.hall || moving?.item);
   home(); Object.assign(cam, want);
 
   function sandbox(on) { s.sandbox = on; if (on) { s.open = Object.keys(KINDS).filter((k) => KINDS[k].group); s.plots.fill(1); s.rev++; } }
@@ -50,30 +51,35 @@
   // ---- Build bar
   function buildBar() {
     const canvasFor = (k) => `<canvas data-icon="${k}"></canvas>`;
-    $('#groups').innerHTML = `<button data-tool="look" class="${tool === 'look' ? 'on' : ''}">Look around</button><button data-group="Course" class="${group === 'Course' ? 'on' : ''}">Course</button><button data-tool="hole" class="${tool === 'hole' ? 'on' : ''}">New hole</button><button data-group="Nature" class="${group === 'Nature' ? 'on' : ''}">Nature</button><button data-tool="undo" ${undo.length ? '' : 'disabled'}>Undo</button><button data-group="Shops" class="${group === 'Shops' ? 'on' : ''}">Shops</button>`;
-    $('#items').innerHTML = Object.entries(KINDS).filter(([, k]) => k.group === group).map(([id, k]) => `<button data-tool="${id}" class="${tool === id ? 'on' : ''}" ${s.open.includes(id) ? '' : 'disabled title="Locked: grant a wish or earn a star"'}>${canvasFor(id)}${k.name}<small>${s.open.includes(id) ? `${k.cost} G` : 'Locked'}</small></button>`).join('');
+    $('#groups').innerHTML = `${[['look', 'Look around', 'Course', 'Stalls'], ['hole', 'New hole', 'Nature', 'Lounge'], ['undo', 'Undo', 'Shops', 'Practice']].map(([t, n, ...list]) => `<button data-tool="${t}" class="${tool === t ? 'on' : ''}" ${t !== 'undo' || undo.length ? '' : 'disabled'}>${n}</button>${list.map((g, i) => `<button data-group="${g}" class="${i ? 'in ' : ''}${group === g ? 'on' : ''}" title="${i ? 'For the clubhouse' : 'For the course'}">${g}</button>`).join('')}`).join('')}`;
+    $('#items').innerHTML = Object.entries(KINDS).filter(([, k]) => k.group === group).map(([id, k]) => k.hall && !s.open.includes(id) ? `<button data-unlock="${id}" class="shut" title="${G.locked(s, id) === 'hearts' ? 'Click to unlock' : G.locked(s, id)}">${canvasFor(id)}${k.name}<small>${G.locked(s, id) === 'hearts' ? `${k.hearts} hearts` : G.locked(s, id)}</small></button>` : `<button data-tool="${id}" class="${tool === id ? 'on' : ''}" ${s.open.includes(id) ? '' : 'disabled title="Locked: grant a wish or earn a star"'}>${canvasFor(id)}${k.name}<small>${s.open.includes(id) ? `${k.cost} G` : 'Locked'}</small></button>`).join('');
     for (const c of document.querySelectorAll('[data-icon]')) G.icon(c, c.dataset.icon, s);
     tip();
   }
   function tip() {
-    const k = KINDS[tool]; let t = 'Click a hole, guest or shop. Drag to move, scroll to zoom.';
-    if (moving) t = `Click where the ${moving.part === 'tee' ? 'tee' : 'flag'} should go. Esc cancels.`;
+    const k = KINDS[tool]; let t = 'Click a hole, a guest, a shop or the clubhouse. Drag to move, scroll to zoom.';
+    if (moving?.item) t = `Click where the ${KINDS[moving.item.k].name.toLowerCase()} should go. R turns it. Esc cancels.`;
+    else if (moving) t = `Click where the ${moving.part === 'tee' ? 'tee' : 'flag'} should go. Esc cancels.`;
     else if (tool === 'hole') {
       t = tee ? 'Now click where the flag goes. Esc cancels.' : 'Click where the tee goes. Right-drag moves the view.';
       if (tee && hover) { const p = G.planHole(s, tee, hover); t = p.ok ? `Par ${p.par}, ${p.yards} yards, ${p.cost} G. Click to build.` : `${p.yards} yards. ${p.why}.`; }
-    } else if (k) t = [k.name, `${k.cost} G`, k.up && `${k.up} G a month`, k.price && `sells at ${Math.round(k.price * G.prestige(s))} G`, k.hint].filter(Boolean).join(' · ');
+    } else if (k) t = [k.name, `${k.cost} G`, k.up && `${k.up} G a month`, k.price && `${k.trains ? 'costs guests' : 'sells at'} ${Math.round(k.price * G.prestige(s))} G`, k.charm && `charm ${k.charm}`, k.hint, k.hall && k.size[0] !== k.size[1] && 'R turns it'].filter(Boolean).join(' · ');
     if ($('#tip').textContent !== t) $('#tip').textContent = t;
   }
-  function setTool(t) { if (t === 'undo') return undoLast(); tool = t; tee = null; moving = null; buildBar(); }
-  const remember = () => { undo.push({ grid: [...s.grid], holes: JSON.stringify(s.holes), money: s.money, building: s.books.building, year: s.year.building }); if (undo.length > 40) undo.shift(); };
+  function setTool(t) { if (t === 'undo') return undoLast(); tool = t; tee = null; moving = null; turn = 0; buildBar(); }
+  const remember = () => { undo.push({ grid: [...s.grid], hall: JSON.stringify(s.hall), holes: JSON.stringify(s.holes), money: s.money, building: s.books.building, year: s.year.building }); if (undo.length > 40) undo.shift(); };
   function undoLast() {
     const u = undo.pop(); if (!u) return;
     // Give back only what was spent on building, so income earned since then stays.
     const spent = u.building - s.books.building; if (spent > 0) { s.money += spent; s.books.building = u.building; s.year.building = u.year; }
     const played = new Map(s.holes.map((h) => [h.id, h]));
-    s.grid = u.grid; s.holes = JSON.parse(u.holes).map((h) => { const now = played.get(h.id); return now && `${now.tee}|${now.cup}` === `${h.tee}|${h.cup}` ? now : h; }); s.rev++; refresh();
+    s.grid = u.grid; s.hall = JSON.parse(u.hall); s.holes = JSON.parse(u.holes).map((h) => { const now = played.get(h.id); return now && `${now.tee}|${now.cup}` === `${h.tee}|${h.cup}` ? now : h; }); s.rev++; refresh();
   }
   function paintTo(x, y) {
+    if (KINDS[tool].hall) {
+      if (press.last && (`${press.last}` === `${[x, y]}` || KINDS[tool].size[0] > 1)) return;
+      press.last = [x, y]; const r = G.furnish(s, tool, x, y, turn); if (r.ok) { press.painted = true; beep('place'); } else if (!press.painted) grumble(r.why); return;
+    }
     const from = press.last || [x, y], n = Math.max(1, Math.abs(x - from[0]), Math.abs(y - from[1]));
     let done = false, why = '';
     for (let i = press.last ? 1 : 0; i <= n; i++) { const r = G.paint(s, Math.round(from[0] + ((x - from[0]) * i) / n), Math.round(from[1] + ((y - from[1]) * i) / n), tool); if (r.ok) done = true; else if (r.why) why = r.why; }
@@ -92,18 +98,29 @@
       return `<h2>${list.length ? `Road to ${'★'.repeat(s.rank + 1)}` : 'Five stars. The finest club on the coast.'}</h2>${list.map((g) => `<div class="row"><div><b>${g.text}</b><small>${gold(g.have)} of ${gold(g.need)}</small>${gauge(g.have, g.need)}</div></div>`).join('')}
         <h3>Guest wishes</h3>${asks.length ? asks.map(([, i]) => `<div class="row">${face(i)}<div><b>${GUESTS[i].name}</b>${G.REQUESTS[i].text}</div></div>`).join('') : '<p>Guests share a wish once their joy reaches 30.</p>'}`;
     },
+    club() {
+      const [a, b] = G.hallSize(s), next = G.nextSize(s), stalls = s.hall.items.filter((i) => KINDS[i.k].shop).length, here = w.on.filter((p) => p.inside).length;
+      return `<h2>Clubhouse</h2>${nums(['Floor', `${a} × ${b}`], ['Stalls', stalls], ['Inside now', here])}<b>Comfort ${G.comfort(s)}</b>${gauge(G.comfort(s))}<p>Golfers come back after their round to eat, shop, rest and practise. Comfort sends them home happier.</p>
+        <p>Plants and ornaments make the stalls within three tiles charge up to 50% more.</p>${next ? `<div class="row"><div><b>Extend to ${next.size[0]} × ${next.size[1]}</b><small>${next.why || `${gold(next.cost)} G · everything stays in place`}</small></div>${button('expand', 'Extend', 'go', next.why)}</div>` : '<p>The hall is as big as it gets.</p>'}
+        <div class="acts">${button('see', 'Show me')}${button('furnish', 'Add furniture', 'go')}</div>`;
+    },
+    piece() {
+      const i = pick.item; if (!s.hall.items.includes(i)) return PAGES.club(); const k = KINDS[i.k], q = G.worth(s, i), at = s.hall.items.indexOf(i);
+      return `<h2>${k.name}</h2>${k.price ? nums(['Price', `${q.price} G`], ['Charm nearby', `+${q.charm * 5}%`], ['Combo', q.combo > 1 ? `+${Math.round((q.combo - 1) * 100)}%` : '–']) : nums(['Charm', k.charm || 0], ['Seats', k.seats?.length || 0], ['Upkeep', `${k.up || 0} G`])}<p>${k.hint}.${k.price ? ` Upkeep is ${k.up} G a month.` : ''}</p>
+        <div class="acts">${button(`shift:${at}`, 'Move', 'go')}${button(`turn:${at}`, 'Turn')}${button(`drop:${at}`, 'Remove')}</div>`;
+    },
     holes: () => `<h2>Your ${s.holes.length} hole${s.holes.length > 1 ? 's' : ''}</h2>${s.holes.map((h, i) => { const r = G.rate(s, h); return `<div class="row"><div><b>${i + 1}. Par ${r.par}, ${r.yards} yards</b><small>Fee ${r.fee} G · ${h.best ? `your best ${h.best}` : 'not played yet'}</small></div>${button(`hole:${h.id}`, 'Details')}${button(`play:${h.id}`, 'Play', 'go')}</div>`; }).join('')}<div class="acts">${button('round', `Play all ${s.holes.length}`, 'go')}</div>`,
     members: () => `<h2>Members</h2><p>Joy of 70 makes a guest a member, who pays dues each month.</p>${s.guests.map((g, i) => (g.known ? `<div class="row">${face(i)}<div><b>${GUESTS[i].name}${g.joy >= 70 ? ' ★' : ''}</b><small>Joy ${Math.round(g.joy)}</small>${gauge(g.joy, 100)}</div>${button(`guest:${i}`, 'Details')}</div>` : '')).join('')}${s.guests.some((g) => !g.known) ? `<p>${s.guests.filter((g) => !g.known).length} more golfers haven’t heard of you. Run a campaign to meet them.</p>` : ''}`,
     promote: () => `<h2>Promote</h2><p>Campaigns bring new golfers, then keep visits brisk for a while.</p>${G.CAMPAIGNS.map((c) => { const off = s.rank < (c.rank || 0) ? `Needs ${'★'.repeat(c.rank)}` : ''; return `<div class="row"><div><b>${c.name}</b><small>${c.cost} G and ${c.hearts} hearts · up to ${c.brings} new golfer${c.brings > 1 ? 's' : ''} · ${c.months} month${c.months > 1 ? 's' : ''}</small></div>${button(`campaign:${c.id}`, off || 'Run', 'go', off)}</div>`; }).join('')}${s.buzz ? `<p>The town is talking for ${s.buzz} more month${s.buzz > 1 ? 's' : ''}.</p>` : ''}`,
     contests: () => `<h2>Contests</h2><p>Five rivals play your holes. Send your best golfer, or play the round yourself.</p>${G.CONTESTS.map((c) => { const off = G.barred(s, c); return `<div class="row"><div><b>${c.name}${s.won[c.id] ? ' ★' : ''}</b><small>${c.holes} holes · entry ${gold(c.entry)}&nbsp;G · ${s.won[c.id] ? `defence pays ${gold(c.prize / 4)}` : `first prize ${gold(c.prize)}`}&nbsp;G${off ? `<br>${off}` : ''}</small></div><div style="flex:none;display:grid;gap:4px">${button(`enter:${c.id}`, 'Play it', 'go', off)}${button(`send:${c.id}`, 'Send', '', off)}</div></div>`; }).join('')}`,
-    combos: () => `<h2>Combos ${Object.keys(s.combos).length} of ${G.COMBOS.length}</h2><p>Features that sit together in a 3 × 3 block make a combo. Put one beside a hole to raise its fee.</p>${G.COMBOS.map((c) => `<div class="row"><div><b>${s.combos[c.id] ? c.name : '???'}</b><small>${c.hint}</small>${s.combos[c.id] ? `<small>${[c.near && Object.entries(c.near).map(([k, n]) => `${KINDS[k].name}${n > 1 ? ` ×${n}` : ''}`).join(' + '), c.fee ? `+${Math.round(c.fee * 1.5)} G a round` : `sales +${Math.round((c.boost - 1) * 100)}%`].filter(Boolean).join(' · ')}</small>` : ''}</div></div>`).join('')}`,
+    combos: () => `<h2>Combos ${Object.keys(s.combos).length} of ${G.COMBOS.length}</h2><p>Features that sit together in a 3 × 3 block make a combo. Put one beside a hole to raise its fee. Clubhouse pieces combine within three tiles.</p>${G.COMBOS.map((c) => `<div class="row"><div><b>${s.combos[c.id] ? c.name : '???'}</b><small>${c.hint}</small>${s.combos[c.id] ? `<small>${[c.by && 'Clubhouse', c.near && Object.entries(c.near).map(([k, n]) => `${KINDS[k].name}${n > 1 ? ` ×${n}` : ''}`).join(' + '), c.fee ? `+${Math.round(c.fee * 1.5)} G a round` : `sales +${Math.round((c.boost - 1) * 100)}%`].filter(Boolean).join(' · ')}</small>` : ''}</div></div>`).join('')}`,
     books() {
       const names = { fees: 'Green fees', shops: 'Shops', dues: 'Member dues', prizes: 'Prizes and gifts', upkeep: 'Upkeep', building: 'Building', promotion: 'Promotion and entries' }, sum = (b) => Object.keys(names).reduce((n, k) => n + b[k], 0);
       return `<h2>Books</h2><table><tr><th></th><th>Now</th><th>Last month</th><th>Year</th></tr>${Object.entries(names).map(([k, n]) => `<tr><td>${n}</td><td>${gold(s.books[k])}</td><td>${s.last ? gold(s.last[k]) : '–'}</td><td>${gold(s.year[k])}</td></tr>`).join('')}<tr class="ours"><td>Total</td><td>${gold(sum(s.books))}</td><td>${s.last ? gold(sum(s.last)) : '–'}</td><td>${gold(sum(s.year))}</td></tr></table><p>Upkeep is ${gold(G.upkeep(s))} G a month.</p>
         <h3>Club ranking</h3><table>${G.ranking(s).map((c, i) => `<tr class="${c.ours ? 'ours' : ''}"><td>${i + 1}. ${c.name}</td><td>${c.score}</td></tr>`).join('')}</table><p>Results are announced at the end of each February.</p>`;
     },
     menu: () => `<h2>Menu</h2><div class="row"><div><b>Free build</b><small>Everything unlocked, no costs, all land. Turning it off keeps the land and unlocks.</small></div>${button('sandbox', s.sandbox ? 'Turn off' : 'Turn on')}</div><div class="row"><div><b>Sound</b></div>${button('sound', sound ? 'Turn off' : 'Turn on')}</div><div class="row"><div><b>Start again</b><small>Deletes this course.</small></div>${button('fresh', 'New course')}</div>
-      <h3>Keys</h3><p>Space pauses. 1, 2 and 3 set the speed. WASD moves the view. Right-drag moves it while you build. Ctrl+Z undoes building. Esc puts a tool down.</p><p>The course saves itself in this browser.</p>`,
+      <h3>Keys</h3><p>Space pauses. 1, 2 and 3 set the speed. WASD moves the view. Right-drag moves it while you build. R turns furniture. Ctrl+Z undoes building. Esc puts a tool down.</p><p>The course saves itself in this browser.</p>`,
     hole() {
       const h = s.holes.find((q) => q.id === pick.id); if (!h) return PAGES.holes();
       const i = s.holes.indexOf(h), r = G.rate(s, h);
@@ -113,7 +130,7 @@
     },
     guest() {
       const i = pick.i, g = s.guests[i], at = w.on.find((p) => p.i === i), stat = (k, n) => `<div class="row"><div><b>${n} ${g[k]}</b>${gauge(g[k], 99)}</div>${button(`train:${i}:${k}`, 'Train: 3 hearts', '', g[k] >= 99 ? 'Already at the top' : '')}</div>`;
-      return `<div class="row" style="border:0">${face(i)}<div><h2 style="margin:0">${GUESTS[i].name}</h2><small>${g.visits} visit${g.visits === 1 ? '' : 's'}${at ? ` · on hole ${s.holes.findIndex((h) => h.id === at.hole) + 1}, ${gold(at.spent)} G spent` : ' · at home'}</small></div></div><b>Joy ${Math.round(g.joy)}</b>${gauge(g.joy)}
+      return `<div class="row" style="border:0">${face(i)}<div><h2 style="margin:0">${GUESTS[i].name}</h2><small>${g.visits} visit${g.visits === 1 ? '' : 's'}${at ? ` · ${at.inside || !at.hole ? 'in the clubhouse' : `on hole ${s.holes.findIndex((h) => h.id === at.hole) + 1}`}, ${gold(at.spent)} G spent` : ' · at home'}</small></div></div><b>Joy ${Math.round(g.joy)}</b>${gauge(g.joy)}
         ${g.request === 1 ? `<h3>Wish</h3><p>${G.REQUESTS[i].text}</p>` : ''}${stat('carry', 'Carry')}${stat('control', 'Control')}${stat('putting', 'Putting')}<div class="acts">${button(`you:${i}`, s.you === i ? 'You play as this golfer' : 'Play as this golfer', '', s.you === i ? 'Already chosen' : '')}</div>`;
     },
     shop() { const k = KINDS[G.kind(s, pick.x, pick.y)]; if (!k.serves) return PAGES.goals(); const b = G.boost(s, pick.x, pick.y); return `<h2>${k.name}</h2>${nums(['Price', `${Math.round(k.price * b * G.prestige(s))} G`], ['Upkeep', `${k.up} G`], ['Combo', b > 1 ? `+${Math.round((b - 1) * 100)}%` : '–'])}<p>${k.hint}. Guests look within 16 tiles between holes.</p>`; },
@@ -138,8 +155,14 @@
     else if (name === 'round') return beginRound([...s.holes]);
     else if (name === 'tee' || name === 'cup') { tool = 'look'; tee = null; moving = { id, part: name }; buildBar(); }
     else if (name === 'close') { remember(); r = G.removeHole(s, id); if (r.ok) { pick = null; tab = 'holes'; } else undo.pop(); }
-    else if (name === 'buy') { r = G.buyPlot(s, id); if (r.ok) { pick = null; tell('New land', 'Room to build.'); } }
+    else if (name === 'buy') { r = G.buyPlot(s, id); if (r.ok) { undo = []; pick = null; tell('New land', 'Room to build.'); } }
     else if (name === 'campaign') { r = G.campaign(s, a); if (r.ok) tell('The word is out', r.met.length ? `${r.met.join(' and ')} ${r.met.length > 1 ? 'are' : 'is'} on the way.` : 'Regulars will visit more often.'); }
+    else if (name === 'expand') { r = G.expand(s); if (r.ok) { undo = []; see(); tell('A bigger clubhouse', `${G.hallSize(s).join(' × ')} tiles to fill.`, 'big'); } }
+    else if (name === 'see') return see();
+    else if (name === 'furnish') { group = 'Lounge'; pick = null; tab = null; see(); }
+    else if (name === 'shift') { tool = 'look'; tee = null; moving = { item: s.hall.items[id] }; turn = moving.item.flip || 0; pick = null; tab = null; buildBar(); }
+    else if (name === 'turn') { moving = null; remember(); const i = s.hall.items[id]; r = G.shift(s, i, i.x, i.y, !i.flip); if (r.ok) pick = { type: 'piece', item: r.item }; else undo.pop(); }
+    else if (name === 'drop') { moving = null; remember(); r = G.takeAway(s, s.hall.items[id]); pick = null; }
     else if (name === 'train') r = G.train(s, id, b);
     else if (name === 'you') s.you = id;
     else if (name === 'enter' || name === 'send') {
@@ -151,6 +174,12 @@
     else if (name === 'fresh') ask('Start a new course?', '<p>This deletes the course you have now. There is no way back.</p>', [['Keep this course', null], ['Delete and start again', () => start(G.fresh()), 'go']]);
     if (r && !r.ok) grumble(r.why); else if (r) beep('place');
     refresh(); save();
+  }
+  /** Brings the clubhouse into view. */
+  function see() { const [a, b] = G.hallSize(s); [want.x, want.y] = iso(a / 2, -b / 2); want.x += 40; want.y += 20; }
+  function offer(k) {
+    const f = KINDS[k], why = G.locked(s, k); if (why !== 'hearts') return grumble(`${f.name}: ${why.toLowerCase()}`); if (s.hearts < f.hearts) return grumble(`${f.name} needs ${f.hearts} hearts`);
+    ask(`Unlock the ${f.name.toLowerCase()}?`, `<p>${f.hint}. It takes ${f.hearts} of your ${s.hearts} hearts, then ${gold(f.cost)} G for each one you place.</p>`, [['Not now', null], [`Unlock for ${f.hearts} hearts`, () => { G.unlock(s, k); beep('news'); setTool(k); refresh(); save(); }, 'go']]);
   }
   function ask(title, html, actions) {
     box.innerHTML = `<h2></h2>${html}<div class="acts"></div>`; box.querySelector('h2').textContent = title;
@@ -289,6 +318,7 @@
   view.addEventListener('pointercancel', () => { press = null; }); view.addEventListener('pointerleave', () => { if (!press) hover = null; }); view.addEventListener('contextmenu', (e) => e.preventDefault());
   view.addEventListener('wheel', (e) => { e.preventDefault(); if (play) return swap(e.deltaY > 0 ? 1 : -1); const a = [(e.clientX - size[0] / 2), (e.clientY - size[1] / 2)], z = Math.max(1, Math.min(6, Math.round(want.z * ratio()) + (e.deltaY > 0 ? -1 : 1))) / ratio(); want.x += a[0] / want.z - a[0] / z; want.y += a[1] / want.z - a[1] / z; want.z = z; cam.x = want.x; cam.y = want.y; }, { passive: false });
   function click([x, y], point) {
+    if (moving?.item) { remember(); const r = G.shift(s, moving.item, x, y, turn); if (!r.ok) { undo.pop(); return grumble(r.why); } moving = null; beep('place'); open({ type: 'piece', item: r.item }); refresh(); return save(); }
     if (moving) { remember(); const r = G.moveHole(s, moving.id, moving.part, [x, y]); if (!r.ok) { undo.pop(); return grumble(r.why); } open({ type: 'hole', id: moving.id }); moving = null; beep('place'); refresh(); return save(); }
     if (tool === 'hole') {
       if (!tee) { if (!G.owned(s, x, y) || G.building(G.kind(s, x, y)) || G.pinned(s, x, y)) return grumble('The tee needs clear land you own'); tee = [x, y]; beep('place'); return tip(); }
@@ -297,6 +327,8 @@
     }
     const near = w.on.map((p) => [Math.hypot(p.x - point[0] - 0.6, p.y - point[1] - 0.6), p]).sort((a, b) => a[0] - b[0])[0];
     if (near && near[0] < 0.9) return open({ type: 'guest', i: near[1].i });
+    const thing = y < 1 && (G.itemAt(s, Math.floor(point[0] + 0.45), Math.floor(point[1] + 0.45)) || G.itemAt(s, x, y)); if (thing) return open({ type: 'piece', item: thing });
+    if (G.inHall(s, x, y)) return open({ type: 'club' });
     if (!G.inside(x, y)) { pick = null; tab = null; return panel(true); }
     if (!G.owned(s, x, y)) return open({ type: 'plot', p: G.plotOf(x, y) });
     if (KINDS[G.kind(s, x, y)].serves) return open({ type: 'shop', x, y });
@@ -309,26 +341,27 @@
     if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); if (!play) { undoLast(); save(); } return; } if (e.ctrlKey || e.metaKey) return;
     if ((k === ' ' || k === 'enter') && !typing && !e.repeat) { e.preventDefault(); return play ? tap() : k === ' ' && setSpeed(speed ? 0 : 1); }
     if (play) { if (k === 'a') swap(-1); if (k === 'd') swap(1); if (k === 'escape') quit(); if (k.startsWith('arrow')) { e.preventDefault(); keys.add(k); } return; }
-    if (k === 'escape') { if (moving || tool !== 'look') setTool('look'); else { pick = null; tab = null; panel(true); } } if (k === '1') setSpeed(1); if (k === '2') setSpeed(3); if (k === '3') setSpeed(8); keys.add(k);
+    if (k === 'escape') { if (moving || tool !== 'look') setTool('look'); else { pick = null; tab = null; panel(true); } } if (k === 'r' && indoors()) { turn = turn ? 0 : 1; tip(); } if (k === '1') setSpeed(1); if (k === '2') setSpeed(3); if (k === '3') setSpeed(8); keys.add(k);
   });
   addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase())); addEventListener('blur', () => keys.clear());
   const setSpeed = (n) => { speed = n; bar(); };
   addEventListener('pointerdown', () => { held = true; }, true); addEventListener('pointerup', () => { setTimeout(() => { held = false; }); }, true); addEventListener('pointercancel', () => { held = false; }, true);
   document.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
-    if (d.do) act(d.do); else if (d.tool) { setTool(d.tool); if (d.tool === 'undo') save(); } else if (d.group) { group = d.group; buildBar(); } else if (d.speed) setSpeed(+d.speed); else if (d.tab) { const same = tab === d.tab && !pick; pick = null; tab = same ? null : d.tab; panel(true); }
+    if (d.do) act(d.do); else if (d.tool) { setTool(d.tool); if (d.tool === 'undo') save(); } else if (d.unlock) offer(d.unlock); else if (d.group) { group = d.group; if (KINDS[tool] && KINDS[tool].group !== group) tool = 'look'; if (b.classList.contains('in')) { const [u, v] = App.toScreen(G.hallSize(s)[0] / 2, -G.hallSize(s)[1] / 2); if (u < 100 || v < 100 || u > innerWidth - 100 || v > innerHeight - 220) see(); } buildBar(); } else if (d.speed) setSpeed(+d.speed); else if (d.tab) { const same = tab === d.tab && !pick; pick = null; tab = same ? null : d.tab; panel(true); }
     else if (b.id === 'shut') { pick = null; tab = null; panel(true); } else if (b.id === 'less') swap(-1); else if (b.id === 'more') swap(1); else if (b.id === 'quit') quit();
     if (!box.open && !b.closest('#panel')) view.focus({ preventScroll: true });
   });
 
   // ---- The loop
   function manageScene() {
-    const e = { time, grid: tool !== 'look' || !!moving, tiles: [], lines: [], rings: [] };
+    const e = { time, grid: tool !== 'look' || !!moving, indoors: indoors(), hide: moving?.item, tiles: [], lines: [], rings: [] };
     if (pick?.type === 'hole') { const h = s.holes.find((q) => q.id === pick.id); if (h) e.lines.push({ points: [mid(h.tee), mid(h.cup)], colour: '#ffe36a', on: 5, off: 3, thick: 2 }); }
     if (pick?.type === 'plot') e.plot = pick.p;
     if (tool === 'hole' && tee && hover) { const p = G.planHole(s, tee, hover); for (const [x, y, k] of p.cells) e.tiles.push({ x, y, fill: p.ok ? (k === 'green' ? '#d2ee8fcc' : '#a3d266bb') : '#c9442b66' }); e.lines.push({ points: [mid(tee), mid(hover)], colour: p.ok ? '#ffffff' : '#e2452e', on: 5, off: 3, thick: 2 }); }
     if (tee) e.tiles.push({ x: tee[0], y: tee[1], fill: '#fffaf066', line: '#fffaf0' });
-    if (hover && G.inside(...hover) && (tool !== 'look' || moving)) { const ok = G.owned(s, ...hover); e.tiles.push({ x: hover[0], y: hover[1], fill: ok ? '#fffaf055' : '#c9442b55', line: ok ? '#fffaf0' : '#c9442b' }); }
+    if (hover && indoors()) { const g = { k: moving?.item?.k || tool, x: hover[0], y: hover[1], flip: turn }, ok = !G.fits(s, g, moving?.item), [a, b] = G.sizeOf(g); if (G.inHall(s, ...hover)) { for (let y = 0; y < b; y++) for (let x = 0; x < a; x++) e.tiles.push({ x: g.x + x, y: g.y + y, fill: ok ? '#9be04f99' : '#e2452e99', line: ok ? '#ffffff' : '#e2452e' }); e.ghost = g; } }
+    else if (hover && G.inside(...hover) && (tool !== 'look' || moving)) { const ok = G.owned(s, ...hover); e.tiles.push({ x: hover[0], y: hover[1], fill: ok ? '#fffaf055' : '#c9442b55', line: ok ? '#fffaf0' : '#c9442b' }); }
     return e;
   }
   let last = performance.now(), slow = 0, kept = 0;
@@ -349,5 +382,5 @@
   globalThis.App = { get s() { return s; }, get w() { return w; }, get play() { return play; }, cam, want, act, tap, swing, tell, start, setTool, toScreen: (x, y, z = 0) => { const [a, b] = iso(x, y, z); return [(a - cam.x) * cam.z + size[0] / 2, (b - cam.y) * cam.z + size[1] / 2]; } };
   if (!read(SAVE) || !s.month && !s.clock) tab = 'goals';
   refresh(); faces(document); document.fonts?.load('20px "Jersey 15"'); requestAnimationFrame(loop);
-  if (!read(`${SAVE}-met`)) { write(`${SAVE}-met`, '1'); ask('Welcome to Bellwick', '<canvas class="face" data-face="0"></canvas><canvas class="face" data-face="1"></canvas><canvas class="face" data-face="2"></canvas><canvas class="face" data-face="3"></canvas><p>Your club has one plain hole and four loyal golfers. Build a course worth the walk.</p><p><b>Build</b> holes, then dress them with water, sand, trees and flowers. Prettier, trickier holes charge more.</p><p><b>Look after guests</b> with drinks and benches between holes. Happy guests give hearts and make wishes.</p><p><b>Play</b> any hole you’ve built: click it, then press Play this hole.</p>', [['Start building', null, 'go']]); }
+  if (!read(`${SAVE}-met`)) { write(`${SAVE}-met`, '1'); ask('Welcome to Bellwick', '<canvas class="face" data-face="0"></canvas><canvas class="face" data-face="1"></canvas><canvas class="face" data-face="2"></canvas><canvas class="face" data-face="3"></canvas><p>Your club has one plain hole and four loyal golfers. Build a course worth the walk.</p><p><b>Build</b> holes, then dress them with water, sand, trees and flowers. Prettier, trickier holes charge more.</p><p><b>Look after guests</b> with drinks and benches between holes, and furnish the clubhouse with stalls, tables and plants. Happy guests give hearts and make wishes.</p><p><b>Play</b> any hole you’ve built: click it, then press Play this hole.</p>', [['Start building', null, 'go']]); }
 })();

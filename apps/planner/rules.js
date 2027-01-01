@@ -24,7 +24,7 @@
     proshop: { name: 'Pro shop', group: 'Shops', cost: 1500, up: 45, shop: 1, serves: ['gear'], price: 55, tall: 0.9, hint: 'Happy guests buy gear' },
     restaurant: { name: 'Restaurant', group: 'Shops', cost: 2200, up: 60, shop: 1, serves: ['food'], price: 42, tall: 1, hint: 'For hungry guests' },
     lodge: { name: 'Lodge', group: 'Shops', cost: 6000, up: 130, shop: 1, serves: ['rest'], price: 110, tall: 1.2, hint: 'A proper rest' },
-    tee: { name: 'Tee' }, club: { name: 'Clubhouse', tall: 1.6 },
+    tee: { name: 'Tee' },
   };
   const FIRST = ['rough', 'fairway', 'green', 'bunker', 'pond', 'path', 'pine', 'flowers', 'bench', 'vending'];
 
@@ -124,12 +124,11 @@
       v: 1, rng: seed >>> 0, rev: 0, grid: Array(N * N).fill('rough'), plots: [1, 1, 0, 1, 1, 0, 0, 0, 0],
       holes: [], nextId: 1, money: 4000, hearts: 6, month: 0, clock: 0, sandbox: false, you: 0,
       guests: GUESTS.map((g, i) => ({ carry: g.carry, control: g.control, putting: g.putting, joy: 10, known: i < 4, request: 0, visits: 0, away: 1 + i * 2 })),
-      open: [...FIRST], combos: {}, rank: 0, campaigns: 0, buzz: 0, contests: 0, won: {}, contestMonth: -1, wind: [0, 0],
+      hall: G.hallStart(), open: [...FIRST, ...G.HALL_FIRST], combos: {}, rank: 0, campaigns: 0, buzz: 0, contests: 0, won: {}, contestMonth: -1, wind: [0, 0],
       books: blank(), year: blank(), last: null, yearSales: 0, place: null,
     };
-    for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) s.grid[at(x, y)] = 'club';
     addHole(s, [6, 6], [17, 7], true);
-    for (const [x, y] of [[9, 9], [11, 10], [13, 10], [10, 4], [14, 4], [5, 1], [5, 2], [1, 5], [2, 5], [20, 12], [3, 14], [7, 18], [21, 3], [22, 4], [12, 20]]) s.grid[at(x, y)] = 'pine';
+    for (const [x, y] of [[9, 9], [11, 10], [13, 10], [10, 4], [14, 4], [13, 2], [14, 1], [1, 5], [2, 5], [20, 12], [3, 14], [7, 18], [21, 3], [22, 4], [12, 20]]) s.grid[at(x, y)] = 'pine';
     breeze(s);
     return s;
   }
@@ -156,7 +155,7 @@
     return { off: Math.hypot(a[0] + dx * t - px, a[1] + dy * t - py), t, side: Math.sign((px - a[0]) * dy - (py - a[1]) * dx) };
   }
   const pinned = (s, x, y) => s.holes.some((h) => (h.tee[0] === x && h.tee[1] === y) || (h.cup[0] === x && h.cup[1] === y));
-  const building = (k) => k === 'club' || KINDS[k].group === 'Shops' || k === 'bell';
+  const building = (k) => KINDS[k].group === 'Shops' || k === 'bell';
 
   /** What a new hole between two tiles would lay down and cost. */
   function planHole(s, tee, cup) {
@@ -216,8 +215,7 @@
   }
   function paint(s, x, y, k) {
     const item = KINDS[k], old = kind(s, x, y);
-    if (!owned(s, x, y)) return no(inside(x, y) ? 'You don’t own that plot yet' : 'That’s the sea');
-    if (old === 'club') return no('The clubhouse stays put');
+    if (!owned(s, x, y)) return no(inside(x, y) ? 'You don’t own that plot yet' : y < 0 && y >= -G.DEEP && x >= 0 && x < N ? 'This strip belongs to the clubhouse' : 'That’s the sea');
     if (pinned(s, x, y)) return no('A tee or flag is here. Move it from the hole’s panel');
     if (old === k) return no('');
     if (building(old) && k !== 'rough') return no('Clear the building first');
@@ -298,8 +296,8 @@
   });
   /** Starred clubs charge more, for golf and in the shops. */
   const prestige = (s) => 1 + s.rank * 0.35;
-  const shops = (s) => memo(s, 'shops', () => s.grid.reduce((n, k) => n + (KINDS[k].shop || 0), 0));
-  const upkeep = (s) => memo(s, 'upkeep', () => Math.round(40 + s.holes.length * 30 + s.grid.reduce((n, k) => n + (KINDS[k].up || 0), 0)));
+  const shops = (s) => memo(s, 'shops', () => s.grid.reduce((n, k) => n + (KINDS[k].shop || 0), 0) + s.hall.items.reduce((n, i) => n + (KINDS[i.k].shop || 0), 0));
+  const upkeep = (s) => memo(s, 'upkeep', () => Math.round(40 + s.holes.length * 30 + s.grid.reduce((n, k) => n + (KINDS[k].up || 0), 0) + (s.hall.level * 40) + s.hall.items.reduce((n, i) => n + (KINDS[i.k].up || 0), 0)));
   const boost = (s, x, y) => Math.max(1, ...spots(s).filter((c) => Math.abs(c.x - x) < 2 && Math.abs(c.y - y) < 2).map((c) => COMBOS.find((q) => q.id === c.id).boost || 1));
 
   const skill = (g) => (g.carry + g.control + g.putting) / 3;
@@ -325,10 +323,11 @@
     const news = [];
     for (const h of s.holes) for (const c of rate(s, h).combos) discover(c);
     for (const spot of spots(s)) { const c = COMBOS.find((q) => q.id === spot.id); if (c.boost) discover(c); }
+    for (const { c } of G.hallSpots(s)) discover(c);
     function discover(c) {
       if (s.combos[c.id]) return;
       s.combos[c.id] = 1; s.hearts += 3;
-      news.push({ title: `New combo: ${c.name}`, text: `${c.fee ? `+${Math.round(c.fee * 1.5)} G on every round of that hole` : 'The shop earns more'} · +3 hearts` });
+      news.push({ title: `New combo: ${c.name}`, text: `${c.fee ? `+${Math.round(c.fee * 1.5)} G on every round of that hole` : c.by ? 'Everything in it earns more' : 'The shop earns more'} · +3 hearts` });
     }
     s.guests.forEach((g, i) => {
       if (!g.known) return;
@@ -425,7 +424,7 @@
   function restore(text) {
     try {
       const s = JSON.parse(text);
-      return s && s.v === 1 && s.grid.length === N * N && s.grid.every((k) => KINDS[k]) && s.holes.length && s.guests.length === GUESTS.length ? s : null;
+      return s && s.v === 1 && s.grid.length === N * N && G.mend(s) && s.grid.every((k) => KINDS[k] && !KINDS[k].hall) && s.holes.length && s.guests.length === GUESTS.length ? s : null;
     } catch { return null; }
   }
 

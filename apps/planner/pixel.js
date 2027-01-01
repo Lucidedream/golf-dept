@@ -1,6 +1,6 @@
 // A tiny pixel painter and every sprite made with it. No smoothing, no image files.
 (() => {
-  const G = globalThis.G, TW = 24, TH = 12, TZ = 22, cache = new Map([['shade', 0x5c2b2b1c], ['shade2', 0x402b2b1c]]); // the two shades are see-through
+  const G = globalThis.G, TW = 24, TH = 12, TZ = 22, cache = new Map([['shade', 0x5c2b2b1c], ['shade2', 0x402b2b1c], ['glass', 0x66fbe9c9], ['gleam', 0xaaffffff]]); // these four are see-through
   const colour = (s) => (0xff000000 | (parseInt(s.slice(5, 7), 16) << 16) | (parseInt(s.slice(3, 5), 16) << 8) | parseInt(s.slice(1, 3), 16)) >>> 0;
   const ink = (s) => { let v = cache.get(s); if (v === undefined) cache.set(s, (v = colour(s))); return v; };
   const noise = (x, y, n = 0) => { let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(n, 982451653)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
@@ -33,8 +33,10 @@
     stand: { l: [-11, -11], r: [10, -10], club: [-12, -1] }, walk1: { l: [-11, -12], r: [10, -9], club: [-13, -2], lift: 1 }, walk2: { l: [-10, -10], r: [11, -12], club: [-11, -1], lift: 2 },
     aim: { l: [8, -9], r: [11, -10], club: [17, -1] }, back: { l: [-9, -20], r: [-6, -22], club: [-3, -35], tilt: -1 }, hit: { l: [10, -10], r: [12, -11], club: [20, -2], tilt: 1 }, thru: { l: [10, -21], r: [7, -23], club: [-1, -35], tilt: 1 },
     cheer1: { l: [-12, -23], r: [11, -23] }, cheer2: { l: [-12, -26], r: [11, -26], up: 2 },
+    // No club in the clubhouse
+    idle: { l: [-10, -10], r: [10, -10] }, stroll1: { l: [-11, -12], r: [9, -9], lift: 1 }, stroll2: { l: [-9, -10], r: [11, -12], lift: 2 },
   };
-  const golfer = (name, pose, left) => bake(`${name}|${pose}|${left}`, () => {
+  const golferPx = (name, pose, left) => {
     const b = G.BODIES[name], p = POSES[pose], p0 = new Px(64, 56, 32, 50), rows = b.art.trim().split('\n'), flip = left && !b.text, w = rows[0].length, mid = flip ? w - 1 - b.legs : b.legs, top = -5 - rows.length - (p.up || 0), tilt = p.tilt || 0;
     LEG.forEach((r, j) => { p0.rows([r], -6, -6 + j - (p.lift === 1 ? 2 : 0) - (p.up || 0), false); p0.rows([r], 1, -6 + j - (p.lift === 2 ? 2 : 0) - (p.up || 0), false); });
     const arm = (from, to) => { for (const [dx, dy] of [[-1, 0], [1, 0], [0, 1], [0, -1]]) p0.line([from[0] + dx, from[1] + dy], [to[0] + dx, to[1] + dy], INK); p0.line(from, to, G.INKS.r); };
@@ -46,7 +48,8 @@
     rows.forEach((r, j) => p0.rows([r], -mid + Math.round(tilt * (1 - j / rows.length) * 2), top + j, flip));
     if (both && !p.tilt) { arm([4, -13], p.l); arm([6, -13], p.r); }
     if (!(both && p.tilt)) shaft(); if (!b.wings || p.club) { glove(p.l); glove(p.r); } return p0;
-  });
+  };
+  const golfer = (name, pose, left) => bake(`${name}|${pose}|${left}`, () => golferPx(name, pose, left));
 
   // ---- Plants
   const LEAVES = { Spring: ['#1d6b34', '#2f9440', '#53bb45', '#9be052'], Summer: ['#145a30', '#22853a', '#3dab3e', '#86d548'], Autumn: ['#8a3a17', '#c65a1d', '#ec8a2b', '#ffc453'], Winter: ['#2b5b62', '#5a9199', '#c6e3e6', '#ffffff'] };
@@ -110,13 +113,6 @@
     proshop() { const p = small(), q = house(p); shadow(p, 2, 5, 28, 10); q.box(-0.45, -0.4, 0.43, 0.38, 0.78, WALL, SIDE).boards(-0.45, 0.43, 0.38, 0.78, LAP).pane(-0.37, 0.02, 0.38, 0.2, 0.58).left(0.14, 0.34, 0.38, 0, 0.58, '#e2452e').paneR(0.43, -0.2, 0.16, 0.24, 0.58).roof(-0.45, -0.4, 0.43, 0.38, 0.78, 0.55, GREEN, SIDE); const [u, v] = at(-0.36, 0, 1.28); p.rect(u, v - 16, 2, 17, INK).poly([[u + 2, v - 16], [u + 13, v - 12], [u + 2, v - 7]], '#ffb92e'); return p; },
     restaurant() { const p = small(), q = house(p); shadow(p, 2, 5, 29, 11); q.box(-0.47, -0.44, 0.45, 0.42, 0.88, '#f4d08c', '#cf9c56').boards(-0.47, 0.45, 0.42, 0.88, '#e0b56c'); for (const a of [-0.4, -0.13]) q.left(a, a + 0.2, 0.42, 0.24, 0.62, '#ffdf6a'); q.left(0.18, 0.36, 0.42, 0, 0.6, '#1c6a3b').right(0.45, -0.16, 0.18, 0.26, 0.62, '#ffdf6a').box(-0.3, -0.3, -0.14, -0.14, 1.75, '#c26a4a', '#8a4029', '#5a2a1c', 1).roof(-0.47, -0.44, 0.45, 0.42, 0.88, 0.58, RED, '#cf9c56'); return p; },
     lodge() { const p = new Px(64, 92, 32, 60), q = house(p); shadow(p, 2, 5, 29, 11); q.box(-0.47, -0.44, 0.46, 0.43, 1.45, WALL, SIDE).boards(-0.47, 0.46, 0.43, 1.45, LAP); for (const z of [0.22, 0.88]) { for (const a of [-0.4, -0.1, 0.2]) if (z > 0.5 || a !== -0.1) q.pane(a, a + 0.18, 0.43, z, z + 0.38); q.paneR(0.46, -0.16, 0.18, z, z + 0.38); } q.left(-0.1, 0.1, 0.43, 0, 0.52, '#e2452e').roof(-0.47, -0.44, 0.46, 0.43, 1.45, 0.58, GREEN, SIDE); return p; },
-    // The clubhouse. Its clock has stopped at a quarter to four, as it always has.
-    club() {
-      const p = new Px(230, 176, 115, 112), q = house(p); shadow(p, 2, 12, 96, 34); q.top(-1.85, -1.5, 1.85, 1.75, 0.06, '#e9cfa2');
-      q.box(-1.7, -1.2, 1.7, 0.85, 1.35, WALL, SIDE).boards(-1.7, 1.7, 0.85, 1.35, LAP); for (const a of [-1.55, -1.13, -0.71, 0.53, 0.95, 1.37]) { q.pane(a, a + 0.24, 0.85, 0.2, 0.62); q.pane(a, a + 0.24, 0.85, 0.84, 1.16); } for (const b of [-0.95, -0.45, 0.1]) { q.paneR(1.7, b, b + 0.28, 0.2, 0.62); q.paneR(1.7, b, b + 0.28, 0.84, 1.16); }
-      q.roof(-1.7, -1.2, 1.7, 0.85, 1.35, 0.95, GREEN, SIDE); q.box(-0.46, 0.5, 0.42, 1.25, 1.95, '#fff9e6', '#e8cc9c').left(-0.18, 0.14, 1.25, 0, 0.66, '#1c6a3b').left(-0.03, -0.01, 1.25, 0, 0.66, INK, null); q.roof(-0.46, 0.5, 0.42, 1.25, 1.95, 0.5, GREEN, '#e8cc9c');
-      const [u, v] = at(-0.02, 1.25, 1.36); p.oval(u, v, 8, 8, INK).oval(u, v, 6, 6, '#fffaf0'); p.line([u, v], [u - 4, v], INK).line([u, v], [u + 3, v + 1], INK).set(u, v, '#e2452e'); const [a, b] = at(-0.02, 0.87, 2.5); p.rect(a, b - 18, 2, 19, INK).poly([[a + 2, b - 18], [a + 15, b - 14], [a + 2, b - 9]], '#e2452e'); return p;
-    },
   });
   const thing = (k, season, n = 0) => bake(`${k}|${season}|${n}`, () => THINGS[k](season, n));
   const DIGITS = { 0: '111101101101111', 1: '010110010010111', 2: '111001111100111', 3: '111001111001111', 4: '101101111001001', 5: '111100111001111', 6: '111100111101111', 7: '111001010010010', 8: '111101111101111', 9: '111101111001111' };
@@ -133,5 +129,5 @@
     Autumn: ['....kk....', '...kyyk...', '.kkyrrykk.', 'kyyrrrryyk', '.krrrrrrk.', 'kyrrrrrryk', '.kkrrrrkk.', '...krrk...', '....RR....', '....RR....'], Winter: ['....ss....', '.s.sws.s..', '..sswss...', '.s.sws.s..', 'sswwwwwss.', '.s.sws.s..', '..sswss...', '.s.sws.s..', '....s.....', '..........'],
   };
   const badge = (k) => bake(`icon${k}`, () => new Px(10, 10, 0, 0).rows(ICONS[k], 0, 0));
-  Object.assign(G, { TW, TH, TZ, INK, Px, ink, noise, golfer, thing, sign, flag, forSale, ball, badge });
+  Object.assign(G, { TW, TH, TZ, INK, Px, ink, noise, spot: at, house, shadow, leafy, bake, golfer, golferPx, thing, sign, flag, forSale, ball, badge });
 })();

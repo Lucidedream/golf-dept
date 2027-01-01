@@ -1,6 +1,6 @@
 // Checks the rules without a browser: node test.cjs
 const assert = require('node:assert/strict');
-for (const f of ['rules', 'ball', 'live']) require(`./${f}.js`);
+for (const f of ['rules', 'hall', 'ball', 'live']) require(`./${f}.js`);
 const G = globalThis.G, { mid } = G;
 const tests = {
   'the starter course is playable'() {
@@ -10,7 +10,6 @@ const tests = {
   'building charges the quoted price and refuses bad ground'() {
     const s = G.fresh(1), plan = G.planHole(s, [7, 12], [16, 14]);
     assert.ok(plan.ok); G.addHole(s, [7, 12], [16, 14]); assert.equal(s.money, 4000 - plan.cost);
-    assert.equal(G.addHole(s, [1, 1], [12, 12]).ok, false, 'the clubhouse is in the way');
     assert.equal(G.addHole(s, [20, 20], [30, 30]).ok, false, 'that land is not ours');
     assert.equal(G.paint(s, 7, 12, 'pond').ok, false, 'tees are protected');
     const before = s.money; assert.ok(G.paint(s, 2, 15, 'pond').ok); assert.equal(s.money, before - G.KINDS.pond.cost);
@@ -61,6 +60,33 @@ const tests = {
   'stars are awarded when every goal is met'() {
     const s = G.fresh(8); s.sandbox = true; G.addHole(s, [21, 8], [21, 17]); G.addHole(s, [19, 19], [9, 19]); for (let x = 1; x < 5; x++) G.paint(s, x, 9, 'vending');
     s.campaigns = 2; s.yearSales = 7999; G.review(s); assert.equal(s.rank, 0); s.yearSales = 8000; G.review(s); assert.equal(s.rank, 1); assert.ok(s.open.includes('proshop'));
+  },
+  'the clubhouse takes furniture that leaves a way through'() {
+    const s = G.fresh(10), before = s.money;
+    assert.ok(G.furnish(s, 'table2', 4, -4).ok); assert.equal(s.money, before - G.KINDS.table2.cost);
+    assert.equal(G.furnish(s, 'plant', 5, -4).ok, false, 'the table is two tiles long'); assert.equal(G.furnish(s, 'plant', 3, -1).ok, false, 'that is a doorway'); assert.equal(G.furnish(s, 'plant', 9, -2).ok, false, 'that is outside');
+    assert.equal(G.furnish(s, 'bakery', 2, -3).ok, false, 'still locked'); s.hearts = 6; assert.ok(G.unlock(s, 'bakery').ok); assert.equal(s.hearts, 0); assert.ok(G.furnish(s, 'bakery', 2, -3).ok);
+    s.sandbox = true; for (const x of [0, 1, 2]) assert.ok(G.furnish(s, 'plant', x, -2).ok); assert.equal(G.furnish(s, 'plant', 3, -2).ok && G.furnish(s, 'plant', 4, -2).ok && G.furnish(s, 'plant', 5, -1).ok, false, 'the course door is walled in');
+    const plant = G.itemAt(s, 0, -2), moved = G.shift(s, plant, 6, -6); assert.ok(moved.ok); assert.equal(G.itemAt(s, 0, -2), undefined);
+  },
+  'a bigger hall costs more and keeps everything'() {
+    const s = G.fresh(11), n = s.hall.items.length; s.money = 20000; assert.ok(G.expand(s).ok); assert.equal(s.money, 17000); assert.deepEqual(G.hallSize(s), [10, 7]); assert.equal(s.hall.items.length, n);
+    assert.equal(G.expand(s).ok, false, 'needs a star'); s.rank = 4; s.money = 99999; while (G.nextSize(s)) assert.ok(G.expand(s).ok); assert.deepEqual(G.hallSize(s), [16, 10]);
+  },
+  'plants and combos raise prices in the hall'() {
+    const s = G.fresh(12); s.sandbox = true; s.open = Object.keys(G.KINDS); G.furnish(s, 'bakery', 2, -3); const plain = G.worth(s, G.itemAt(s, 2, -3)).price;
+    G.furnish(s, 'plant', 1, -3); assert.ok(G.worth(s, G.itemAt(s, 2, -3)).price > plain); G.furnish(s, 'cone', 2, -5); G.furnish(s, 'cone', 5, -4); G.furnish(s, 'table2', 3, -4); G.review(s); assert.ok(s.combos.court, 'food court');
+  },
+  'guests use every part of the hall and never cross a wall'() {
+    const s = G.fresh(13), w = G.world(s), seen = new Set(); s.sandbox = true; s.hearts = 0; s.rank = 2; s.hall.level = 2; s.open = Object.keys(G.KINDS); s.guests.forEach((g) => { g.known = true; g.away = 1; });
+    for (const [k, x, y, f] of [['cone', 2, -8], ['bakery', 4, -8], ['table2', 2, -5], ['table4', 5, -4], ['mat', 8, -8], ['books', 7, -8]]) { const r = G.furnish(s, k, x, y, f); assert.ok(r.ok, `${k}: ${r.why}`); }
+    const was = new Map(); let bad = '';
+    for (let n = 0; n < 9000; n++) { G.tick(w, 0.05); for (const p of w.on) { seen.add(p.mode); if (p.item) seen.add(p.item.k); const o = was.get(p), c = [Math.floor(p.x), Math.floor(p.y)]; if (o && G.inHall(s, ...o) !== G.inHall(s, ...c) && !G.doorway(s, ...(G.inHall(s, ...o) ? o : c))) bad = `${o} to ${c}`; was.set(p, c); } }
+    assert.equal(bad, '', 'walked through a wall'); for (const q of ['sit', 'practice', 'soda', 'cone', 'bakery', 'mat', 'books', 'sofa']) assert.ok(seen.has(q), q); assert.ok(w.on.length < 15); assert.ok(s.guests[0].visits > 1);
+  },
+  'an old save swaps its clubhouse for the new hall'() {
+    const s = G.fresh(14); delete s.hall; s.open = ['rough']; for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) s.grid[G.at(x, y)] = 'club';
+    const r = G.restore(JSON.stringify(s)); assert.ok(r); assert.equal(r.grid[0], 'rough'); assert.equal(r.hall.level, 0); assert.ok(r.open.includes('soda'));
   },
   'saves come back whole and damaged ones are refused'() {
     const s = G.fresh(9); G.paint(s, 2, 15, 'pond'); assert.deepEqual(G.restore(JSON.stringify(s)), s);

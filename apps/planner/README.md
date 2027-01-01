@@ -13,10 +13,12 @@ Turning it off keeps the land and unlocks, so start a new course to go back to n
 | File | What it holds |
 | --- | --- |
 | `rules.js` | Tile prices, combos, wishes, contests, stars, fees. Most tuning happens here |
+| `hall.js` | The clubhouse: furniture, prices, sizes, doors and combos |
 | `ball.js` | Clubs, lies, ball flight, putting and the computer golfers |
 | `live.js` | Guests walking, playing and shopping; length of a month |
 | `golfers.js` | The 14 characters, one letter per pixel. Edit the letters to change a face |
 | `pixel.js` | Poses, trees, flowers, buildings, signs and icons, all drawn in code |
+| `hallart.js` | Clubhouse stalls, furniture, walls, porch and floors |
 | `draw.js` | Ground textures, seasons and the scene |
 | `app.js` | Mouse, keys, panels, saving and the swing meter |
 | `test.cjs` | Rule checks that need no browser: `node test.cjs` |
