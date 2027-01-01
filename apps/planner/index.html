@@ -4,22 +4,25 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bellwick Course Planner</title>
-<link rel="icon" href="art/EstatePineSummer.png">
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <canvas id="view" tabindex="0" aria-label="The golf course"></canvas>
 
 <header id="bar">
-  <div class="sign"><b>Bellwick</b><span id="stars"></span></div>
-  <div class="stat"><small>Date</small><b id="date"></b><i id="month"><i></i></i></div>
-  <div class="stat"><small>Money</small><b id="money"></b></div>
-  <div class="stat"><small>Hearts</small><b id="hearts"></b></div>
-  <div class="stat"><small>On course</small><b id="guests"></b></div>
+  <canvas id="season"></canvas>
+  <div><b id="date"></b><i id="month"><i></i></i></div>
   <nav id="speed" aria-label="Speed">
-    <button data-speed="0" title="Pause (Space)">Ⅱ</button><button data-speed="1" title="Normal (1)">1×</button><button data-speed="3" title="Fast (2)">3×</button><button data-speed="8" title="Fastest (3)">8×</button>
+    <button data-speed="0" title="Pause (Space)">II</button><button data-speed="1" title="Normal (1)">1x</button><button data-speed="3" title="Fast (2)">3x</button><button data-speed="8" title="Fastest (3)">8x</button>
   </nav>
 </header>
+<div id="purse">
+  <div class="wide" title="Money"><canvas data-badge="coin"></canvas><b id="money"></b></div>
+  <div title="Hearts"><canvas data-badge="heart"></canvas><b id="hearts"></b></div>
+  <div title="Golfers on the course"><canvas data-badge="cap"></canvas><b id="guests"></b></div>
+  <p id="stars"></p>
+</div>
 
 <nav id="tabs" aria-label="Club office">
   <button data-tab="goals">Goals</button><button data-tab="holes">Holes</button><button data-tab="members">Members</button>
@@ -29,10 +32,10 @@
 <aside id="panel" hidden><button id="shut" aria-label="Close panel">×</button><div id="page"></div></aside>
 <div id="news" role="status"></div>
 
+<p id="tip"></p>
 <footer id="build">
   <div id="groups"></div>
   <div id="items"></div>
-  <p id="tip"></p>
 </footer>
 
 <section id="play" hidden>
@@ -50,6 +53,8 @@
 <script src="rules.js"></script>
 <script src="ball.js"></script>
 <script src="live.js"></script>
+<script src="golfers.js"></script>
+<script src="pixel.js"></script>
 <script src="draw.js"></script>
 <script src="app.js"></script>
 </body>

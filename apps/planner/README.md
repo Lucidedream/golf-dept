@@ -15,9 +15,14 @@ Turning it off keeps the land and unlocks, so start a new course to go back to n
 | `rules.js` | Tile prices, combos, wishes, contests, stars, fees. Most tuning happens here |
 | `ball.js` | Clubs, lies, ball flight, putting and the computer golfers |
 | `live.js` | Guests walking, playing and shopping; length of a month |
-| `draw.js` | The isometric course and everything on it |
+| `golfers.js` | The 14 characters, one letter per pixel. Edit the letters to change a face |
+| `pixel.js` | Poses, trees, flowers, buildings, signs and icons, all drawn in code |
+| `draw.js` | Ground textures, seasons and the scene |
 | `app.js` | Mouse, keys, panels, saving and the swing meter |
 | `test.cjs` | Rule checks that need no browser: `node test.cjs` |
 
 Guests, contest rivals and you all use the same ball physics. A tile is 30 yards.
-The characters, pines and clubhouse in `art/` are resized from the iOS app.
+
+Everything is painted at low resolution and enlarged by whole numbers, so pixels stay
+square. All sprites are original, and the characters are redrawn from the iOS art. The
+font is [Jersey 15](https://github.com/scfried/soft-type-jersey), under the licence in `font/OFL.txt`.

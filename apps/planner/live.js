@@ -45,11 +45,13 @@
   const holeOf = (w, p) => w.s.holes.find((h) => h.id === p.hole);
 
   function toHole(w, p, i) {
-    const h = w.s.holes[i];
+    const s = w.s, h = s.holes[i];
     if (!h) return go(w, p, DOOR, 'home');
     p.hole = h.id; p.strokes = 0; p.waited = 0; p.wet = 0; p.ball = mid(h.tee);
-    const t = mid(h.tee);
-    go(w, p, [t[0] - 0.25, t[1] + 0.25], 'queue');
+    // Wait in line behind the tee, away from the flag.
+    const t = mid(h.tee), c = mid(h.cup), far = span(t, c), back = 0.9 + 0.5 * w.on.filter((q) => q !== p && q.hole === h.id && (q.mode === 'queue' || q.then === 'queue')).length;
+    const spot = [t[0] + ((t[0] - c[0]) / far) * back, t[1] + ((t[1] - c[1]) / far) * back].map((n) => Math.max(0.5, Math.min(N - 0.5, n)));
+    go(w, p, G.building(kindAt(s, ...spot)) ? [t[0] - 0.25, t[1] + 0.25] : spot, 'queue');
   }
   function finish(w, p, h, holed) {
     const s = w.s, g = s.guests[p.i], r = G.rate(s, h), score = holed ? p.strokes : G.limit(s, h);
@@ -120,7 +122,7 @@
     if (p.mode === 'walk') return walk(w, p, dt);
     if (p.mode === 'queue') {
       if ((w.tee[h.id] || 0) > w.time) { p.waited += dt; return; }
-      w.tee[h.id] = w.time + 4; p.mode = 'aim'; p.left = 0.9; return;
+      w.tee[h.id] = w.time + 4; const t = mid(h.tee); return go(w, p, [t[0] - 0.25, t[1] + 0.25], 'aim');
     }
     if (p.mode === 'fly') {
       p.frame += dt * 30;
