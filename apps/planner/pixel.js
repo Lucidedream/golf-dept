@@ -28,25 +28,27 @@
 
   // ---- Golfers
   const LEG = ['.kwk..', '.kwk..', '.krk..', 'kkkkkk', 'kgwwwk', 'kkkkkk'];
-  /** pose: stand, walk1, walk2, aim, back, hit, thru, cheer1, cheer2. Feet are at 0, 0. */
+  /** See POSES for the names. Bodies are drawn facing left, so they are mirrored to face right. Feet are at 0, 0. */
   const POSES = {
     stand: { l: [-11, -11], r: [10, -10], club: [-12, -1] }, walk1: { l: [-11, -12], r: [10, -9], club: [-13, -2], lift: 1 }, walk2: { l: [-10, -10], r: [11, -12], club: [-11, -1], lift: 2 },
     aim: { l: [8, -9], r: [11, -10], club: [17, -1] }, back: { l: [-9, -20], r: [-6, -22], club: [-3, -35], tilt: -1 }, hit: { l: [10, -10], r: [12, -11], club: [20, -2], tilt: 1 }, thru: { l: [10, -21], r: [7, -23], club: [-1, -35], tilt: 1 },
+    // A short pendulum for the greens: the hands barely move and the head stays low
+    putt: { l: [7, -10], r: [9, -9], club: [13, -1] }, puttback: { l: [5, -10], r: [7, -9], club: [5, -2] }, puttthru: { l: [9, -10], r: [11, -9], club: [20, -3] },
     cheer1: { l: [-12, -23], r: [11, -23] }, cheer2: { l: [-12, -26], r: [11, -26], up: 2 },
     // No club in the clubhouse
     idle: { l: [-10, -10], r: [10, -10] }, stroll1: { l: [-11, -12], r: [9, -9], lift: 1 }, stroll2: { l: [-9, -10], r: [11, -12], lift: 2 },
   };
   const golferPx = (name, pose, left) => {
-    const b = G.BODIES[name], p = POSES[pose], p0 = new Px(64, 56, 32, 50), rows = b.art.trim().split('\n'), flip = left && !b.text, w = rows[0].length, mid = flip ? w - 1 - b.legs : b.legs, top = -5 - rows.length - (p.up || 0), tilt = p.tilt || 0;
+    const b = G.BODIES[name], q = POSES[pose], turned = left && q.club && q.l[0] * q.r[0] > 0, side2 = ([x, y]) => [turned ? -x : x, y], p = turned ? { ...q, l: side2(q.l), r: side2(q.r), club: side2(q.club), tilt: -(q.tilt || 0) } : q, p0 = new Px(64, 56, 32, 50), rows = b.art.trim().split('\n'), flip = !left && !b.text, w = rows[0].length, mid = flip ? w - 1 - b.legs : b.legs, top = -5 - rows.length - (p.up || 0), tilt = p.tilt || 0;
     LEG.forEach((r, j) => { p0.rows([r], -6, -6 + j - (p.lift === 1 ? 2 : 0) - (p.up || 0), false); p0.rows([r], 1, -6 + j - (p.lift === 2 ? 2 : 0) - (p.up || 0), false); });
     const arm = (from, to) => { for (const [dx, dy] of [[-1, 0], [1, 0], [0, 1], [0, -1]]) p0.line([from[0] + dx, from[1] + dy], [to[0] + dx, to[1] + dy], INK); p0.line(from, to, G.INKS.r); };
     const glove = ([x, y]) => { p0.rect(x - 2, y - 1, 5, 3, INK).rect(x - 1, y - 2, 3, 5, INK).rect(x - 1, y - 1, 3, 3, G.INKS.w); };
-    const shaft = () => { if (!p.club) return; const hand = p.r[0] > 0 && pose !== 'stand' && !pose.startsWith('walk') ? p.r : p.l; p0.line([hand[0] + 1, hand[1]], [p.club[0] + 1, p.club[1]], INK); p0.line(hand, p.club, G.INKS.s); p0.rect(p.club[0] - 1, p.club[1] - 1, 4, 3, INK).rect(p.club[0], p.club[1], 2, 1, G.INKS.s); };
+    const shaft = () => { if (!p.club) return; const hand = q.r[0] > 0 && pose !== 'stand' && !pose.startsWith('walk') ? p.r : p.l; p0.line([hand[0] + 1, hand[1]], [p.club[0] + 1, p.club[1]], INK); p0.line(hand, p.club, G.INKS.s); p0.rect(p.club[0] - 1, p.club[1] - 1, 4, 3, INK).rect(p.club[0], p.club[1], 2, 1, G.INKS.s); };
     const both = p.l[0] * p.r[0] > 0, side = p.l[0] > 0 ? 6 : -6;
     if (both && p.tilt) { shaft(); arm([side, -15], p.l); arm([side, -15], p.r); }
     if (!b.wings || p.club) { if (!both) { arm([-6, -14], p.l); arm([6, -14], p.r); } }
     rows.forEach((r, j) => p0.rows([r], -mid + Math.round(tilt * (1 - j / rows.length) * 2), top + j, flip));
-    if (both && !p.tilt) { arm([4, -13], p.l); arm([6, -13], p.r); }
+    if (both && !p.tilt) { arm(side2([4, -13]), p.l); arm(side2([6, -13]), p.r); }
     if (!(both && p.tilt)) shaft(); if (!b.wings || p.club) { glove(p.l); glove(p.r); } return p0;
   };
   const golfer = (name, pose, left) => bake(`${name}|${pose}|${left}`, () => golferPx(name, pose, left));

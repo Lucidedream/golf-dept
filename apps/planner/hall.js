@@ -46,6 +46,7 @@
   const itemAt = (s, x, y) => s.hall.items.find((i) => covers(i, x, y));
   // Doors: two tiles onto the course, and two onto the porch.
   const doorway = (s, x, y) => (y === -1 && (x === 3 || x === 4)) || (x === hallSize(s)[0] - 1 && (y === -4 || y === -3));
+  const signpost = (s) => [hallSize(s)[0] + 1.9, -6.2];
   const porch = (s) => [hallSize(s)[0] + 1.3, -3];
 
   /** Which cells a guest can stand on, as a fast lookup, and everywhere reachable from the course door. */
@@ -123,5 +124,5 @@
     if (!s.hall) { s.hall = start(); s.grid = s.grid.map((k) => (k === 'club' ? 'rough' : k)); for (const k of HALL_FIRST) if (!s.open.includes(k)) s.open.push(k); if (s.sandbox) for (const k in FURNITURE) if (!s.open.includes(k)) s.open.push(k); }
     return SIZES[s.hall.level] && Array.isArray(s.hall.items) && s.hall.items.every((i) => KINDS[i.k]?.hall && inHall(s, i.x, i.y)) ? s : null;
   }
-  Object.assign(G, { DEEP, WIDE, HALL_FIRST, hallStart: start, hallSize, sizeOf, middle, inHall, itemAt, doorway, porch, floor, standBy, fits, furnish, shift, takeAway, locked, unlock, nextSize, expand, hallSpots, worth, comfort, mend });
+  Object.assign(G, { DEEP, WIDE, HALL_FIRST, hallStart: start, hallSize, sizeOf, middle, inHall, itemAt, doorway, porch, signpost, floor, standBy, fits, furnish, shift, takeAway, locked, unlock, nextSize, expand, hallSpots, worth, comfort, mend });
 })();

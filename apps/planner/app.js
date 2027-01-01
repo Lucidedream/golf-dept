@@ -58,13 +58,13 @@
   }
   function tip() {
     const k = KINDS[tool]; let t = 'Click a hole, a guest, a shop or the clubhouse. Drag to move, scroll to zoom.';
-    if (moving?.item) t = `Click where the ${KINDS[moving.item.k].name.toLowerCase()} should go. R turns it. Esc cancels.`;
+    if (moving?.item) t = `Click where the ${KINDS[moving.item.k].name.toLowerCase()} should go. Right-click or R turns it. Esc cancels.`;
     else if (moving) t = `Click where the ${moving.part === 'tee' ? 'tee' : 'flag'} should go. Esc cancels.`;
     else if (tool === 'hole') {
       t = tee ? 'Now click where the flag goes. Esc cancels.' : 'Click where the tee goes. Right-drag moves the view.';
       if (tee && hover) { const p = G.planHole(s, tee, hover); t = p.ok ? `Par ${p.par}, ${p.yards} yards, ${p.cost} G. Click to build.` : `${p.yards} yards. ${p.why}.`; }
     } else if (k) t = [k.name, `${k.cost} G`, k.up && `${k.up} G a month`, k.price && `${k.trains ? 'costs guests' : 'sells at'} ${Math.round(k.price * G.prestige(s))} G`, k.charm && `charm ${k.charm}`, k.hint, k.hall && k.size[0] !== k.size[1] && 'R turns it'].filter(Boolean).join(' · ');
-    if ($('#tip').textContent !== t) $('#tip').textContent = t;
+    $('#spin').hidden = !indoors() || !!play; if ($('#tip').textContent !== t) $('#tip').textContent = t;
   }
   function setTool(t) { if (t === 'undo') return undoLast(); tool = t; tee = null; moving = null; turn = 0; buildBar(); }
   const remember = () => { undo.push({ grid: [...s.grid], hall: JSON.stringify(s.hall), holes: JSON.stringify(s.holes), money: s.money, building: s.books.building, year: s.year.building }); if (undo.length > 40) undo.shift(); };
@@ -144,7 +144,7 @@
     const html = PAGES[name](); if (html === shown) return;
     const focus = document.activeElement?.dataset?.do; $('#page').innerHTML = shown = html; faces($('#page')); if (focus) document.querySelector(`#page [data-do="${focus}"]`)?.focus();
   }
-  function refresh() { shown = ''; buildBar(); bar(); panel(true); document.body.classList.toggle('playing', !!play); for (const q of ['#bar', '#purse', '#tabs', '#build', '#tip']) $(q).hidden = !!play; $('#play').hidden = !play; }
+  function refresh() { shown = ''; buildBar(); bar(); panel(true); document.body.classList.toggle('playing', !!play); for (const q of ['#bar', '#purse', '#tabs', '#build', '#tip']) $(q).hidden = !!play; tip(); $('#play').hidden = !play; }
   const open = (next) => { pick = next; tab = null; panel(true); };
 
   function act(line) {
@@ -281,9 +281,10 @@
   }
   function playScene() {
     const e = { time, people: [], balls: [], lines: [], rings: [], quiet: true }, { from, h } = play, shot = play.shot, putt = lieOf() === 'green';
-    const back = [from[0] - 0.36, from[1] + 0.36]; let pose = 'aim';
+    const lefty = Math.cos(play.angle) - Math.sin(play.angle) < -0.02, o = lefty ? 0.36 : -0.36, back = [from[0] + o, from[1] - o]; let pose = 'aim';
     const soft = G.CLUBS[play.club].putt; if (play.phase === 'power' && !soft && play.needle > 0.12) pose = 'back'; if (play.phase === 'strike' && !soft) pose = play.needle > 0.2 ? 'back' : 'hit'; if (play.phase === 'fly') pose = play.at < 5 || soft ? 'hit' : 'thru'; if (play.phase === 'done') pose = play.scores.at(-1) <= G.rate(s, h).par && Math.floor(time * 5) % 2 ? 'cheer2' : 'cheer1';
-    e.people.push({ i: s.you, x: back[0], y: back[1], stride: 0, pose, say: play.say });
+    if (soft && play.phase !== 'done') pose = play.phase === 'power' ? (play.needle > 0.06 ? 'puttback' : 'putt') : play.phase === 'strike' ? (play.needle > 0.12 ? 'puttback' : 'putt') : play.phase === 'fly' && play.at < 18 ? 'puttthru' : 'putt';
+    e.people.push({ lefty, i: s.you, x: back[0], y: back[1], stride: 0, pose, say: play.say });
     if (shot) { const k = Math.min(shot.path.length - 1, Math.floor(play.at)), p = shot.path[k]; e.balls.push(p); e.focus = p; e.lines.push({ points: shot.path.slice(0, k + 1).map((q) => [q[0], q[1]]), colour: '#ffffff', on: 1, off: 2 }); if (putt) e.noFlag = h.id; } else e.balls.push([...from, 0]);
     if (play.phase !== 'fly' && play.phase !== 'done') {
       const t = targetPoint(Math.min(play.far, play.max)); e.lines.push({ points: [from, t], colour: '#ffffff', on: putt ? 2 : 4, off: putt ? 2 : 4, thick: putt ? 1 : 2 }); e.rings.push({ x: t[0], y: t[1], r: putt ? 0.1 : 0.42, colour: '#e2452e', thick: putt ? 1 : 2, fill: '#ffe36a66' });
@@ -313,6 +314,7 @@
   view.addEventListener('pointerup', (e) => {
     const p = press; press = null; if (!p || play) return;
     if (p.paint) { if (!p.painted) undo.pop(); buildBar(); panel(true); return save(); }
+    if (!p.moved && e.button === 2 && indoors()) return spin();
     if (!p.moved && e.button === 0) click(tile(e), world(e));
   });
   view.addEventListener('pointercancel', () => { press = null; }); view.addEventListener('pointerleave', () => { if (!press) hover = null; }); view.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -327,6 +329,7 @@
     }
     const near = w.on.map((p) => [Math.hypot(p.x - point[0] - 0.6, p.y - point[1] - 0.6), p]).sort((a, b) => a[0] - b[0])[0];
     if (near && near[0] < 0.9) return open({ type: 'guest', i: near[1].i });
+    if (G.nextSize(s)) { const [u, v] = iso(...G.signpost(s)), [a, b] = iso(...point); if (Math.abs(a - u) < 32 && b - v > -44 && b - v < 4) { tab = 'club'; pick = null; return panel(true); } }
     const thing = y < 1 && (G.itemAt(s, Math.floor(point[0] + 0.45), Math.floor(point[1] + 0.45)) || G.itemAt(s, x, y)); if (thing) return open({ type: 'piece', item: thing });
     if (G.inHall(s, x, y)) return open({ type: 'club' });
     if (!G.inside(x, y)) { pick = null; tab = null; return panel(true); }
@@ -341,21 +344,22 @@
     if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); if (!play) { undoLast(); save(); } return; } if (e.ctrlKey || e.metaKey) return;
     if ((k === ' ' || k === 'enter') && !typing && !e.repeat) { e.preventDefault(); return play ? tap() : k === ' ' && setSpeed(speed ? 0 : 1); }
     if (play) { if (k === 'a') swap(-1); if (k === 'd') swap(1); if (k === 'escape') quit(); if (k.startsWith('arrow')) { e.preventDefault(); keys.add(k); } return; }
-    if (k === 'escape') { if (moving || tool !== 'look') setTool('look'); else { pick = null; tab = null; panel(true); } } if (k === 'r' && indoors()) { turn = turn ? 0 : 1; tip(); } if (k === '1') setSpeed(1); if (k === '2') setSpeed(3); if (k === '3') setSpeed(8); keys.add(k);
+    if (k === 'escape') { if (moving || tool !== 'look') setTool('look'); else { pick = null; tab = null; panel(true); } } if (k === 'r' && indoors()) spin(); if (k === '1') setSpeed(1); if (k === '2') setSpeed(3); if (k === '3') setSpeed(8); keys.add(k);
   });
   addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase())); addEventListener('blur', () => keys.clear());
+  function spin() { turn = turn ? 0 : 1; beep('place'); tip(); }
   const setSpeed = (n) => { speed = n; bar(); };
   addEventListener('pointerdown', () => { held = true; }, true); addEventListener('pointerup', () => { setTimeout(() => { held = false; }); }, true); addEventListener('pointercancel', () => { held = false; }, true);
   document.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
     if (d.do) act(d.do); else if (d.tool) { setTool(d.tool); if (d.tool === 'undo') save(); } else if (d.unlock) offer(d.unlock); else if (d.group) { group = d.group; if (KINDS[tool] && KINDS[tool].group !== group) tool = 'look'; if (b.classList.contains('in')) { const [u, v] = App.toScreen(G.hallSize(s)[0] / 2, -G.hallSize(s)[1] / 2); if (u < 100 || v < 100 || u > innerWidth - 100 || v > innerHeight - 220) see(); } buildBar(); } else if (d.speed) setSpeed(+d.speed); else if (d.tab) { const same = tab === d.tab && !pick; pick = null; tab = same ? null : d.tab; panel(true); }
-    else if (b.id === 'shut') { pick = null; tab = null; panel(true); } else if (b.id === 'less') swap(-1); else if (b.id === 'more') swap(1); else if (b.id === 'quit') quit();
+    else if (b.id === 'shut') { pick = null; tab = null; panel(true); } else if (b.id === 'less') swap(-1); else if (b.id === 'more') swap(1); else if (b.id === 'quit') quit(); else if (b.id === 'spin') spin();
     if (!box.open && !b.closest('#panel')) view.focus({ preventScroll: true });
   });
 
   // ---- The loop
   function manageScene() {
-    const e = { time, grid: tool !== 'look' || !!moving, indoors: indoors(), hide: moving?.item, tiles: [], lines: [], rings: [] };
+    const e = { time, grid: tool !== 'look' || !!moving, indoors: indoors(), hide: moving?.item, next: (pick ? pick.type : tab) === 'club' && G.nextSize(s)?.size, tiles: [], lines: [], rings: [] };
     if (pick?.type === 'hole') { const h = s.holes.find((q) => q.id === pick.id); if (h) e.lines.push({ points: [mid(h.tee), mid(h.cup)], colour: '#ffe36a', on: 5, off: 3, thick: 2 }); }
     if (pick?.type === 'plot') e.plot = pick.p;
     if (tool === 'hole' && tee && hover) { const p = G.planHole(s, tee, hover); for (const [x, y, k] of p.cells) e.tiles.push({ x, y, fill: p.ok ? (k === 'green' ? '#d2ee8fcc' : '#a3d266bb') : '#c9442b66' }); e.lines.push({ points: [mid(tee), mid(hover)], colour: p.ok ? '#ffffff' : '#e2452e', on: 5, off: 3, thick: 2 }); }

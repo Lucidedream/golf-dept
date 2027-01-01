@@ -49,6 +49,8 @@
   }
   const say = (p, text, good) => { p.say = { text, good, left: 2.4 }; };
   const go = (w, p, to, then) => { p.way = route(w.s, [p.x, p.y], to); p.mode = 'walk'; p.then = then; };
+  /** Where to stand for a shot: behind the ball as seen on screen, so the swing goes towards the flag. */
+  function address(w, p, ball, h) { const c = mid(h.cup); p.lefty = c[0] - ball[0] - (c[1] - ball[1]) < -0.02; const o = p.lefty ? 0.2 : -0.2; go(w, p, [ball[0] + o, ball[1] - o], 'aim'); }
   const holeOf = (w, p) => w.s.holes.find((h) => h.id === p.hole);
 
   function toHole(w, p, i) {
@@ -77,7 +79,7 @@
     const s = w.s, g = s.guests[p.i], items = s.hall.items; p.inside = true; p.item = null; p.seat = null;
     const leave = () => { if (!p.after) return toHole(w, p, 0); g.joy = Math.min(100, g.joy + G.comfort(s) / 70); go(w, p, G.porch(s), 'home'); };
     while (p.errands-- > 0) {
-      const wants = Object.entries(p.need).filter(([, n]) => n > 28).sort((a, b) => b[1] - a[1]).map(([n]) => n);
+      const wants = Object.entries(p.need).filter(([k, n]) => n > (k === 'rest' ? 16 : 28)).sort((a, b) => b[1] - a[1]).map(([n]) => n);
       if (!wants.length || random(s) < 0.3) wants.unshift(random(s) < 0.45 ? 'practice' : 'gear');
       for (const want of wants) {
         const list = items.filter((i) => i !== p.was && (want === 'practice' ? KINDS[i.k].trains : KINDS[i.k].serves?.includes(want)) && G.standBy(s, i));
@@ -173,7 +175,7 @@
     if (p.mode === 'walk') return walk(w, p, dt);
     if (p.mode === 'queue') {
       if ((w.tee[h.id] || 0) > w.time) { p.waited += dt; return; }
-      w.tee[h.id] = w.time + 4; const t = mid(h.tee); return go(w, p, [t[0] - 0.25, t[1] + 0.25], 'aim');
+      w.tee[h.id] = w.time + 4; return address(w, p, mid(h.tee), h);
     }
     if (p.mode === 'fly') {
       p.frame += dt * 30;
@@ -186,7 +188,7 @@
         say(p, shot.end === 'water' ? 'Splash!' : 'Out of bounds', false);
       }
       if (p.strokes >= G.limit(s, h)) return finish(w, p, h, false);
-      return go(w, p, [p.ball[0] - 0.2, p.ball[1] + 0.2], 'aim');
+      return address(w, p, p.ball, h);
     }
     p.left -= dt;
     if (p.left > 0) return;

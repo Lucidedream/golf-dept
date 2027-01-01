@@ -76,7 +76,7 @@
     for (let y = -d; y < 0; y++) { out.push({ d: y + 0.5, art: G.wall('backX'), x: 0, y: y + 0.5 }); if (y !== -4 && y !== -3) out.push({ d: w + y + 0.5, art: G.wall('frontX'), x: w, y: y + 0.5 }); }
     out.push({ d: 4.01, art: G.gate(), x: 4, y: 0 }, { d: w - 2.15, art: G.porchArt(), x: w + 0.85, y: -3, soft: true });
     for (const i of s.hall.items) { const [x, y] = G.middle(i); out.push({ d: x + y, item: i, x, y }); }
-    for (let y = -DEEP; y < 0; y++) for (let x = 0; x < N; x++) { if (G.inHall(s, x, y) || under(s, x, y) === 'path' || (x < w + 1 && y > -d - 1)) continue; const r = noise(x, y, 12), verge = y === -5 || y === -2; if (x < w + 4 && verge) { out.push({ d: x + y + 1, k: 'flowers', x, y, n: 1 }); continue; } if (verge ? x % 3 === 0 : r > 0.84) out.push({ d: x + y + 1, k: verge ? 'maple' : r > 0.95 ? 'heather' : 'pine', x, y, n: Math.floor(r * 97) % 4 }); }
+    for (let y = -DEEP; y < 0; y++) for (let x = 0; x < N; x++) { if (G.inHall(s, x, y) || under(s, x, y) === 'path' || (x < w + 1 && y > -d - 1) || (x < w + 4 && y < -5 && y > -9)) continue; const r = noise(x, y, 12), verge = y === -5 || y === -2; if (x < w + 4 && verge) { out.push({ d: x + y + 1, k: 'flowers', x, y, n: 1 }); continue; } if (verge ? x % 3 === 0 : r > 0.84) out.push({ d: x + y + 1, k: verge ? 'maple' : r > 0.95 ? 'heather' : 'pine', x, y, n: Math.floor(r * 97) % 4 }); }
     return out; };
 
   // ---- Little helpers that draw straight onto the small canvas
@@ -88,12 +88,14 @@
   function hoop(x, y, r, colour, fill, thick = 1) { const [u, v] = at(x, y), rx = Math.max(2, r * TW * 1.41), ry = rx / 2; if (fill) { c.fillStyle = fill; for (let j = -Math.floor(ry); j <= ry; j++) { const w = Math.round(rx * Math.sqrt(1 - (j / ry) ** 2)); c.fillRect(u - w, v + j, w * 2, 1); } } c.fillStyle = colour; const n = Math.ceil(rx * 7); for (let i = 0; i < n; i++) { const a = (i / n) * 6.2832; c.fillRect(Math.round(u + Math.cos(a) * rx), Math.round(v + Math.sin(a) * ry), thick, thick); } }
 
   const art = (i) => G.GUESTS[i].art;
-  function pose(p) {
-    if (p.pose) return p.pose; if (p.inside || p.y < 0) { if (p.mode === 'practice') return ['thru', 'hit', 'back', 'aim'][Math.min(3, Math.floor((p.left % 1.6) * 2.5))]; return p.mode === 'walk' ? (Math.floor(p.stride * 7) % 2 ? 'stroll1' : 'stroll2') : 'idle'; }
+  const swing = (p) => !p.pose && !!p.ball && (p.mode === 'aim' || p.mode === 'fly');
+  function pose(p, s) {
+    if (p.pose) return p.pose; if (p.inside || p.y < 0) { if (p.mode === 'practice' && p.item?.k === 'mat') return ['puttthru', 'puttthru', 'puttback', 'putt'][Math.min(3, Math.floor((p.left % 1.6) * 2.5))]; if (p.mode === 'practice') return ['thru', 'hit', 'back', 'aim'][Math.min(3, Math.floor((p.left % 1.6) * 2.5))]; return p.mode === 'walk' ? (Math.floor(p.stride * 7) % 2 ? 'stroll1' : 'stroll2') : 'idle'; }
+    if (swing(p) && G.kindAt(s, ...p.ball) === 'green') return p.mode === 'fly' ? (p.frame < 16 ? 'puttthru' : 'putt') : p.left > 0.4 || p.left < 0.06 ? 'putt' : 'puttback';
     if (p.mode === 'walk') return Math.floor(p.stride * 7) % 2 ? 'walk1' : 'walk2'; if (p.mode === 'aim') return p.left > 0.45 ? 'aim' : p.left > 0.08 ? 'back' : 'hit';
     if (p.mode === 'fly') return p.frame < 4 ? 'hit' : p.frame < 26 ? 'thru' : 'stand'; if (p.mode === 'cheer' && p.say?.good) return Math.floor(p.left * 7) % 2 ? 'cheer1' : 'cheer2'; return 'stand';
   }
-  function facing(p) { const w = p.way && p.way[0]; if (p.mode === 'walk' && w) { const d = w[0] - p.x - (w[1] - p.y); if (Math.abs(d) > 0.05) p.left2 = d < 0; } return p.mode === 'walk' ? p.left2 : p.mode === 'sit' ? p.seat?.left : false; }
+  function facing(p) { if (p.pose || swing(p)) return !!p.lefty; const w = p.way && p.way[0]; if (p.mode === 'walk' && w) { const d = w[0] - p.x - (w[1] - p.y); if (Math.abs(d) > 0.05) p.left2 = d < 0; } return p.mode === 'walk' ? p.left2 : p.mode === 'sit' ? p.seat?.left : false; }
 
   /** cam = { x, y, z } with z the size of one pixel on screen; extra = what the app wants drawn on top. */
   function scene(out, size, cam, w, extra) {
@@ -108,6 +110,7 @@
     // Glints on the ponds
     c.fillStyle = '#c9f1ff'; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (s.grid[y * N + x] === 'pond') { const [u, v] = at(x, y); if (u < -30 || v < -30 || u > lw + 30 || v > lh) continue; const f = (beat + Math.floor(noise(x, y, 6) * 6)) % 6; if (f < 3) { c.fillRect(u - 9 + f, v + 11, 5, 1); c.fillRect(u + 3 + f, v + 16, 4, 1); } }
     for (let p = 0; p < 9; p++) if (!s.plots[p]) { const x = (p % 3) * PLOT, y = Math.floor(p / 3) * PLOT, e = 0.2, q = PLOT - 0.2; dots([at(x + e, y + e), at(x + q, y + e), at(x + q, y + q), at(x + e, y + q), at(x + e, y + e)], extra.plot === p ? '#ffe36a' : '#f4e9c4', 6, 4, extra.plot === p ? 2 : 1); }
+    if (extra.next) { const [a, b] = extra.next; dots([at(0, 0), at(0, -b), at(a, -b), at(a, 0), at(0, 0)], '#ffe36a', 6, 4, 2); }
     if (extra.grid) for (let y = extra.indoors ? -DEEP : 0; y < (extra.indoors ? 0 : N); y++) for (let x = 0; x < N; x++) if (extra.indoors ? G.inHall(s, x, y) : G.owned(s, x, y)) { const [u, v] = at(x, y); if (u < -24 || v < -24 || u > lw + 24 || v > lh) continue; c.fillStyle = '#1c2b2b38'; for (let j = 0; j < 12; j += 2) { c.fillRect(u - j * 2 - 2, v + j, 2, 1); c.fillRect(u + j * 2, v + j, 2, 1); } }
     for (const t of extra.tiles || []) diamond(t.x, t.y, t.fill, t.line);
     for (const l of extra.lines || []) dots(l.points.map((p) => at(...p)), l.colour, l.on || 1, l.off || 0, l.thick || 1, l.edge);
@@ -122,6 +125,7 @@
     const balls = [...(extra.balls || [])]; if (!play) for (const p of w.on) { const b = p.shot ? p.shot.path[Math.min(p.shot.path.length - 1, Math.floor(p.frame))] : p.ball && p.mode !== 'queue' && p.then !== 'queue' ? [...p.ball, 0] : null; if (b) balls.push(b); }
     for (const b of balls) all.push({ d: b[0] + b[1] + 0.05, b });
     for (let p = 0; p < 9; p++) if (!s.plots[p] && !extra.quiet) all.push({ d: (p % 3) * PLOT + Math.floor(p / 3) * PLOT + 12, sale: p });
+    const more = !extra.quiet && G.nextSize(s), post = G.signpost(s); if (more) all.push({ d: post[0] + post[1], board: post });
     all.sort((a, b) => a.d - b.d);
     for (const q of all) {
       if (q.art || q.item) { const [u, v] = at(q.x, q.y); if (u < -130 || u > lw + 130 || v < -60 || v > lh + 130) continue; if (q.item && !q.ghost && q.item === extra.hide) continue; c.globalAlpha = q.ghost ? 0.7 : q.soft && extra.indoors ? 0.3 : 1; put(q.art || G.piece(q.item.k, q.item.flip, q.item.k === 'fountain' ? Math.floor(time * 6) % 3 : 0), u, v); c.globalAlpha = 1; continue; }
@@ -131,9 +135,10 @@
       } else if (q.flag) { const [u, v] = at(...mid(q.flag.cup)); c.fillStyle = INK; c.fillRect(u - 3, v - 1, 6, 3); if (extra.noFlag !== q.flag.id) put(G.flag(Math.floor(time * 5 + q.d) % 4), u, v); }
       else if (q.sign) { const [x, y] = q.sign.tee, [u, v] = at(x + 1.12, y - 0.12); put(G.sign(q.n), u, v + 1); for (const o of [0.22, 0.78]) { const [a, b] = at(x + 0.75, y + o); c.fillStyle = INK; c.fillRect(a - 2, b - 3, 5, 4); c.fillStyle = '#e2452e'; c.fillRect(a - 1, b - 3, 3, 3); } }
       else if (q.sale !== undefined) { const [u, v] = at((q.sale % 3) * PLOT + 6, Math.floor(q.sale / 3) * PLOT + 6); put(G.forSale(), u, v); }
+      else if (q.board) { const [u, v] = at(...q.board); put(G.forSale(), u, v); }
       else if (q.b) { const [u, v] = at(q.b[0], q.b[1]), b = at(...q.b); c.fillStyle = '#1c2b2b80'; c.fillRect(u - 2, v, 4, 2); put(G.ball(), b[0], b[1]); }
       else if (q.p.mode === 'sit') { const p = q.p, [u, v] = at(p.x, p.y, 0.28), g = G.golfer(art(p.i), 'idle', facing(p)), h = g.oy - 4; c.drawImage(g.im, 0, 0, g.w, h, u - g.ox, v - h + 2, g.w, h); }
-      else { const p = q.p, [u, v] = at(p.x, p.y); c.fillStyle = '#1c2b2b50'; c.fillRect(u - 8, v - 2, 16, 4); c.fillRect(u - 6, v - 3, 12, 6); put(G.golfer(art(p.i), pose(p), facing(p)), u, v + 1); }
+      else { const p = q.p, [u, v] = at(p.x, p.y); c.fillStyle = '#1c2b2b50'; c.fillRect(u - 8, v - 2, 16, 4); c.fillRect(u - 6, v - 3, 12, 6); put(G.golfer(art(p.i), pose(p, s), facing(p)), u, v + 1); }
     }
     // Petals, leaves and snow
     if (now !== 'Summer') { const n = now === 'Winter' ? 110 : 26, tones = { Spring: ['#ffd3e3', '#ffa9c8'], Autumn: ['#f0692c', '#ffc453'], Winter: ['#ffffff', '#e6f5fb'] }[now]; for (let i = 0; i < n; i++) { const fall = 9 + (i % 5) * 4, x = Math.floor((((noise(i, 1, 7) * lw + Math.sin(time * 0.8 + i) * 12 + time * (now === 'Winter' ? 3 : 9)) % lw) + lw) % lw), y = Math.floor((noise(i, 2, 7) * lh + time * fall) % lh); c.fillStyle = tones[i % 2]; c.fillRect(x, y, i % 3 ? 2 : 1, i % 2 ? 2 : 1); } }
@@ -142,6 +147,7 @@
     // Words go on afterwards at full size, or they would be unreadable.
     const on = (x, y, z) => at(x, y, z).map((q) => q * big), u1 = Math.max(1, Math.min(big, Math.round(2 * dpr))), font = (n) => `${n * u1}px "Jersey 15", sans-serif`; out.textAlign = 'center'; out.textBaseline = 'alphabetic';
     if (!extra.quiet && big >= 2) for (let p = 0; p < 9; p++) if (!s.plots[p]) { const [x, y] = on((p % 3) * PLOT + 6, Math.floor(p / 3) * PLOT + 6); out.fillStyle = INK; out.font = `${10 * big}px "Jersey 15", sans-serif`; out.fillText('For sale', x, y - 31 * big); out.fillStyle = '#a92d22'; out.fillText(`${G.plotPrice(s).toLocaleString('en-US')} G`, x, y - 21 * big); }
+    if (more && big >= 2) { const [x, y] = on(...post), short = more.why.startsWith('Needs') ? more.why : `${more.cost.toLocaleString('en-US')} G`; out.fillStyle = INK; out.font = `${10 * big}px "Jersey 15", sans-serif`; out.fillText('Extend', x, y - 31 * big); out.fillStyle = '#a92d22'; out.fillText(short, x, y - 21 * big); }
     for (const p of team) if (p.say) { const [x, y] = on(p.x, p.y), top = y - (29 + 3) * big, h = 14 * u1; out.font = font(11); const tw = Math.ceil(out.measureText(p.say.text).width / u1 / 2) * u1 + 6 * u1, box = (dx, dy, col) => { out.fillStyle = col; out.fillRect(x - tw - dx, top - h - dy + u1, (tw + dx) * 2, h + dy * 2 - u1 * 2); out.fillRect(x - tw - dx + u1, top - h - dy, (tw + dx) * 2 - u1 * 2, h + dy * 2); }; box(u1, u1, INK); box(0, 0, '#ffffff'); out.fillStyle = INK; out.fillRect(x - 3 * u1, top, 6 * u1, 2 * u1); out.fillRect(x - 2 * u1, top + 2 * u1, 4 * u1, u1); out.fillRect(x - u1, top + 3 * u1, 2 * u1, u1); out.fillStyle = '#ffffff'; out.fillRect(x - 2 * u1, top - u1, 4 * u1, 2 * u1 + u1); out.fillRect(x - u1, top + 2 * u1, 2 * u1, u1); out.fillStyle = p.say.good ? '#2f49c9' : '#c02f2f'; out.fillText(p.say.text, x, top - 4 * u1); }
     for (const q of w.pops) { if (q.age < 0 || play) continue; const [x, y] = on(q.x, q.y), rise = Math.round(q.age * 14) * big; out.globalAlpha = q.age > 1.1 ? 0.5 : 1; if (q.heart) { const im = G.badge('heart').im; out.drawImage(im, x - 7 * big, y - 42 * big - rise, 10 * big, 10 * big); } else { out.font = font(12); out.lineJoin = 'miter'; out.lineWidth = 3 * u1; out.strokeStyle = INK; out.strokeText(q.text, x, y - 34 * big - rise); out.fillStyle = '#ffe36a'; out.fillText(q.text, x, y - 34 * big - rise); } out.globalAlpha = 1; }
   }
@@ -159,7 +165,7 @@
     const key = `${k}|${season(s)}`; if (swatches.has(key)) return swatches.get(key); const g = { ...s, grid: Array(N * N).fill('rough'), plots: Array(9).fill(1) }; if (!SHOPS(k)) g.grid[5 * N + 5] = k; const im = document.createElement('canvas'); im.width = 48; im.height = 24; const q = im.getContext('2d'), d = q.createImageData(48, 24), o = new Uint32Array(d.data.buffer);
     for (let j = 0; j < 24; j++) for (let i = 0; i < 48; i++) { const px = i - 24, py = j + 120, [x, y] = unIso(px + 0.5, py + 0.5); if (Math.floor(x) === 5 && Math.floor(y) === 5) o[j * 48 + i] = ink(pixel(g, px, py, LAND[season(s)], TURF[season(s)])); } q.putImageData(d, 0, 0); swatches.set(key, im); return im;
   }
-  function face(canvas, i) { canvas.width = 24; canvas.height = 24; const sp = G.golfer(art(i), 'stand', false), b = G.BODIES[art(i)], w = b.art.trim().split('\n'); canvas.getContext('2d').drawImage(sp.im, 12 - sp.ox + b.legs - Math.round(w[0].length / 2), 3 - (sp.oy - 5 - w.length)); }
+  function face(canvas, i) { canvas.width = 24; canvas.height = 24; const sp = G.golfer(art(i), 'stand', true), b = G.BODIES[art(i)], w = b.art.trim().split('\n'); canvas.getContext('2d').drawImage(sp.im, 12 - sp.ox + b.legs - Math.round(w[0].length / 2), 3 - (sp.oy - 5 - w.length)); }
   function badge(canvas, k) { canvas.width = canvas.height = 10; canvas.getContext('2d').drawImage(G.badge(k).im, 0, 0); }
   Object.assign(G, { iso, unIso, scene, icon, face, drawBadge: badge, season });
 })();
