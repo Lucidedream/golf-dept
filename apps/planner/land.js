@@ -38,17 +38,12 @@
       if (yards <= 240) return no('Only par 4s and 5s can bend'); if (yards > 620) return no('Too long: 620 yards is the limit');
       if (line(next).pts.some(([x, y]) => !owned(s, Math.floor(x), Math.floor(y)))) return no('The hole would leave your land');
     } else if (!h.bend) return no('It’s already straight');
-    const others = s.holes.filter((q) => q !== h); let cost = 200;
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-      if (!owned(s, x, y) || pinned(s, x, y)) continue; const k = kind(s, x, y), now = offHole(next, x + 0.5, y + 0.5), was = offHole(h, x + 0.5, y + 0.5);
-      if (now.off <= 1.25 && now.t * line(next).len >= 2.5 && !['fairway', 'green', 'pond', 'bunker'].includes(k) && !building(k)) { cells.push([x, y, 'fairway']); cost += KINDS.fairway.cost; }
-      else if (k === 'fairway' && was.off <= 1.3 && now.off > 1.6 && !others.some((q) => offHole(q, x + 0.5, y + 0.5).off < 1.6)) { cells.push([x, y, 'rough']); cost += KINDS.rough.cost; }
-    }
-    return !s.sandbox && s.money < cost ? { ...no(`This needs ${cost} G`), cells, yards, cost } : { ok: true, cells, yards, cost, par: yards <= 420 ? 4 : 5 };
+    const old = h.fair || outlines(0, h).fair, mown = planFairway({ ...s, sandbox: true }, h, old.k, old.flip, next), cost = 200 + mown.cost; cells.push(...mown.cells);
+    return !s.sandbox && s.money < cost ? { ...no(`This needs ${cost} G`), cells, yards, cost } : { ok: true, cells, yards, cost, fair: mown.next, par: yards <= 420 ? 4 : 5 };
   }
   function bendHole(s, id, to) {
     const h = s.holes.find((q) => q.id === id), plan = planBend(s, h, to); if (!plan.ok) return plan;
-    afresh(s, h); for (const [x, y, k] of plan.cells) s.grid[at(x, y)] = k; if (to) h.bend = [...to]; else delete h.bend; G.spend(s, 'building', plan.cost); s.rev++; return plan;
+    afresh(s, h); for (const [x, y, k] of plan.cells) s.grid[at(x, y)] = k; if (to) h.bend = [...to]; else delete h.bend; h.fair = plan.fair; G.spend(s, 'building', plan.cost); s.rev++; return plan;
   }
 
   // ---- Hills. Each tile has a height from 0 to TOP, and neighbours never differ by more than one.
@@ -84,56 +79,144 @@
   /** How rolling the ground is along a hole: the difference between its highest and lowest point. */
   const relief = (s, h) => { if (!s.high) return 0; let lo = 9, hi = 0; for (let i = 0; i <= 20; i++) { const n = lift(s, ...pointOn(h, i / 20)); lo = Math.min(lo, n); hi = Math.max(hi, n); } return few(hi - lo); };
 
-  // ---- The shape of the ground. Courses are laid in tiles, but every edge is one smooth, slightly wandering line.
-  // Drawing and golf both ask here, so a ball that looks to be on the green is on it.
-  const LEVEL = { fairway: 1, green: 2, bunker: 3, pond: 4, bridge: 4 }, NAMES = ['rough', 'fairway', 'green', 'bunker', 'pond'], DRIFT = 0.34, SIZE = 40, wave = [1, 2].map((n) => Float32Array.from({ length: SIZE * SIZE }, (_, i) => { let h = (Math.imul(i + 1, 374761393) + Math.imul(n, 982451653)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return (((h ^ (h >>> 16)) >>> 0) / 4294967296) * 2 - 1; }));
+  // ---- Classic outlines. Each green and fairway keeps its own, and is drawn from it to the pixel.
+  // The tiles underneath are only the nearest fit: they carry prices, wear and the design rules.
+  // Green points are [beyond the flag, to its right] in tiles, for a hole played up the page.
+  const GREENS = {
+    kidney: { name: 'Kidney', does: 'Bends round a bunker at the front', pts: [[-2.05, -1.65], [-1.2, -2.6], [0.4, -2.6], [1.5, -1.5], [1.8, 0], [1.5, 1.4], [0.4, 2.35], [-0.9, 2.3], [-1.6, 1.45], [-0.95, 0.7], [-0.62, 0], [-1.05, -0.7]] },
+    redan: { name: 'Redan', does: 'Set at an angle behind its bunker. Asks for a draw, or a fade if flipped', pts: [[-2.15, 1.15], [-1.75, 2.2], [-0.5, 2.15], [0.85, 1.05], [2.05, -0.3], [2.5, -1.7], [1.75, -2.45], [0.5, -1.95], [-0.55, -0.95], [-1.5, 0.1]] },
+    bowl: { name: 'Punchbowl', even: true, does: 'Round, and kind to every shot', pts: [[-1.95, 0.1], [-1.35, 1.5], [0.1, 2.05], [1.5, 1.45], [2.05, 0], [1.35, -1.45], [0, -2], [-1.4, -1.35]] },
+    pear: { name: 'Pear', even: true, does: 'Narrow at the front, with room at the back', pts: [[-2.8, 0], [-2.35, 0.75], [-1.3, 0.95], [-0.2, 1.45], [1, 1.95], [2.05, 1.3], [2.4, 0], [2.05, -1.3], [1, -1.95], [-0.2, -1.45], [-1.3, -0.95], [-2.35, -0.75]] },
+    biarritz: { name: 'Biarritz', even: true, does: 'Long and deep, with a waist across the middle', pts: [[-3, 0], [-2.8, 1], [-1.7, 1.45], [0, 1.15], [1.7, 1.45], [2.8, 1], [3, 0], [2.8, -1], [1.7, -1.45], [0, -1.15], [-1.7, -1.45], [-2.8, -1]] },
+    plateau: { name: 'Double plateau', does: 'An L with a shelf at each end', pts: [[-2.5, -1.1], [-2.3, -2], [-1, -2.15], [0.6, -2.1], [1.6, -1.5], [1.85, 0], [1.75, 1.7], [1.1, 2.55], [-0.1, 2.5], [-0.7, 1.6], [-0.85, 0.75], [-1.6, 0.15], [-2.35, -0.2]] },
+    stamp: { name: 'Postage stamp', even: true, does: 'Tiny. A proper test', pts: [[-2.1, 0], [-1.55, 0.95], [-0.1, 1.3], [1.4, 1.05], [2.05, 0], [1.4, -1], [-0.1, -1.25], [-1.55, -0.95]] },
+  };
+  const bump = (d, at, wide) => Math.exp(-(((d - at) / wide) ** 2)), ease = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+  // Fairways: d is tiles from the tee, l where tee shots come down, n the length. Gives the half width, the drift to the right, and any island of rough.
+  const FAIRWAYS = {
+    classic: { name: 'Classic', does: 'Widest where drives land, narrowing to the green', cut: (d, l) => [1.08 + 0.72 * bump(d, l, 2.3), 0.16 * Math.sin(d * 0.9)] },
+    snake: { name: 'Serpentine', does: 'Winds from side to side', cut: (d, l, n) => [1.22, 0.85 * Math.sin(((d - 2) / Math.max(5, n / 2)) * Math.PI * 2) * ease((n - d) / 2.5)] },
+    hourglass: { name: 'Hourglass', even: true, does: 'Pinches in where a long drive would land', cut: (d, l) => [1.7 - 0.85 * bump(d, l + 0.3, 1.25), 0] },
+    cape: { name: 'Cape', does: 'Bulges out to one side. Bite off as much as you dare', cut: (d, l) => [1.1 + 0.6 * bump(d, l, 2), 0.85 * bump(d, l, 2)] },
+    split: { name: 'Split', does: 'Two ways round an island of rough', cut: (d, l) => [1.3 + 1.05 * bump(d, l, 2.5), 0, 0.72 * (1 - ((d - l) / 1.9) ** 2)] },
+    ribbon: { name: 'Ribbon', does: 'Narrow and plain, as on old links', cut: (d) => [0.95, 0.22 * Math.sin(d * 0.8)] },
+  };
+  const TURNS = ['bowl', 'kidney', 'redan', 'pear', 'biarritz', 'plateau', 'kidney'], WAYS = ['hourglass', 'classic', 'snake', 'cape', 'classic', 'split'];
+  /** The outline a new hole gets: no two in a row alike. */
+  function outlines(n, h) {
+    const a = mid(h.tee), l = line(h), from = pointOn(h, h.bend ? 0.8 : 0), c = mid(h.cup), yards = l.len * YARDS;
+    return { green: { k: TURNS[n % TURNS.length], at: [...h.cup], turn: Math.round(Math.atan2(c[1] - from[1], c[0] - from[0]) * 1000) / 1000, flip: Math.floor(n / 2) % 2 }, fair: yards > 240 && a ? { k: WAYS[n % WAYS.length], tee: [...h.tee], cup: [...h.cup], ...(h.bend ? { bend: [...h.bend] } : {}), flip: Math.floor(n / 3) % 2 } : undefined };
+  }
+
+  const Q = 10, FAR = -3, ring = new Map(); // ten samples a tile
+  /** A closed smooth curve through the points of a green, in tiles on the map. */
+  function greenEdge(g) {
+    const p = GREENS[g.k].pts, c = mid(g.at), cos = Math.cos(g.turn), sin = Math.sin(g.turn), side = g.flip ? -1 : 1, pts = [], n = p.length;
+    for (let i = 0; i < n; i++) { const [a, b, d, e] = [-1, 0, 1, 2].map((k) => p[(i + k + n) % n]); for (let j = 0; j < 6; j++) { const t = j / 6, [u, v] = [0, 1].map((k) => 0.5 * (2 * b[k] + (d[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * d[k] - e[k]) * t * t + (3 * b[k] - a[k] - 3 * d[k] + e[k]) * t ** 3)); pts.push([c[0] + cos * u - sin * v * side, c[1] + sin * u + cos * v * side]); } }
+    return pts;
+  }
+  function inGreen(pts) {
+    return (x, y) => { let best = 99, odd = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [a, b] = pts[i], [c, d] = pts[j], u = c - a, v = d - b, t = Math.max(0, Math.min(1, ((x - a) * u + (y - b) * v) / (u * u + v * v || 1))), p = a + u * t - x, q = b + v * t - y, m = p * p + q * q; if (m < best) best = m; if (b > y !== d > y && x < ((c - a) * (y - b)) / (d - b) + a) odd = !odd; } return odd ? Math.sqrt(best) : -Math.sqrt(best); };
+  }
+  function inFairway(f) {
+    const n = line(f).len, { cut } = FAIRWAYS[f.k], l = Math.min(6.4, n - 3.2), start = 2.3, end = n - 0.6, side = f.flip ? -1 : 1, round = (q) => Math.sqrt(Math.max(0, 1 - Math.max(0, 1 - q) ** 2));
+    return (x, y) => { const o = offHole(f, x, y), d = o.t * n, q = -o.side * o.off * side; if (o.off > 3.6) return FAR; let [w, c, island] = cut(d, l, n); if (n > 15) { const z = cut(d, 12.4, n); if (Math.abs(d - 12.4) < Math.abs(d - l)) [w, c, island] = z; } w *= round((d - start) / 1.3); const edge = Math.min(w - Math.abs(q - c), d - start, end - d); return island > 0 ? Math.min(edge, Math.abs(q - c) - island) : edge; };
+  }
+  /** The signed distance to an outline, sampled over the part of the map it covers. Above zero is inside. */
+  function patchOf(o, green) {
+    const key = JSON.stringify(o), was = ring.get(key); if (was) return was;
+    const pts = green ? greenEdge(o) : line(o).pts, pad = green ? 0.8 : 3, xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]), x0 = Math.max(0, Math.floor(Math.min(...xs) - pad)), y0 = Math.max(0, Math.floor(Math.min(...ys) - pad)), x1 = Math.min(N, Math.ceil(Math.max(...xs) + pad)), y1 = Math.min(N, Math.ceil(Math.max(...ys) + pad)), w = (x1 - x0) * Q, h = (y1 - y0) * Q, v = new Float32Array(w * h), f = green ? inGreen(pts) : inFairway(o), tiles = [];
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) v[j * w + i] = f(x0 + (i + 0.5) / Q, y0 + (j + 0.5) / Q);
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (f(x + 0.5, y + 0.5) > 0) tiles.push([x, y]);
+    const made = { x0, y0, x1, y1, w, h, v, tiles, key }; if (ring.size > 400) ring.clear(); ring.set(key, made); return made;
+  }
+  const cover = (o, green) => (o ? patchOf(o, green).tiles : []), looks = (s) => s.holes.flatMap((h) => [h.green && patchOf(h.green, true), h.fair && patchOf(h.fair, false)].filter(Boolean));
+
+  // ---- What the ground is at any point. Drawing and golf both ask here, so a ball that looks to be on the green is on it.
+  // Anything laid by hand, tile by tile, gets one smooth, slightly wandering edge instead.
+  const LEVEL = { fairway: 1, green: 2, bunker: 3, pond: 4, bridge: 4 }, NAMES = ['rough', 'fairway', 'green', 'bunker', 'pond'], DRIFT = 0.34, COLLAR = 0.22, SIZE = 40, wave = [1, 2].map((n) => Float32Array.from({ length: SIZE * SIZE }, (_, i) => { let h = (Math.imul(i + 1, 374761393) + Math.imul(n, 982451653)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return (((h ^ (h >>> 16)) >>> 0) / 4294967296) * 2 - 1; }));
   const drift = (w, x, y) => { x = x / 1.7 + 4; y = y / 1.7 + 4; const a = Math.floor(x), b = Math.floor(y); let f = x - a, g = y - b; f = f * f * (3 - 2 * f); g = g * g * (3 - 2 * g); const i = b * SIZE + a; return (w[i] * (1 - f) + w[i + 1] * f) * (1 - g) + (w[i + SIZE] * (1 - f) + w[i + SIZE + 1] * f) * g; };
-  /** Tiles with nothing different for two tiles around need no working out. */
-  const plain = (s) => G.memo(s, 'plain', () => { const lev = Uint8Array.from(s.grid, (k) => LEVEL[k] || 0), calm = new Uint8Array(N * N); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const k = lev[y * N + x]; let same = 1; for (let b = -2; b <= 2 && same; b++) for (let a = -2; a <= 2; a++) { const p = x + a, q = y + b; if ((p < 0 || q < 0 || p >= N || q >= N ? 0 : lev[q * N + p]) !== k) { same = 0; break; } } calm[y * N + x] = same; }
+  /** Everything about a course's ground that only changes when something is built. */
+  const plain = (s) => G.memo(s, 'plain', () => {
+    const lev = Uint8Array.from(s.grid, (k) => LEVEL[k] || 0), calm = new Uint8Array(N * N), W = N * Q, art = [null, null], covered = [null, null], gone = [null, null];
+    for (const g of [0, 1]) { // the outlines of fairways, then of greens, laid over each other
+      const all = s.holes.map((h) => (g ? h.green && patchOf(h.green, true) : h.fair && patchOf(h.fair, false))).filter(Boolean); if (!all.length) continue; const v = (art[g] = new Float32Array(W * W).fill(FAR)), c = (covered[g] = new Uint8Array(N * N)), r = (gone[g] = new Float32Array(N * N));
+      for (const p of all) { for (let j = 0; j < p.h; j++) { let a = (p.y0 * Q + j) * W + p.x0 * Q, b = j * p.w; for (let i = 0; i < p.w; i++, a++, b++) if (p.v[b] > v[a]) v[a] = p.v[b]; } for (const [x, y] of p.tiles) { const i = at(x, y); c[i] = 1; if (lev[i] <= g) { r[i] = 1; gone[g].any = true; } } }
+    }
+    const span3 = (v, x, y, low) => { let n = low ? 9 : -9; for (let j = y * Q; j < (y + 1) * Q; j += 3) for (let i = x * Q; i < (x + 1) * Q; i += 3) n = low ? Math.min(n, v[j * W + i]) : Math.max(n, v[j * W + i]); return n; };
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const k = lev[y * N + x]; let same = 1; for (let b = -2; b <= 2 && same; b++) for (let a = -2; a <= 2; a++) { const p = x + a, q = y + b; if ((p < 0 || q < 0 || p >= N || q >= N ? 0 : lev[q * N + p]) !== k) { same = 0; break; } }
+      if (same && k < 3) { const [f, g] = art; if (k === 0) same = (!f || span3(f, x, y) < -0.3) && (!g || span3(g, x, y) < -0.6); else if (k === 1) same = (!covered[0]?.[y * N + x] || span3(f, x, y, true) > 0.3) && (!g || span3(g, x, y) < -0.3); else same = !covered[1]?.[y * N + x] || span3(g, x, y, true) > 0.3; }
+      calm[y * N + x] = same ? 1 : 0;
+    }
     // The corner of a block counts for less than a whole tile, and the grass in an inside corner for a little, so blocks come out round
-    const full = [1, 2, 3, 4].map((l) => { const v = new Float32Array(N * N), on = (x, y) => x >= 0 && y >= 0 && x < N && y < N && lev[y * N + x] >= l; if (!lev.some((n) => n >= l)) return v; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const me = on(x, y); let n = me ? 1 : 0; for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) if (on(x + a, y) && on(x, y + b) && on(x + a, y + b) && on(x + 2 * a, y) && on(x, y + 2 * b) && !on(x - a, y) && !on(x, y - b)) n = me ? 0.56 : 0.34; v[y * N + x] = n; } return v; }); return { lev, calm, full }; });
-  const out = { level: 0, edge: 99, gx: 0, gy: 0 }, wx = [0, 0, 0], wy = [0, 0, 0], dx = [0, 0, 0], dy = [0, 0, 0], near = new Int32Array(9);
+    const full = [1, 2, 3, 4].map((l) => {
+      const v = new Float32Array(N * N), c = covered[l - 1]; if (!lev.some((n) => n >= l)) return v;
+      let has = (i) => lev[i] >= l; if (c) { const extra = new Uint8Array(N * N), mine = new Uint8Array(N * N); for (let i = 0; i < N * N; i++) extra[i] = lev[i] === l && !c[i] ? 1 : 0; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = y * N + x; if (!extra[i]) continue; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (inside(x + a, y + b) && lev[i + b * N + a] >= l) mine[i + b * N + a] = 1; } has = (i) => !!mine[i]; }
+      const on = (x, y) => x >= 0 && y >= 0 && x < N && y < N && has(y * N + x);
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const me = on(x, y); let n = me ? 1 : 0; for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) if (on(x + a, y) && on(x, y + b) && on(x + a, y + b) && on(x + 2 * a, y) && on(x, y + 2 * b) && !on(x - a, y) && !on(x, y - b)) n = me ? 0.56 : 0.34; v[y * N + x] = n; } return v;
+    });
+    return { lev, calm, full, art, gone };
+  });
+  const out = { level: 0, edge: 99, gx: 0, gy: 0 }, wx = [0, 0, 0], wy = [0, 0, 0], dx = [0, 0, 0], dy = [0, 0, 0], near = new Int32Array(9), F = [0, 0, 0], A = [0, 0, 0];
   const weigh = (w, d, f) => { w[0] = 0.25 * (1 - f) * (1 - f); w[1] = 0.375 - 0.5 * (f - 0.5) * (f - 0.5); w[2] = 0.25 * f * f; d[0] = -0.5 * (1 - f); d[1] = 0.5 - f; d[2] = 0.5 * f; if (f < 0.5) { w[0] += 0.25 - f / 2; w[1] += 0.25 + f / 2; d[0] -= 0.5; d[1] += 0.5; } else { w[1] += 0.75 - f / 2; w[2] += f / 2 - 0.25; d[1] -= 0.5; d[2] += 0.5; } };
+  const blend = (v) => { F[0] = F[1] = F[2] = 0; for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) { const c = near[j * 3 + i]; if (c < 0 || !v[c]) continue; F[0] += v[c] * wx[i] * wy[j]; F[1] += v[c] * dx[i] * wy[j]; F[2] += v[c] * wx[i] * dy[j]; } };
+  /** How far inside the drawn outline of a level a point is, less whatever has been taken out of it by hand. */
+  function drawn(art, gone, x, y) {
+    const W = N * Q, p = Math.max(0, Math.min(W - 1.001, x * Q - 0.5)), q = Math.max(0, Math.min(W - 1.001, y * Q - 0.5)), a = Math.floor(p), b = Math.floor(q), f = p - a, g = q - b, i = b * W + a, [n, o, r, t] = [art[i], art[i + 1], art[i + W], art[i + W + 1]];
+    A[0] = (n * (1 - f) + o * f) * (1 - g) + (r * (1 - f) + t * f) * g; A[1] = (o - n) * (1 - g) + (t - r) * g; A[2] = (r - n) * (1 - f) + (t - o) * f; if (gone.any && A[0] > -1) { blend(gone); const m = 0.5 - F[0]; if (m < A[0]) { A[0] = m; A[1] = -F[1]; A[2] = -F[2]; } }
+  }
+  const say = (l, edge, gx, gy) => { out.level = l; out.edge = edge; out.gx = gx; out.gy = gy; return out; };
   /** What the ground is at a point: its level, pixels to where that level ends, and the way in from there. */
   function soil(s, x, y) {
-    out.level = 0; out.edge = 99; const X = Math.floor(x), Y = Math.floor(y), { lev, calm, full } = plain(s), far = s.still ? 0 : DRIFT; if (Y < -2 || X < -2 || X > N + 1 || Y > N + 1) return out; if (inside(X, Y) && calm[Y * N + X]) { out.level = lev[Y * N + X]; return out; }
-    const u = x + drift(wave[0], x, y) * far, v = y + drift(wave[1], x, y) * far, a = Math.floor(u), b = Math.floor(v); weigh(wx, dx, u - a); weigh(wy, dy, v - b); let most = 0;
+    out.level = 0; out.edge = 99; const X = Math.floor(x), Y = Math.floor(y), { lev, calm, full, art, gone } = plain(s), far = s.still ? 0 : DRIFT; if (Y < -2 || X < -2 || X > N + 1 || Y > N + 1) return out; if (inside(X, Y) && calm[Y * N + X]) { out.level = lev[Y * N + X]; return out; }
+    const u = x + drift(wave[0], x, y) * far, v = y + drift(wave[1], x, y) * far, a = Math.floor(u), b = Math.floor(v); weigh(wx, dx, u - a); weigh(wy, dy, v - b); let most = art[1] || art[0] ? 2 : 0;
     for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) { const p = Math.max(0, Math.min(N - 1, a + i - 1)), q = b + j - 1, n = q < 0 ? -1 : Math.min(N - 1, q) * N + p; near[j * 3 + i] = n; if (n >= 0 && lev[n] > most) most = lev[n]; }
-    for (let l = most; l > 0; l--) { const v = full[l - 1]; let f = 0, gx = 0, gy = 0; for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) { const c = near[j * 3 + i]; if (c < 0 || !v[c]) continue; f += v[c] * wx[i] * wy[j]; gx += v[c] * dx[i] * wy[j]; gy += v[c] * wx[i] * dy[j]; } if (f >= 0.5) { const m = Math.hypot(gx, gy); out.level = l; out.gx = gx; out.gy = gy; out.edge = m > 0.05 ? ((f - 0.5) / m) * 24 : 99; return out; } }
+    let collar = -9, cx = 0, cy = 0;
+    for (let l = most; l > 0; l--) {
+      blend(full[l - 1]); const m = Math.hypot(F[1], F[2]); let best = F[0] - 0.5, gx = F[1], gy = F[2], edge = m > 0.05 ? (best / m) * 24 : 99;
+      if (l < 3 && art[l - 1]) { drawn(art[l - 1], gone[l - 1], x, y); if (A[0] > best) { best = A[0]; gx = A[1]; gy = A[2]; edge = best * 24; } if (l === 2) { collar = A[0] + COLLAR; cx = A[1]; cy = A[2]; } }
+      if (l === 1 && collar > best) { best = collar; gx = cx; gy = cy; edge = best * 24; }
+      if (best >= 0) return say(l, edge, gx, gy);
+    }
     return out;
   }
   /** What a ball is lying on. Anything standing on a tile still fills it. */
   function lieAt(s, x, y) { const k = G.kindAt(s, x, y); return k === 'rough' || (LEVEL[k] && k !== 'bridge') ? NAMES[soil(s, x, y).level] : k; }
 
-  // ---- Greens. Each is the tiles that fit an outline best, turned to face the way the hole comes in.
-  const arc = [-1, -0.6, -0.2, 0.2, 0.6, 1].map((t) => [Math.cos(t * 1.1) * 2 - 2, Math.sin(t * 1.1) * 2]);
-  const GREENS = { round: ['Round', 12, (u, v) => Math.hypot(u - 0.42, v - 0.3)], kidney: ['Kidney', 14, (u, v) => Math.min(...arc.map(([a, b]) => Math.hypot(u - a, v - b)))], oval: ['Wide', 13, (u, v) => Math.hypot(u, v / 1.75)], pear: ['Pear', 13, (u, v) => Math.min(Math.hypot(u - 0.7, v), Math.hypot(u + 1.3, v) + 0.65)], long: ['Long', 13, (u, v) => Math.hypot(u / 1.75, v)], grand: ['Grand', 21, (u, v) => Math.hypot(u - 0.1, v)] }, TURNS = ['round', 'kidney', 'oval', 'pear', 'long'];
-  function greenTiles(cup, from, shape) {
-    const [, n, f] = GREENS[shape], c = mid(cup), l = span(from, c) || 1, ux = (c[0] - from[0]) / l, uy = (c[1] - from[1]) / l, q = [];
-    for (let y = -4; y <= 4; y++) for (let x = -4; x <= 4; x++) q.push([cup[0] + x, cup[1] + y, Math.abs(x) + Math.abs(y) < 2 ? -1 : f(x * ux + y * uy, y * ux - x * uy)]);
-    return q.sort((a, b) => a[2] - b[2]).slice(0, n).map(([x, y]) => [x, y]);
-  }
   /** The green a hole has now: every green tile joined to the flag that is not nearer another flag. */
   function greenOf(s, h) {
     const seen = new Set([`${h.cup}`]), list = [[...h.cup]], c = mid(h.cup); for (const [x, y] of list) for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const p = [x + a, y + b], m = mid(p), d = span(m, c); if (seen.has(`${p}`) || !inside(...p) || kind(s, ...p) !== 'green' || d > 4.6 || s.holes.some((o) => o !== h && span(m, mid(o.cup)) < d)) continue; seen.add(`${p}`); list.push(p); }
     return list;
   }
-  const way = (h) => pointOn(h, h.bend ? 0.8 : 0);
-  /** Cuts a green to a new outline. Sand, water, trees and flowers around it are left where they are. */
-  function planGreen(s, h, shape) {
-    const now = greenOf(s, h), have = new Set(now.map(String)), want = greenTiles(h.cup, way(h), shape).filter(([x, y]) => have.has(`${x},${y}`) || (owned(s, x, y) && !pinned(s, x, y) && ['rough', 'fairway'].includes(kind(s, x, y)))), keep = new Set(want.map(String));
-    const cells = [...want.filter((p) => !have.has(String(p))).map(([x, y]) => [x, y, 'green']), ...now.filter((p) => !keep.has(String(p)) && !pinned(s, ...p)).map(([x, y]) => [x, y, 'rough'])], cost = cells.reduce((n, [, , k]) => n + KINDS[k].cost, 0), plan = { cells, cost, count: want.length };
-    if (!cells.length) return { ...no('Cut this way now'), ...plan }; if (want.length < 8) return { ...no('Too much in the way around the flag'), ...plan }; if (!s.sandbox && s.money < cost) return { ...no(`This needs ${cost} G`), ...plan }; return { ok: true, ...plan };
+  const set = (list) => new Set(list.map(String)), par3 = (h) => line(h).len * YARDS <= 240;
+  /** Cuts a green to another outline. Sand, water, trees and flowers around it are left where they are. */
+  function planGreen(s, h, k, flip = 0) {
+    const next = { ...outlines(0, h).green, k, flip: flip ? 1 : 0 }, now = greenOf(s, h), have = set(now), fair = set(cover(h.fair)), want = cover(next, true).filter(([x, y]) => have.has(`${x},${y}`) || (owned(s, x, y) && !pinned(s, x, y) && ['rough', 'fairway'].includes(kind(s, x, y)))), keep = set(want);
+    const cells = [...want.filter((p) => !have.has(String(p))).map(([x, y]) => [x, y, 'green']), ...now.filter((p) => !keep.has(String(p)) && !pinned(s, ...p)).map(([x, y]) => [x, y, fair.has(`${x},${y}`) ? 'fairway' : 'rough'])], cost = cells.reduce((n, [, , q]) => n + KINDS[q].cost, 0), plan = { cells, cost, count: want.length, next };
+    if (h.green && patchOf(h.green, true).key === patchOf(next, true).key && !cells.length) return { ...no('Cut this way now'), ...plan, now: true }; if (want.length < 7) return { ...no('Too much in the way around the flag'), ...plan }; if (!s.sandbox && s.money < cost) return { ...no(`This needs ${cost} G`), ...plan }; return { ok: true, ...plan };
   }
-  function cutGreen(s, id, shape) { const h = s.holes.find((q) => q.id === id); if (!h || !GREENS[shape]) return no('Choose a shape'); const p = planGreen(s, h, shape); if (!p.ok) return p; for (const [x, y, k] of p.cells) s.grid[at(x, y)] = k; G.spend(s, 'building', p.cost); s.rev++; return p; }
-  /** Greens still laid as a plain square, and a different outline for each. */
-  const squares = (s) => G.memo(s, 'squares', () => s.holes.map((h, i) => { const q = greenOf(s, h), xs = q.map((p) => p[0]), ys = q.map((p) => p[1]); if (q.length < 9 || q.length !== (Math.max(...xs) - Math.min(...xs) + 1) * (Math.max(...ys) - Math.min(...ys) + 1)) return null; for (let n = 0; n < TURNS.length; n++) { const shape = TURNS[(i + n) % TURNS.length], p = planGreen(s, h, shape); if (p.cells.length && p.count >= 8) return { id: h.id, shape, cost: p.cost }; } return null; }).filter(Boolean));
-  function cutAll(s) { const list = squares(s), cost = list.reduce((n, q) => n + q.cost, 0); if (!list.length) return no('No square greens left'); if (!s.sandbox && s.money < cost) return no(`This needs ${cost} G`); let done = 0; for (const q of list) if (cutGreen(s, q.id, q.shape).ok) done++; return { ok: true, count: done, cost }; }
+  /** Mows a fairway to another outline, and lets the old one grow over. */
+  function planFairway(s, h, k, flip = 0, line = h) {
+    const next = { k, tee: [...line.tee], cup: [...line.cup], ...(line.bend ? { bend: [...line.bend] } : {}), flip: flip ? 1 : 0 }, want = cover(next), keep = set(want), others = set(s.holes.filter((q) => q !== h).flatMap((q) => cover(q.fair))), cells = []; if (par3(line)) return { ...no('Par 3s have no fairway'), cells, cost: 0 };
+    for (const [x, y] of want) { const q = kind(s, x, y); if (owned(s, x, y) && !pinned(s, x, y) && !building(q) && (k === h.fair?.k ? q === 'rough' : q === 'rough' || KINDS[q].tall || q === 'heather')) cells.push([x, y, 'fairway']); }
+    const old = set(cover(h.fair)); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { if (kind(s, x, y) !== 'fairway' || keep.has(`${x},${y}`) || others.has(`${x},${y}`)) continue; if (old.has(`${x},${y}`) || (!h.fair && offHole(h, x + 0.5, y + 0.5).off <= 1.3 && !s.holes.some((q) => q !== h && !q.fair && offHole(q, x + 0.5, y + 0.5).off < 1.3))) cells.push([x, y, 'rough']); }
+    const cost = cells.reduce((n, [, , q]) => n + KINDS[q].cost, 0), plan = { cells, cost, next }; if (h.fair && patchOf(h.fair).key === patchOf(next).key && !cells.length) return { ...no('Mown this way now'), ...plan, now: true }; if (!s.sandbox && s.money < cost) return { ...no(`This needs ${cost} G`), ...plan }; return { ok: true, ...plan };
+  }
+  function cut(s, id, part, k, flip) {
+    const h = s.holes.find((q) => q.id === id); if (!h || !(part === 'green' ? GREENS : FAIRWAYS)[k]) return no('Choose a shape'); const p = part === 'green' ? planGreen(s, h, k, flip) : planFairway(s, h, k, flip); if (!p.ok) return p;
+    for (const [x, y, q] of p.cells) s.grid[at(x, y)] = q; h[part === 'green' ? 'green' : 'fair'] = p.next; G.spend(s, 'building', p.cost); s.rev++; return p;
+  }
+  /** Holes from before there were outlines, and what giving them one would cost. */
+  const unshaped = (s) => G.memo(s, 'unshaped', () => s.holes.map((h, i) => { if (h.green && (h.fair || par3(h))) return null; const o = outlines(i, h), g = !h.green && planGreen(s, h, o.green.k, o.green.flip), f = !h.fair && o.fair && planFairway(s, h, o.fair.k, o.fair.flip), fits = g && g.count >= 7; return fits || f ? { id: h.id, green: fits && o.green, fair: f && o.fair, cost: (fits ? g.cost : 0) + (f ? f.cost : 0) } : null; }).filter(Boolean));
+  function shapeAll(s) { const list = unshaped(s), cost = list.reduce((n, q) => n + q.cost, 0), was = s.money; if (!list.length) return no('Every hole has its shape'); if (!s.sandbox && s.money < cost) return no(`This needs ${cost} G`); const done = new Set(); for (let n = 0; n < 3; n++) for (const q of unshaped(s)) { const a = q.green && cut(s, q.id, 'green', q.green.k, q.green.flip).ok, b = q.fair && cut(s, q.id, 'fair', q.fair.k, q.fair.flip).ok; if (a || b) done.add(q.id); } return { ok: true, count: done.size, cost: Math.round(was - s.money) }; }
+  /** Drops any outline in a save that makes no sense. */
+  function soundShapes(s) { const spot = (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isInteger) && inside(...p); for (const h of s.holes) { const { green: g, fair: f } = h; if (g && !(Object.hasOwn(GREENS, g.k) && spot(g.at) && Number.isFinite(g.turn))) delete h.green; if (f && !(Object.hasOwn(FAIRWAYS, f.k) && spot(f.tee) && spot(f.cup) && (!f.bend || spot(f.bend)))) delete h.fair; } return true; }
 
   /** Which tiles of a dragged-out area belong to it: all of them, a rounded patch, or a patch with a wandering edge. */
   function patch(cells, form) {
     const xs = cells.map((c) => c[0]), ys = cells.map((c) => c[1]), x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0 + 1, h = Math.max(...ys) - y0 + 1; if (form === 'square' || !form || w < 3 || h < 3) return cells;
     return cells.filter(([x, y]) => { const u = (x + 0.5 - x0) / w * 2 - 1, v = (y + 0.5 - y0) / h * 2 - 1, a = Math.atan2(v, u); return Math.hypot(u, v) <= (form === 'round' ? 1.02 : 0.93 + 0.16 * Math.sin(a * 2 + x0 * 1.7 + y0) + 0.13 * Math.sin(a * 3 + y0 * 2.3)); });
   }
-  Object.assign(G, { soil, lieAt, GREENS, TURNS, greenTiles, greenOf, planGreen, cutGreen, squares, cutAll, patch, line, offHole, pointOn, aimAt, afresh, planBend, bendHole, TOP, STEP, high, hilly, lift, grade, steep, mould, shape, climb, relief });
+  Object.assign(G, { soil, lieAt, GREENS, FAIRWAYS, outlines, greenEdge, cover, looks, greenOf, planGreen, planFairway, cut, unshaped, shapeAll, soundShapes, patch, line, offHole, pointOn, aimAt, afresh, planBend, bendHole, TOP, STEP, high, hilly, lift, grade, steep, mould, shape, climb, relief });
 })();

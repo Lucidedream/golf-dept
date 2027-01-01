@@ -182,21 +182,20 @@
   function planHole(s, tee, cup) {
     const line = { tee, cup }, yards = Math.round(span(tee, cup) * YARDS), par = parFor(yards), a = mid(tee), b = mid(cup), cells = [];
     let cost = Math.round((150 + 110 * Math.max(0, s.holes.length - 1) ** 1.6) / 10) * 10; // each hole takes more planning than the last
-    const turf = new Set(G.greenTiles(cup, a, G.TURNS[s.nextId % G.TURNS.length]).map(String));
+    const shape = G.outlines(s.nextId, line), turf = new Set(G.cover(shape.green, true).map(String)), mown = new Set(G.cover(shape.fair).map(String));
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-      const isTee = x === tee[0] && y === tee[1], { off, t } = G.offHole(line, x + 0.5, y + 0.5);
-      const along = t * span(a, b), flag = Math.hypot(x + 0.5 - b[0], y + 0.5 - b[1]);
+      const isTee = x === tee[0] && y === tee[1], flag = Math.hypot(x + 0.5 - b[0], y + 0.5 - b[1]);
       let to = null;
       if (isTee) to = 'tee';
       else if (turf.has(`${x},${y}`)) to = 'green';
-      else if (par > 3 && off <= 1.25 && along >= 2.5) to = 'fairway';
+      else if (mown.has(`${x},${y}`)) to = 'fairway';
       if (!to) continue;
       const k = kind(s, x, y);
       if (!owned(s, x, y) || pinned(s, x, y) || building(k)) { if (isTee || flag === 0) cells.blocked = true; continue; }
       if (k === to || (to === 'fairway' && (k === 'green' || k === 'pond' || k === 'bunker'))) continue;
       cells.push([x, y, to]); cost += KINDS[to].cost || 0;
     }
-    const plan = { cells, cost, yards, par };
+    const plan = { cells, cost, yards, par, ...shape };
     if (s.holes.length >= 18) return { ...no('Eighteen holes is a full course'), ...plan };
     if (cells.blocked) return { ...no('The tee and flag need clear land you own'), ...plan };
     if (yards < 100) return { ...no('Too short: make it at least 100 yards'), ...plan };
@@ -208,7 +207,7 @@
     const plan = planHole(s, tee, cup);
     if (!plan.ok) return plan;
     for (const [x, y, k] of plan.cells) s.grid[at(x, y)] = k;
-    s.holes.push({ id: s.nextId++, tee: [...tee], cup: [...cup], best: 0, played: 0, strokes: 0, wear: 0, name: '', rounds: 0, laid: s.month });
+    s.holes.push({ id: s.nextId++, tee: [...tee], cup: [...cup], best: 0, played: 0, strokes: 0, wear: 0, name: '', rounds: 0, laid: s.month, green: plan.green, ...(plan.fair ? { fair: plan.fair } : {}) });
     if (!free) spend(s, 'building', plan.cost);
     touch(s);
     return plan;
@@ -434,7 +433,7 @@
     spend(s, 'promotion', c.entry); s.contests++; s.contestMonth = s.month; if (c.id === 'M') s.mastered = Math.floor(s.month / 12);
     const holes = s.holes.slice(0, c.holes), winds = holes.map(() => G.gust(s));
     const field = RIVALS.map(({ name, edge, art, about }, i) => {
-      const k = Math.min(108, c.skill + i * 2 - 4 + (s.won[c.id] || 0) * 3), g = { carry: k - 3, control: k - 3, putting: k - 3 }; g[edge] = k + 6;
+      const k = Math.min(108, c.skill + i * 2 - 4 + (s.won[c.id] || 0) * 3), g = { shape: [0, -1, 1, 0, 1][i], carry: k - 3, control: k - 3, putting: k - 3 }; g[edge] = k + 6;
       return { name, art, about, skill: g, scores: holes.map((h, n) => G.simHole(s, h, g, winds[n]).score) };
     });
     return { ok: true, contest: c, holes, field, winds };
@@ -487,7 +486,7 @@
   function restore(text) {
     try {
       const s = JSON.parse(text);
-      return s && s.v === 1 && s.grid.length === N * N && G.mend(s) && G.adopt(s) && s.grid.every((k) => KINDS[k] && !KINDS[k].hall && !KINDS[k].shape) && (!s.high || (s.high.length === N * N && s.high.every((n) => n >= 0 && n <= G.TOP))) && s.holes.length && s.guests.length === GUESTS.length ? s : null;
+      return s && s.v === 1 && s.grid.length === N * N && G.soundShapes(s) && G.mend(s) && G.adopt(s) && s.grid.every((k) => KINDS[k] && !KINDS[k].hall && !KINDS[k].shape) && (!s.high || (s.high.length === N * N && s.high.every((n) => n >= 0 && n <= G.TOP))) && s.holes.length && s.guests.length === GUESTS.length ? s : null;
     } catch { return null; }
   }
 

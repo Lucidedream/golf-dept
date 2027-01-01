@@ -15,7 +15,7 @@ The Menu keeps three courses side by side, and can save one as a file to share.
 | --- | --- |
 | `rules.js` | Tile prices, combos, wishes, contests, stars, fees. Most tuning happens here |
 | `design.js` | Hole grades from D to S, advice, and what-if previews |
-| `land.js` | Curved holes, hills, the smooth edges of the ground, and the shapes of greens |
+| `land.js` | Curved holes, hills, the smooth edges of the ground, and the classic outlines of greens and fairways |
 | `club.js` | Projects, festivals, ageing turf, monthly history, the story and shared files |
 | `plan.js` | Area painting, copies, moving buildings, hole names and order, heatmap data |
 | `town.js` | The customer base: six groups of townsfolk, hole styles, invitations and word of mouth |

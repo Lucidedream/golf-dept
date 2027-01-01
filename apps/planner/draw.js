@@ -88,13 +88,14 @@
     const key = `${season(s)}|${s.plots.join('')}|${s.hall.level}|${R}`, box = [GW, GH, 0, 0]; let rim = false;
     const was = drawn, high = s.high || null, moved = []; hills = G.hilly(s);
     if (!drawn || key !== drawnKey) { region(s, 0, 0, GW, GH); cliff(); } else if (drawn.rev !== s.rev || drawn.from !== s.grid) { for (let i = 0; i < s.grid.length; i++) if (s.grid[i] !== drawn.grid[i]) { moved.push(i); const [x, y] = VT(i % N, Math.floor(i / N)), [u, v] = isoV(x, y); box[0] = Math.min(box[0], u + OX - TW * 4); box[1] = Math.min(box[1], v + OY - TH * 3); box[2] = Math.max(box[2], u + OX + TW * 4); box[3] = Math.max(box[3], v + OY + TH * 5); rim = rim || x > N - 5 || y > N - 5; }
+      const now2 = new Map(G.looks(s).map((p) => [p.key, p])); for (const [a, b] of [[now2, drawn.looks], [drawn.looks, now2]]) for (const [key, p] of a) if (!b.has(key)) for (const [x, y] of [[p.x0, p.y0], [p.x1 - 1, p.y0], [p.x0, p.y1 - 1], [p.x1 - 1, p.y1 - 1]]) { const q = VT(x, y), [u, v] = isoV(...q); moved.push(y * N + x); box[0] = Math.min(box[0], u + OX - TW * 4); box[1] = Math.min(box[1], v + OY - TH * 3); box[2] = Math.max(box[2], u + OX + TW * 4); box[3] = Math.max(box[3], v + OY + TH * 5); rim = rim || q[0] > N - 5 || q[1] > N - 5; }
       if (box[2]) { const l = Math.max(0, box[0]), top = Math.max(0, box[1]); region(s, l, top, Math.min(GW, box[2]) - l, Math.min(GH, box[3]) - top); } // soft edges reach into the tiles around
       const now = carpet(s); for (const key of new Set([...now.keys(), ...drawn.set.keys()])) if (now.get(key) !== drawn.set.get(key)) { const [u, v] = isoV(...VT(...key.split(',').map(Number))); region(s, u + OX - TW, v + OY, TW * 2, TH * 2); } if (rim) cliff(); }
     if (hills) {
       if (!was || key !== drawnKey || !was.hills) raise(s);
       else if (was.rev !== s.rev || was.from !== s.grid) { if (high !== was.highRef) high.forEach((n, i) => { if (n !== (was.high ? was.high[i] : 0)) moved.push(i); }); let lo = GW, hi = 0; for (const i of moved) { const [u] = isoV(...VT(i % N, Math.floor(i / N)).map((n) => n + 0.5)); lo = Math.min(lo, u + OX - TW * 5); hi = Math.max(hi, u + OX + TW * 5); } raise(s, lo, hi); }
     }
-    if (!drawn || drawn.rev !== s.rev || drawn.from !== s.grid || key !== drawnKey) { drawn = { rev: s.rev, from: s.grid, grid: [...s.grid], set: carpet(s), hills, highRef: high, high: high && [...high] }; drawnKey = key; things = list(s); }
+    if (!drawn || drawn.rev !== s.rev || drawn.from !== s.grid || key !== drawnKey) { drawn = { rev: s.rev, from: s.grid, grid: [...s.grid], set: carpet(s), looks: new Map(G.looks(s).map((p) => [p.key, p])), hills, highRef: high, high: high && [...high] }; drawnKey = key; things = list(s); }
   }
   /** The two front edges of the island. */
   function cliff() {
@@ -280,5 +281,11 @@
   /** Pixels a point is lifted by the hill it stands on, and the point of ground under a spot on the screen. */
   const rise = (s, x, y) => (s.high ? G.lift(s, x, y) * RISE : 0);
   function pickAt(s, u, v) { if (G.hilly(s)) for (let h = G.TOP * RISE; h > 0; h--) { const [x, y] = unIso(u, v + h); if (G.lift(s, x, y) * RISE >= h - 0.5) return [x, y]; } return unIso(u, v); }
-  Object.assign(G, { drawSky, iso, unIso, rise, pickAt, heading, toView: V, fromView: U, chart, face4, facing: () => R, scene, icon, face, drawBadge: badge, season });
+  /** A little plan of a green or fairway, tee at the bottom. */
+  function outline(canvas, part, k, flip) {
+    canvas.width = 38; canvas.height = 30; const q = canvas.getContext('2d'), side = +flip ? -1 : 1; q.fillStyle = '#4fae3a'; q.fillRect(0, 0, 38, 30);
+    if (part === 'green') { q.translate(19, 15); q.scale(4.6, 4.6); const pts = G.greenEdge({ k, at: [0, 0], turn: -Math.PI / 2, flip: side < 0 }).map(([x, y]) => [x - 0.5, y - 0.5]), path = () => { q.beginPath(); pts.forEach((p, i) => q[i ? 'lineTo' : 'moveTo'](...p)); q.closePath(); }; q.fillStyle = q.strokeStyle = '#7cc23f'; q.lineWidth = 0.7; q.lineJoin = 'round'; path(); q.stroke(); q.fillStyle = '#c2ec74'; path(); q.fill(); q.setTransform(1, 0, 0, 1, 0, 0); q.fillStyle = INK; q.fillRect(19, 9, 1, 7); q.fillStyle = '#e2452e'; q.fillRect(20, 9, 4, 3); return; }
+    const n = 13, p = G.FAIRWAYS[k].cut; for (let x = 0; x < 30; x++) for (let y = 0; y < 38; y++) { const d = (x / 30) * n, v = ((y - 19) / 3.6) * side; if (d < 1.9) continue; const [w, c, island] = p(d, 6.4, n); if (d < n - 1.6 && Math.abs(v - c) < w * Math.sqrt(Math.min(1, (d - 1.9) / 1)) && !(island > 0 && Math.abs(v - c) < island)) { q.fillStyle = (x >> 2) & 1 ? '#8ed34f' : '#9fdd5c'; q.fillRect(y, 29 - x, 1, 1); } } q.fillStyle = '#d2ee8f'; q.beginPath(); q.arc(19, 4, 4, 0, 7); q.fill(); q.fillStyle = '#e2452e'; q.fillRect(20, 1, 3, 2); q.fillStyle = INK; q.fillRect(19, 1, 1, 4); q.fillStyle = '#ffffff'; q.fillRect(17, 27, 5, 2);
+  }
+  Object.assign(G, { outline, drawSky, iso, unIso, rise, pickAt, heading, toView: V, fromView: U, chart, face4, facing: () => R, scene, icon, face, drawBadge: badge, season });
 })();

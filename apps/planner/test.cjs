@@ -299,12 +299,29 @@ const tests = {
     assert.equal(G.lieAt(s, 21.5, 21.5), 'bunker'); assert.equal(G.lieAt(s, 20.1, 21.5), 'bunker', 'the sides stay put'); for (const [x, y] of [[20.2, 20.2], [22.8, 20.2], [20.2, 22.8], [22.8, 22.8]]) assert.equal(G.lieAt(s, x, y), 'rough', 'the corners go');
     assert.equal(G.lieAt(s, 28.5, 20.5), 'pond', 'one tile of water is still water'); assert.equal(G.lieAt(s, 20.5, 28.5), 'pine'); s.still = false; for (const h of s.holes) { assert.equal(G.lieAt(s, ...mid(h.cup)), 'green'); assert.equal(G.lieAt(s, ...mid(h.tee)), 'tee'); }
   },
-  'greens come in shapes and can be recut'() {
-    const s = G.fresh(93); s.sandbox = true; s.plots.fill(1); G.addHole(s, [8, 30], [20, 22]); G.addHole(s, [30, 8], [30, 24]); const [a, b, c] = s.holes, turned = (h) => G.greenOf(s, h).map(([x, y]) => [x - h.cup[0], y - h.cup[1]]).sort().join('|');
-    assert.equal(new Set([a, b, c].map(turned)).size, 3); assert.equal(G.squares(s).length, 0);
-    for (const k of Object.keys(G.GREENS)) { const r = G.cutGreen(s, b.id, k); assert.ok(r.ok || r.why === 'Cut this way now', r.why); assert.equal(G.greenOf(s, b).length, G.GREENS[k][1]); assert.ok(!G.cutGreen(s, b.id, k).ok); assert.equal(G.kind(s, ...b.cup), 'green'); }
-    for (const [x, y] of G.greenOf(s, c)) s.grid[G.at(x, y)] = 'rough'; for (const [x, y] of G.box([29, 23], [31, 25])) s.grid[G.at(x, y)] = 'green'; s.grid[G.at(32, 24)] = 'bunker'; s.rev++;
-    assert.deepEqual(G.squares(s).map((q) => q.id), [c.id]); s.sandbox = false; s.money = 0; assert.ok(!G.cutAll(s).ok); s.money = 1000; const r = G.cutAll(s); assert.ok(r.ok); assert.equal(s.money, 1000 - r.cost); assert.equal(G.squares(s).length, 0); assert.equal(G.kind(s, 32, 24), 'bunker', 'sand stays');
+  'greens and fairways have classic outlines'() {
+    const s = G.fresh(93); s.sandbox = true; s.plots.fill(1); s.grid = s.grid.map((k) => (k === 'pine' ? 'rough' : k)); assert.ok(G.addHole(s, [8, 31], [20, 22]).ok); assert.ok(G.addHole(s, [30, 8], [30, 24]).ok); const [a, b, c] = s.holes; assert.equal(new Set(s.holes.map((h) => h.green.k)).size, 3);
+    for (const k of Object.keys(G.GREENS)) for (const flip of [0, 1]) {
+      const r = G.cut(s, b.id, 'green', k, flip); assert.ok(r.ok || r.now, `${k} ${r.why}`); assert.ok(!G.cut(s, b.id, 'green', k, flip).ok); const edge = G.greenEdge(b.green), m = mid(b.cup); assert.ok(Math.min(...edge.map((p) => G.span(p, m))) > 0.5, 'the flag has room'); assert.equal(G.lieAt(s, ...m), 'green');
+      const tiles = G.cover(b.green, true); assert.ok(tiles.length >= 7 && tiles.length <= 18, `${k} ${tiles.length}`); assert.ok(tiles.every(([x, y]) => G.kind(s, x, y) === 'green')); let on = 0; for (const [x, y] of edge) { const p = (f) => [m[0] + (x - m[0]) * f, m[1] + (y - m[1]) * f]; if (G.lieAt(s, ...p(1.06)) !== 'green') on++; } assert.ok(on > edge.length * 0.85, 'the edge is where it is drawn');
+    }
+    const odd = (k) => { G.cut(s, c.id, 'fair', k, 0); return G.cover(c.fair).map(String).join('|'); }; assert.equal(new Set(Object.keys(G.FAIRWAYS).map(odd)).size, Object.keys(G.FAIRWAYS).length); G.cut(s, c.id, 'fair', 'split', 0); assert.equal(G.lieAt(s, 30.5, 8.5 + 6.4), 'rough', 'an island of rough'); assert.equal(G.lieAt(s, 32, 8.5 + 6.4), 'fairway'); assert.equal(G.lieAt(s, 29, 8.5 + 6.4), 'fairway');
+    const t = G.restore(JSON.stringify(s)); assert.deepEqual(t.holes[2].fair, c.fair); const bad = JSON.parse(JSON.stringify(s)); bad.holes[1].green.k = 'toString'; bad.holes[2].fair.tee = ['a', 1]; const u = G.restore(JSON.stringify(bad)); assert.ok(u && !u.holes[1].green && !u.holes[2].fair);
+  },
+  'the ground can still be changed by hand inside an outline'() {
+    const s = G.fresh(94), h = s.holes[0]; s.sandbox = true; const [x, y] = G.cover(h.fair).find((p) => G.cover(h.fair).filter((q) => Math.abs(q[0] - p[0]) < 2 && Math.abs(q[1] - p[1]) < 2).length === 9); assert.equal(G.lieAt(s, x + 0.5, y + 0.5), 'fairway');
+    G.paint(s, x, y, 'bunker'); assert.equal(G.lieAt(s, x + 0.5, y + 0.5), 'bunker'); G.paint(s, x, y, 'rough'); assert.equal(G.lieAt(s, x + 0.5, y + 0.5), 'rough'); G.paint(s, x, y, 'fairway'); assert.equal(G.lieAt(s, x + 0.5, y + 0.5), 'fairway'); G.paint(s, 20, 18, 'fairway'); assert.equal(G.lieAt(s, 20.5, 18.5), 'fairway');
+  },
+  'older holes can be given classic shapes'() {
+    const s = G.fresh(95); s.sandbox = true; G.addHole(s, [8, 20], [20, 20]); for (const h of s.holes) { delete h.green; delete h.fair; } s.grid[G.at(22, 21)] = 'bunker'; s.rev++; assert.equal(G.unshaped(s).length, 2); s.sandbox = false; s.money = 0; assert.ok(!G.shapeAll(s).ok); s.money = 3000; const r = G.shapeAll(s); assert.ok(r.ok); assert.equal(s.money, 3000 - r.cost); assert.equal(G.unshaped(s).length, 0); assert.ok(s.holes.every((h) => h.green && h.fair)); assert.equal(G.kind(s, 22, 21), 'bunker', 'sand stays');
+  },
+  'draws and fades bend, and finish where they are aimed'() {
+    const s = G.fresh(96); s.plots.fill(1); s.grid = s.grid.map(() => 'fairway'); s.holes[0].tee = [2, 2]; s.holes[0].cup = [33, 33]; delete s.holes[0].green; delete s.holes[0].fair; s.rev++; const h = s.holes[0], from = [6.5, 20.5], soil = G.sky(s).soil;
+    for (const [i, sh] of [[0, -1], [0, 1], [3, -1], [3, 1]]) { const c = G.CLUBS[i], far = G.reach(c, 1, 'fairway', 'fairway', soil, sh), shot = G.strike(s, h, from, 0, i, 1, 0, [0, 0], sh), side = shot.path.map((p) => p[1] - from[1]); assert.ok(Math.abs(shot.x - from[0] - far) < 0.4, 'far'); assert.ok(Math.abs(shot.y - from[1]) < 0.3, 'straight in the end'); assert.ok((sh < 0 ? Math.max(...side) : -Math.min(...side)) > 0.45, 'a draw goes out to the right first'); }
+    const top = (sh) => Math.max(...G.strike(s, h, from, 0, 2, 1, 0, [0, 0], sh).path.map((p) => p[2])); assert.ok(top(-1) < top(0) && top(0) < top(1)); const wedge = (sh) => G.strike(s, h, from, 0, 5, 1, 0, [0, 0], sh).y; assert.equal(wedge(1), wedge(0), 'wedges do not bend');
+    assert.equal(G.shotName(0, 0.8), 'Slice'); assert.equal(G.shotName(0, -0.8), 'Hook'); assert.equal(G.shotName(-1, 0), 'Nice draw'); assert.equal(G.shotName(-1, -0.8), 'Hook'); assert.equal(G.shotName(1, 0.8), 'Slice'); assert.match(G.shotName(1, -0.8), /didn’t turn/);
+    s.grid[G.at(9, 20)] = 'pine'; s.rev++; const p = G.powerFor(G.CLUBS[0], 7, 'fairway', 'fairway', soil); assert.equal(G.blocked(s, from, 0, G.CLUBS[0], p, 0, soil), 'pine'); assert.ok([-1, 1].some((q) => !G.blocked(s, from, 0, G.CLUBS[0], p, q, soil)));
+    h.cup = [14, 20]; s.rev++; const good = G.guestShot(s, h, from, { carry: 90, control: 90, putting: 90, shape: 0 }); assert.ok(good.shape && good.round === 'pine'); assert.equal(G.guestShot(s, h, from, { carry: 60, control: 30, putting: 30, shape: 1 }).shape, 0, 'beginners just swing');
   },
   'areas can be round or natural'() {
     const q = G.box([4, 4], [12, 10]), round = G.patch(q, 'round'), wild = G.patch(q, 'natural'); assert.equal(G.patch(q, 'square').length, 63); assert.ok(round.length < 55 && round.length > 40); assert.ok(wild.length < 58 && wild.length > 30); assert.ok(!round.some(([x, y]) => x === 4 && y === 4)); assert.equal(G.patch(G.box([1, 1], [2, 5]), 'round').length, 10);
