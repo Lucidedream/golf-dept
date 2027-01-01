@@ -14,6 +14,12 @@
   const DRAG = { green: 0.9, fairway: 2, tee: 2, path: 1.2, bridge: 1.2, reeds: 9, rough: 5, heather: 9, flowers: 7, bunker: 10 };
   const FIRM = { green: 1, fairway: 1.1, tee: 1.1, path: 1.3, bridge: 1.3, reeds: 0.3, rough: 0.55, heather: 0.25, flowers: 0.4, bunker: 0.1 };
   const HILL = 0.14, ROLL = 1.3; // how much one step of land matters to a ball in the air, and on the ground
+  // How much of a clean strike a lie takes away. far: how much longer or shorter it can come out. side: how far off line. turn: how much of a draw or fade it can lose.
+  const GRIP = { tee: null, fairway: null, green: null, path: null, bridge: null, rough: { far: 0.11, side: 0.5, turn: 0.55 }, bunker: { far: 0.18, side: 0.7, turn: 0.85 }, heather: { far: 0.2, side: 0.8, turn: 0.8 }, reeds: { far: 0.2, side: 0.8, turn: 0.8 } }, DEEP = { far: 0.14, side: 0.6, turn: 0.65 };
+  /** What a lie can do to a shot with this club, or null from a clean one. Long clubs suffer most. */
+  function grip(k, club) { const g = k in GRIP ? GRIP[k] : DEEP; if (!g || club.putt) return null; const m = club.carry >= 170 ? 1.3 : club.carry >= 100 ? 1 : club.carry >= 60 ? 0.9 : 0.75; return { far: g.far * m, side: g.side * m, turn: Math.min(1, g.turn * m) }; }
+  /** One shot's luck from a lie. luck: three numbers from -1 to 1. Returns how much further it goes, how far off line, and how much of its curve is left. */
+  const scuff = (k, club, luck) => { const g = grip(k, club); return g ? { far: luck[0] * g.far, side: luck[1] * g.side, hold: 1 - ((luck[2] + 1) / 2) * g.turn } : { far: 0, side: 0, hold: 1 }; };
   const drag = (k) => DRAG[k] || 5, firm = (k) => FIRM[k] || 0.5, lie = (k) => LIE[k] || 1;
 
   /** How long this hole's tiles are. Most are 30 yards; the holes at Azalea Hollow are drawn smaller than they play. K: how far a ball goes there, in tiles, next to here. */
@@ -77,7 +83,7 @@
    * Plays one stroke. miss runs from -1 (left) to 1 (right), and shape from -1 (draw) to 1 (fade).
    * path holds [x, y, height] thirty times a second.
    */
-  function strike(s, h, from, angle, index, power, miss = 0, wind = [0, 0], shape = 0) {
+  function strike(s, h, from, angle, index, power, miss = 0, wind = [0, 0], shape = 0, hold = 1) {
     gauge(h); const club = CLUBS[index], start = G.lieAt(s, ...from), cup = mid(h.cup), even = h.contour ? null : slope(h, s), dt = 1 / 60, hills = !!s.high,  soil = G.sky(s).soil;
     const path = [[from[0], from[1], 0]], events = [], hit = new Set([`${Math.floor(from[0])},${Math.floor(from[1])}`]);
     let [x, y] = from, z = 0, vx, vy, vz = 0, ax = 0, ay = 0, fall = 0, floor = s.high ? G.lift(s, ...from) : 0, air = false, landed = false, end = 'rest';
@@ -85,7 +91,7 @@
       const v = Math.sqrt(2 * drag('green') * club.putt * power), a = angle + miss * 0.06;
       vx = Math.cos(a) * v; vy = Math.sin(a) * v;
     } else {
-      if (!bends(club)) shape = 0; const l = launch(club, power, start, shape), turn = shape * TURN, a = (shape ? curve(s, from, angle, club, power, shape, soil).angle : angle) + miss * 0.1, bend = ((miss * 0.1 + turn - lean(s, from, angle)) * l.d * 2) / (l.time * l.time);
+      if (!bends(club)) shape = 0; const l = launch(club, power, start, shape), turn = shape * TURN, a = (shape ? curve(s, from, angle, club, power, shape, soil).angle : angle) + miss * 0.1, bend = ((miss * 0.1 + turn * hold - lean(s, from, angle)) * l.d * 2) / (l.time * l.time);
       vx = (Math.cos(a) + Math.sin(a) * turn) * l.speed; vy = (Math.sin(a) - Math.cos(a) * turn) * l.speed; vz = l.rise; fall = l.fall; air = true;
       const blow = (0.03 * 2 * K) / l.time;
       ax = -Math.sin(a) * bend + wind[0] * blow; ay = Math.cos(a) * bend + wind[1] * blow;
@@ -166,7 +172,8 @@
     const load = (q) => { const c = pickClub(aim / might, start, ground, soil, q); return [c, powerFor(CLUBS[c], aim / might, start, ground, soil, q)]; }; let shape = 0, round = null, [club, power] = load(0);
     if (g.control >= 45 && bends(CLUBS[club]) && ['tee', 'fairway', 'rough'].includes(start)) { const stop = (q) => { const [c, p] = q ? load(q) : [club, power]; return q && !bends(CLUBS[c]) ? 'none' : blocked(s, from, angle, CLUBS[c], Math.min(1, p * might), q, soil); }; round = stop(0); if (round) { shape = (own ? [own, -own] : [-1, 1]).find((q) => (q === own || g.control >= 60) && !stop(q)) || 0; if (!shape) round = null; } else if (own && start === 'tee' && !stop(own)) shape = own; if (shape) [club, power] = load(shape); }
     const loose = (1.5 - g.control * 0.01) * way.loose * (shape && shape !== own ? 1.25 : 1);
-    if (s.sidehill) angle += lean(s, from, angle) * Math.min(1, g.control / 105); const shot = strike(s, h, from, angle, club, Math.min(1.08, power * might * (1 + wobble(s) * loose * 0.3)), wobble(s) * loose * 2, (h.swirl ? swirl(wind, random(s), random(s)) : wind).map((w) => (g.calm ? 0 : w * (1 - g.control / 140))), shape); shot.round = round; return shot;
+    if (s.sidehill) angle += lean(s, from, angle) * Math.min(1, g.control / 105); const held = grip(start, CLUBS[club]) ? scuff(start, CLUBS[club], [wobble(s), wobble(s), random(s) * 2 - 1].map((n) => n * (1.5 - g.control * 0.008))) : scuff('tee', CLUBS[club], []);
+    const shot = strike(s, h, from, angle, club, Math.min(1.08, power * might * (1 + wobble(s) * loose * 0.3) * (1 + held.far)), wobble(s) * loose * 2 + held.side, (h.swirl ? swirl(wind, random(s), random(s)) : wind).map((w) => (g.calm ? 0 : w * (1 - g.control / 140))), shape, Math.max(0, Math.min(1, held.hold))); shot.round = round; return shot;
   }
   const limit = (s, h) => G.rate(s, h).par * 2;
   /** Plays a whole hole at once, for contests and tests. */
@@ -199,5 +206,5 @@
   const NAMES = { '-3': 'Albatross', '-2': 'Eagle', '-1': 'Birdie', 0: 'Par', 1: 'Bogey', 2: 'Double bogey', 3: 'Triple bogey' };
   const scoreName = (score, par) => (score === 1 ? 'Hole in one' : NAMES[score - par] || `${score - par} over`);
 
-  Object.assign(G, { gauge, lean, swirl, per: (h) => h?.per || YARDS, SHAPES, bends, curve, blocked, shotName, PLANS, CLUBS, PUTTER, slope, uphill, flight, reach, powerFor, pickClub, strike, guestShot, simHole, advise, scoreName, limit, lie });
+  Object.assign(G, { grip, scuff, gauge, lean, swirl, per: (h) => h?.per || YARDS, SHAPES, bends, curve, blocked, shotName, PLANS, CLUBS, PUTTER, slope, uphill, flight, reach, powerFor, pickClub, strike, guestShot, simHole, advise, scoreName, limit, lie });
 })();

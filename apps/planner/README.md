@@ -13,8 +13,15 @@ The Menu keeps three courses side by side, and can save one as a file to share.
 A new course can be at the Harbour, in the Highlands or on the Dunes. **Sketch** stops the
 clock so you can try things out and only pay if you keep them.
 
+The land is 60 × 60 tiles in 25 plots. You start with four and buy outwards from there. Clubs saved on the older, smaller
+land keep everything and get the new plots around it.
+
+**Playing a hole:** scroll, or press + and −, to zoom. A and D change club, Q and E shape the shot. Rough, sand and trees make
+a shot less certain: it can come out long or short, drift off line, and lose its draw or fade. Long clubs suffer most.
+On the green, darts point downhill: pale is gentle, yellow is clear, red is steep.
+
 **Every April** the club is invited to the Azalea Invitational: 18 holes at Azalea Hollow, a tribute
-to golf’s most famous spring course, at its full 7,565 yards, on a map nearly three times the size of ours, with
+to golf’s most famous spring course, at its full 7,565 yards, with
 pines between every hole. Four rounds, with the flags moved every day and a blazer
 for the champion. Play it yourself or send a golfer, and go home between rounds if you like. In Free build it is open all year.
 

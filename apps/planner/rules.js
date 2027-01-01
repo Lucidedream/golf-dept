@@ -1,8 +1,8 @@
 // The course, its holes and the club's money. No drawing and no timers live here.
 (() => {
   const G = (globalThis.G = globalThis.G || {});
-  const HOME = 36, PLOT = 12, YARDS = 30;
-  let N = HOME; // tiles along each side of the land in hand. Ours is 36; a course elsewhere can say how wide it is
+  const HOME = 60, PLOT = 12, ACROSS = HOME / PLOT, PLOTS = ACROSS * ACROSS, YARDS = 30;
+  let N = HOME; // tiles along each side of the land in hand. Ours is 60; a field elsewhere can say how wide it is
   const followers = [], follow = (f) => followers.push(f), resize = (n) => { if (n !== N) { G.N = N = n; for (const f of followers) f(n); } };
   /** From here on, everything works on land the size of this course's. */
   const fit = (s) => resize(s.wide || HOME);
@@ -133,7 +133,7 @@
 
   const at = (x, y) => y * N + x;
   const inside = (x, y) => x >= 0 && y >= 0 && x < N && y < N;
-  const plotOf = (x, y) => Math.floor(y / PLOT) * 3 + Math.floor(x / PLOT);
+  const plotOf = (x, y) => Math.floor(y / PLOT) * ACROSS + Math.floor(x / PLOT);
   const owned = (s, x, y) => inside(x, y) && (s.away || s.plots[plotOf(x, y)] === 1);
   const kind = (s, x, y) => (inside(x, y) ? s.grid[at(x, y)] : 'rough');
   const kindAt = (s, x, y) => kind(s, Math.floor(x), Math.floor(y));
@@ -150,7 +150,7 @@
   const fresh = (...a) => sized({}, () => begin(...a)); // a club, new or saved, is always on land of our own size
   function begin(seed = Date.now(), site = 'harbour') {
     const s = {
-      v: 1, rng: seed >>> 0, rev: 0, grid: Array(N * N).fill('rough'), plots: [1, 1, 0, 1, 1, 0, 0, 0, 0],
+      v: 1, rng: seed >>> 0, rev: 0, grid: Array(N * N).fill('rough'), plots: Array.from({ length: PLOTS }, (_, p) => (p % ACROSS < 2 && p < ACROSS * 2 ? 1 : 0)),
       holes: [], nextId: 1, money: 4000, hearts: 6, month: 0, clock: 0, sandbox: false, you: 0,
       guests: GUESTS.map((g, i) => ({ carry: g.carry, control: g.control, putting: g.putting, joy: 10, known: i < 4, request: 0, visits: 0, away: 1 + i * 2 })),
       hall: G.hallStart(), open: [...FIRST, ...G.HALL_FIRST], combos: {}, rank: 0, campaigns: 0, buzz: 0, contests: 0, won: {}, contestMonth: -1, wind: [0, 0],
@@ -256,11 +256,12 @@
     return { ok: true, cost: item.cost };
   }
   const plotPrice = (s) => 1500 + (s.plots.reduce((a, b) => a + b, 0) - 4) * 1500;
+  /** Whether a plot touches land we own, so that it can be bought next. */
+  const beside = (s, p) => !s.plots[p] && s.plots.some((o, q) => o && Math.abs((q % ACROSS) - (p % ACROSS)) + Math.abs(Math.floor(q / ACROSS) - Math.floor(p / ACROSS)) === 1);
   function buyPlot(s, p) {
     const cost = plotPrice(s);
     if (s.plots[p]) return no('You already own it');
-    const x = p % 3, y = Math.floor(p / 3);
-    if (!s.plots.some((o, q) => o && Math.abs((q % 3) - x) + Math.abs(Math.floor(q / 3) - y) === 1)) return no('Buy a plot next to yours first');
+    if (!beside(s, p)) return no('Buy a plot next to yours first');
     if (!afford(s, cost)) return no(`This plot costs ${cost} G`);
     spend(s, 'building', cost); s.plots[p] = 1; touch(s); if (s.plots.every(Boolean)) G.moment(s, 'The last of the land is ours', 'land');
     return { ok: true };
@@ -342,7 +343,7 @@
   const prestige = (s) => 1 + s.rank * 0.35;
   const shops = (s) => memo(s, 'shops', () => s.grid.reduce((n, k) => n + (KINDS[k].shop || 0), 0) + s.hall.items.reduce((n, i) => n + (KINDS[i.k].shop || 0), 0));
   const shopTiles = (s) => memo(s, 'tiles', () => s.grid.flatMap((k, i) => (KINDS[k].shop ? [{ k, x: i % N, y: Math.floor(i / N) }] : [])));
-  const upkeep = (s) => memo(s, 'upkeep', () => Math.round((1 + s.rank * 0.2 + s.rank ** 2 * 0.03) * (40 + s.holes.length * 30 + s.grid.reduce((n, k) => n + (KINDS[k].up || 0), 0) + (s.hall.level * 40) + s.hall.items.reduce((n, i) => n + (KINDS[i.k].up || 0), 0))) + G.projectUpkeep(s));
+  const upkeep = (s) => memo(s, 'upkeep', () => Math.round((1 + s.rank * 0.2 + s.rank ** 2 * 0.03) * (40 + s.holes.length * 30 + s.grid.reduce((n, k, i) => n + (KINDS[k].up && owned(s, i % N, Math.floor(i / N)) ? KINDS[k].up : 0), 0) + (s.hall.level * 40) + s.hall.items.reduce((n, i) => n + (KINDS[i.k].up || 0), 0))) + G.projectUpkeep(s));
   const boost = (s, x, y) => Math.max(1, ...spots(s).filter((c) => Math.abs(c.x - x) < 2 && Math.abs(c.y - y) < 2).map((c) => COMBOS.find((q) => q.id === c.id).boost || 1));
 
   // ---- Progress
@@ -498,13 +499,13 @@
   const restore = (text) => sized({}, () => reopen(text));
   function reopen(text) {
     try {
-      const s = JSON.parse(text);
-      return s && s.v === 1 && s.grid.length === N * N && G.soundShapes(s) && G.mend(s) && G.adopt(s) && s.grid.every((k) => KINDS[k] && !KINDS[k].hall && !KINDS[k].shape) && (!s.high || (s.high.length === N * N && s.high.every((n) => n >= 0 && n <= G.TOP))) && s.holes.length && s.guests.length === GUESTS.length ? s : null;
+      const s = JSON.parse(text); if (s && s.v === 1 && s.grid.length === 1296) G.growLand(s, 36);
+      return s && s.plots.length === PLOTS && s.v === 1 && s.grid.length === N * N && G.soundShapes(s) && G.mend(s) && G.adopt(s) && s.grid.every((k) => KINDS[k] && !KINDS[k].hall && !KINDS[k].shape) && (!s.high || (s.high.length === N * N && s.high.every((n) => n >= 0 && n <= G.TOP))) && s.holes.length && s.guests.length === GUESTS.length ? s : null;
     } catch { return null; }
   }
 
   Object.assign(G, {
-    N, follow, fit, sized, PLOT, YARDS, TREES, memo, spend, KINDS, COMBOS, GUESTS, REQUESTS, CONTESTS, CAMPAIGNS, RANKS, at, inside, owned, plotOf, kind, kindAt, random, fresh, book,
+    N, HOME, ACROSS, PLOTS, beside, follow, fit, sized, PLOT, YARDS, TREES, memo, spend, KINDS, COMBOS, GUESTS, REQUESTS, CONTESTS, CAMPAIGNS, RANKS, at, inside, owned, plotOf, kind, kindAt, random, fresh, book,
     planHole, addHole, removeHole, moveHole, paint, plotPrice, buyPlot, rate, spots, prestige, shops, upkeep, boost, goals, met, review, campaign,
     TITLES, FAME, streak, RIVALS, alike, level, sudden, barred, enterContest, settleContest, ranking, standing, endMonth, shopTiles, restore, mid, span, offLine, pinned, building,
   });

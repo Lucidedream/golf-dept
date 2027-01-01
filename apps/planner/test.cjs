@@ -362,7 +362,7 @@ const tests = {
   },
   'landings are counted, and the museum keeps its best'() {
     const s = G.fresh(111), h = s.holes[0], put = (x, y, end, club = 0) => G.landed(s, h, { club, end, path: [[6, 6, 0], [x, y, 0]] }); s.grid[G.at(20, 20)] = 'bunker'; s.rev++; put(20.5, 20.5, 'rest'); put(3, 3, 'water'); put(...mid(h.cup), 'rest'); put(...mid(h.cup), 'holed', G.PUTTER); assert.equal(h.lies.n, 3); assert.equal(h.lies.sand, 1); assert.equal(h.lies.lost, 1); assert.ok(s.heat.land[G.at(20, 20)] < 0 && s.heat.land[G.at(...h.cup)] > 0);
-    const first = s.album[0].label; for (let m = 1; m < 40; m++) { s.month = m; G.snap(s, `Month ${m}`); } assert.ok(s.album.length <= 16); assert.equal(s.album[0].label, first); assert.equal(s.album.at(-1).label, 'Month 39'); assert.equal(s.album[0].g.length, 36 * 36); G.hire(s, 'green', 0); G.dismiss(s, 'green', 0); assert.equal(s.alumni.length, 1);
+    const first = s.album[0].label; for (let m = 1; m < 40; m++) { s.month = m; G.snap(s, `Month ${m}`); } assert.ok(s.album.length <= 16); assert.equal(s.album[0].label, first); assert.equal(s.album.at(-1).label, 'Month 39'); assert.equal(s.album[0].g.length, 3600); G.hire(s, 'green', 0); G.dismiss(s, 'green', 0); assert.equal(s.alumni.length, 1);
   },
   'areas can be round or natural'() {
     const q = G.box([4, 4], [12, 10]), round = G.patch(q, 'round'), wild = G.patch(q, 'natural'); assert.equal(G.patch(q, 'square').length, 63); assert.ok(round.length < 55 && round.length > 40); assert.ok(wild.length < 58 && wild.length > 30); assert.ok(!round.some(([x, y]) => x === 4 && y === 4)); assert.equal(G.patch(G.box([1, 1], [2, 5]), 'round').length, 10);
@@ -394,7 +394,7 @@ const tests = {
     assert.ok(seen.has('museum') && seen.has('stand'), [...seen].join()); assert.ok(took > 0); assert.equal(s.class.length, 2); assert.ok(seen.has('rooms') && nights > 0 && slept > 0);
   },
   'range lessons can be passed once for hearts, and never touch the club'() {
-    const s = G.fresh(214), before = JSON.stringify(s), t = G.RANGE.field(s), d = G.DRILLS[0], good = { ...G.RANGE.measure(t, { club: 0, shape: 0, end: 'rest', x: G.RANGE.ballAt()[0], y: G.RANGE.ballAt()[1], path: [[...G.RANGE.ballAt(), 0], [...G.RANGE.ballAt(), 0]] }) }; assert.ok(t.range); assert.equal(JSON.stringify(s), before); assert.equal(good.total, 0);
+    const s = G.fresh(214), before = JSON.stringify(s), t = (G.fit({ wide: 36 }), G.RANGE.field(s)), d = G.DRILLS[0], good = { ...G.RANGE.measure(t, { club: 0, shape: 0, end: 'rest', x: G.RANGE.ballAt()[0], y: G.RANGE.ballAt()[1], path: [[...G.RANGE.ballAt(), 0], [...G.RANGE.ballAt(), 0]] }) }; assert.ok(t.range); assert.equal(JSON.stringify(s), before); assert.equal(good.total, 0);
     for (const q of G.DRILLS) { assert.ok(q.need > 0 && q.need <= 5); G.RANGE.prepare(t, { ...G.RANGE.FREE, ...q.set }); assert.equal(G.lieAt(t, ...G.RANGE.ballAt()), q.set.lie || 'fairway', q.id); assert.equal(q.good(good), false, `${q.id}: a topped ball does not pass`); }
     const hearts = s.hearts; assert.equal(G.passed(s, d), 3); assert.ok(!G.passed(s, d)); assert.equal(s.hearts, hearts + 3); assert.deepEqual(G.restore(JSON.stringify(s)).drills, s.drills);
   },
@@ -417,13 +417,13 @@ const tests = {
     const t = JSON.parse(JSON.stringify(s)); delete t.holes[0].seen; t.holes[0].usual = 5; delete t.holes[1].seen; t.holes[1].usual = 0; const r = G.restore(JSON.stringify(t)); assert.ok(G.plays(r, r.holes[0]).sure && !G.plays(r, r.holes[1]).sure, 'older saves too');
   },
   'the range coach picks a club, and records only ever get better'() {
-    const s = G.fresh(340), t = G.RANGE.field(s), d = G.DRILLS[0], shot = (club, side, long, more = {}) => ({ club, shape: 0, side, long, total: 200 + long, left: Math.round(Math.hypot(side, long)), end: 'rest', lie: 'fairway', ...more }); G.RANGE.prepare(t, { ...G.RANGE.FREE, ...d.set });
+    const s = G.fresh(340), t = (G.fit({ wide: 36 }), G.RANGE.field(s)), d = G.DRILLS[0], shot = (club, side, long, more = {}) => ({ club, shape: 0, side, long, total: 200 + long, left: Math.round(Math.hypot(side, long)), end: 'rest', lie: 'fairway', ...more }); G.RANGE.prepare(t, { ...G.RANGE.FREE, ...d.set });
     const three = (q) => [q, q, q]; assert.equal(G.rangeHint(t, t.set, d, [shot(3, 0, -90)]), null); assert.equal(G.rangeHint(t, t.set, d, three(shot(5, 0, -160))).club, 0); assert.match(G.rangeHint(t, t.set, d, three(shot(0, 30, 0))).text, /30 yards right/); const w = G.DRILLS.find((q) => q.id === 'draw'); G.RANGE.prepare(t, { ...G.RANGE.FREE, ...w.set }); assert.equal(G.rangeHint(t, t.set, w, three(shot(1, 0, -90))).shape, -1);
     const set = { ...G.RANGE.FREE }, log = []; const put = (q) => { log.push(q); return G.rangeMark(s, set, q, log); }; assert.equal(put(shot(0, 0, 10)), ''); assert.equal(s.marks.drive, 210); assert.equal(put(shot(0, 20, 5)), ''); assert.equal(s.marks.near[150], 10); assert.match(put(shot(0, 2, 0)), /closest/i); assert.match(put(shot(0, 0, 40)), /longest/i); put(shot(0, 0, 90, { end: 'out' })); assert.equal(s.marks.drive, 240); assert.deepEqual(G.restore(JSON.stringify(s)).marks, s.marks);
     const c = G.spread([shot(0, 10, 0), shot(0, 20, 10), shot(0, 0, 0, { end: 'water' })]); assert.deepEqual([c.list.length, c.side, c.long], [2, 15, 5]); assert.equal(G.spread([shot(0, 1, 1)]), null);
   },
   'April brings the Azalea Invitational, on a course that leaves the club alone'() {
-    const s = G.fresh(9), A = G.AZALEA; assert.ok(A.shut(s), 'March'); s.month = 1; assert.equal(A.shut(s), ''); const before = JSON.stringify([s.grid, s.holes, s.money, s.hearts]), t = A.course(s); assert.equal(G.N, 36, 'looking at it changes nothing here'); G.fit(t);
+    const s = G.fresh(9), A = G.AZALEA; assert.ok(A.shut(s), 'March'); s.month = 1; assert.equal(A.shut(s), ''); const before = JSON.stringify([s.grid, s.holes, s.money, s.hearts]), t = A.course(s); G.fit(t);
     assert.equal(t.holes.length, 18); t.holes.forEach((h, i) => { const r = G.rate(t, h); assert.equal(r.par, A.HOLES[i].par, h.name); assert.equal(G.kind(t, ...h.cup), 'green'); assert.equal(G.kind(t, ...h.tee), 'tee'); assert.ok(!G.cover(h.green, true).some(([x, y]) => G.kind(t, x, y) === 'tee'), `${h.name} has a tee on its green`); });
     assert.equal(t.holes.reduce((n, h) => n + G.rate(t, h).par, 0), 72); t.grid.forEach((k, i) => { if (k === 'pond' && i % G.N < 57) assert.ok(t.high[i] < -2.5, 'the creek lies in the valley'); });
     const e = A.enter(s, t); assert.ok(e.ok); assert.equal(e.winds.length, 18); assert.equal(JSON.stringify([s.grid, s.holes, s.money, s.hearts]), before, 'nothing at the club has moved'); assert.equal(A.shut(s), 'Played this year');
@@ -499,11 +499,28 @@ const tests = {
     const own = t.holes.map((h) => new Set([...G.cover(h.fair, false), ...G.cover(h.green, true)].map(String))); own.forEach((a, i) => a.forEach((k) => { const [x, y] = k.split(',').map(Number); assert.ok(G.inside(x, y)); for (const [u, v] of [[0, 0], [1, 0], [0, 1], [-1, 0], [0, -1]]) own.forEach((b, j) => assert.ok(j === i || !b.has(`${x + u},${y + v}`), `${i + 1} runs into ${j + 1}`)); }));
     assert.ok(t.holes.every((h) => G.span(h.tee, h.cup) > 0.75 * G.line(h).len), 'no corner so sharp that a drive over the trees skips the hole'); const per = t.holes.map((h) => G.per(h)); assert.ok(Math.max(...per) / Math.min(...per) < 1.35, 'one scale, near enough, for all eighteen');
   },
-  'a trip to a bigger map leaves ours just as it was'() {
-    const far = G.AZALEA.course(G.fresh(409)), rates = (q) => JSON.stringify([q.holes.map((h) => [G.rate(q, h), G.design(q, h).score]), G.spots(q), G.course(q).score]), here = rates(far); G.fit(far); far.rev++; assert.equal(rates(far), here, 'the same ratings read from home as from there'); G.fit({});
-    const s = G.fresh(408), look = () => JSON.stringify([s.holes.map((h) => G.rate(s, h)), G.cover(s.holes[0].green, true), Array.from({ length: 200 }, (_, i) => { const q = G.soil(s, (i * 7.3) % 36, (i * 3.1) % 36); return [q.level, q.edge]; }), G.spots(s)]), before = look(); s.month = 1;
-    const t = G.AZALEA.course(s); G.fit(t); for (const h of t.holes) G.rate(t, h); G.soil(t, 50, 50); G.fit(s); assert.equal(G.N, 36); s.month = 0; s.rev++; assert.equal(look(), before);
-    assert.throws(() => G.sized(t, () => { assert.equal(G.N, 60); throw Error('x'); })); assert.equal(G.N, 36, 'back to ours even when something goes wrong'); s.month = 1; const e = G.AZALEA.enter(s, t); G.AZALEA.keep(s, t, e, 1, false); G.AZALEA.close(s); assert.equal(G.N, 36); assert.equal(G.restore(JSON.stringify(s)).grid.length, 1296);
+  'a trip to the range, a smaller field, leaves our land just as it was'() {
+    const s = G.fresh(408), look = () => JSON.stringify([s.holes.map((h) => G.rate(s, h)), G.cover(s.holes[0].green, true), Array.from({ length: 200 }, (_, i) => { const q = G.soil(s, (i * 7.3) % 60, (i * 3.1) % 60); return [q.level, q.edge]; }), G.spots(s)]), before = look();
+    const t = G.RANGE.field(s); assert.equal(t.wide, 36); assert.equal(t.grid.length, 1296); assert.equal(G.N, 60); const here = JSON.stringify(G.rate(t, t.holes[0])); G.fit(t); assert.equal(G.N, 36); t.rev++; assert.equal(JSON.stringify(G.rate(t, t.holes[0])), here, 'the same ratings read from home as from there'); G.soil(t, 30, 30); G.fit(s); s.rev++; assert.equal(look(), before);
+    assert.throws(() => G.sized(t, () => { assert.equal(G.N, 36); throw Error('x'); })); assert.equal(G.N, 60, 'back to ours even when something goes wrong'); G.fit(t); assert.equal(G.restore(JSON.stringify(s)).grid.length, 3600, 'a club opens at its own size from anywhere');
+  },
+  'an older club keeps everything where it was, with new land beyond'() {
+    for (const site of ['harbour', 'highland', 'dunes']) {
+      const s = G.fresh(412, site), cut = (list) => list.filter((_, i) => i % 60 < 36 && Math.floor(i / 60) < 36); s.grid[G.at(30, 20)] = 'flowers'; const old = JSON.parse(JSON.stringify(s)); old.grid = cut(s.grid); for (const k of Object.keys(old.heat)) old.heat[k] = cut(old.heat[k]); old.heat.walk[20 * 36 + 30] = 7; if (old.high) { old.high = cut(old.high).map((n, i) => Math.min(n, 35 - (i % 36), 35 - Math.floor(i / 36))); } old.plots = [1, 1, 1, 1, 1, 0, 0, 1, 0];
+      const q = G.restore(JSON.stringify(old)); assert.ok(q, site); assert.equal(q.grid.length, 3600); assert.deepEqual(cut(q.grid), old.grid); if (old.high) assert.deepEqual(cut(q.high), old.high); assert.equal(q.heat.walk[G.at(30, 20)], 7); assert.deepEqual(q.holes, s.holes);
+      assert.deepEqual(q.plots.map((v, p) => (v ? p : -1)).filter((p) => p >= 0), [0, 1, 2, 5, 6, 11]); assert.ok(q.grid.some((k, i) => i % 60 > 36 && k !== 'rough'), 'something grows out there'); assert.equal(G.upkeep(q) >= 0, true);
+      if (q.high) for (let y = 0; y < 59; y++) for (let x = 0; x < 59; x++) for (const [a, b] of [[1, 0], [0, 1]]) assert.ok(Math.abs(q.high[G.at(x, y)] - q.high[G.at(x + a, y + b)]) <= 1, `${site}: no cliffs at ${x},${y}`);
+      assert.deepEqual(G.restore(JSON.stringify(q)), q, 'and it is only done once');
+    }
+  },
+  'there are twenty-five plots, bought one beside another, and wild land costs nothing to keep'() {
+    const s = G.fresh(413); assert.equal(s.plots.length, 25); assert.equal(s.plots.filter(Boolean).length, 4); s.money = 1e6; assert.equal(G.buyPlot(s, 24).ok, false); assert.ok(G.beside(s, 2)); assert.equal(G.beside(s, 3), false); assert.ok(G.buyPlot(s, 2).ok); assert.ok(G.buyPlot(s, 3).ok); const was = G.upkeep(s), i = s.grid.findIndex((k, n) => n % 60 > 48 && Math.floor(n / 60) > 48 && k === 'rough'); s.grid[i] = 'pine'; s.rev++; assert.equal(G.upkeep(s), was);
+    for (const site of ['harbour', 'highland', 'dunes']) assert.ok(G.spots(G.fresh(3, site)).every((q) => q.x < 36 && q.y < 36), 'no ready-made combos in the woods'); s.sandbox = true; s.plots.fill(1); s.holes = []; assert.ok(G.planHole(s, [40, 50], [56, 50]).ok);
+  },
+  'rough and sand take distance, direction and shape away from a shot'() {
+    const wood = G.CLUBS[1], chip = G.CLUBS[6], putter = G.CLUBS[7]; for (const k of ['tee', 'fairway', 'green']) assert.equal(G.grip(k, wood), null, k); assert.equal(G.grip('bunker', putter), null); const r = G.grip('rough', wood), b = G.grip('bunker', wood); for (const k of ['far', 'side', 'turn']) { assert.ok(b[k] > r[k], k); assert.ok(r[k] > G.grip('rough', chip)[k], 'long clubs suffer most'); }
+    assert.deepEqual(G.scuff('fairway', wood, [1, 1, 1]), { far: 0, side: 0, hold: 1 }); const q = G.scuff('bunker', wood, [-1, 1, 1]); assert.ok(q.far < -0.1 && q.side > 0.4 && q.hold < 0.3);
+    const s = G.fresh(414), h = s.holes[0], land = (hold) => G.strike(s, h, [3.5, 20.5], 0, 1, 0.8, 0, [0, 0], 1, hold), full = land(1), lost = land(0.2); assert.ok(Math.abs(full.y - lost.y) > 0.5, 'a fade that does not turn ends up elsewhere');
   },
   'a playoff being shown never tells how it ends'() {
     const s = G.fresh(406), h = s.holes[0]; s.month = 9; h.tales = [[2, 'We won the Meadow Cup here'], [9, 'Percy beat Wren in the Garden party playoff here']]; assert.equal(G.told(s, h).length, 2); s.duel = { m: 9, id: 'garden', hole: h.id, rounds: [] }; assert.deepEqual(G.told(s, h), [h.tales[0]]); s.duel.m = 21; assert.equal(G.told(s, h).length, 2, 'old stories are free to tell');

@@ -95,24 +95,33 @@
     }
     quick = null; bc.putImageData(im, x0, y0);
   }
-  function ground(s) {
+  // Painting everything takes about a second, so a new look starts with the strips in view. The rest follow, one a frame.
+  const STRIP = 64; let todo = [];
+  function paintStrip(s, x) { const w = Math.min(STRIP, GW - x); region(s, x, 0, w, GH); cliff(x, w); if (hills) raise(s, x, x + w); }
+  /** view: the first and last column of the land on screen. Without it, everything is painted at once. */
+  function strips(s, view) {
+    if (!todo.length) return; const [a, b] = view || [-9, GW + 9], seen2 = (x) => x + STRIP > a && x < b, off = (x) => Math.abs(x + STRIP / 2 - (a + b) / 2);
+    const first = todo.filter(seen2); todo = todo.filter((x) => !seen2(x)); for (const x of first) paintStrip(s, x); if (!first.length && todo.length) { todo.sort((p, q) => off(q) - off(p)); paintStrip(s, todo.pop()); }
+  }
+  function ground(s, view) {
     grow(base, raised); const key = `${N}|${s.site}|${season(s)}|${s.plots.join('')}|${s.hall.level}|${G.builtKey(s)}|${R}`, box = [GW, GH, 0, 0]; let rim = false;
     const was = drawn, high = s.high || null, moved = []; hills = G.hilly(s);
-    if (!drawn || key !== drawnKey) { region(s, 0, 0, GW, GH); cliff(); } else if (drawn.rev !== s.rev || drawn.from !== s.grid) { for (let i = 0; i < s.grid.length; i++) if (s.grid[i] !== drawn.grid[i]) { moved.push(i); const [x, y] = VT(i % N, Math.floor(i / N)), [u, v] = isoV(x, y); box[0] = Math.min(box[0], u + OX - TW * 4); box[1] = Math.min(box[1], v + OY - TH * 3); box[2] = Math.max(box[2], u + OX + TW * 4); box[3] = Math.max(box[3], v + OY + TH * 5); rim = rim || x > N - 5 || y > N - 5; }
+    if (!drawn || key !== drawnKey) { bc.clearRect(0, 0, GW, GH); rc.clearRect(0, 0, GW, GH); todo = Array.from({ length: Math.ceil(GW / STRIP) }, (_, i) => i * STRIP); } else if (drawn.rev !== s.rev || drawn.from !== s.grid) { for (let i = 0; i < s.grid.length; i++) if (s.grid[i] !== drawn.grid[i]) { moved.push(i); const [x, y] = VT(i % N, Math.floor(i / N)), [u, v] = isoV(x, y); box[0] = Math.min(box[0], u + OX - TW * 4); box[1] = Math.min(box[1], v + OY - TH * 3); box[2] = Math.max(box[2], u + OX + TW * 4); box[3] = Math.max(box[3], v + OY + TH * 5); rim = rim || x > N - 5 || y > N - 5; }
       const now2 = new Map(G.looks(s).map((p) => [p.key, p])); for (const [a, b] of [[now2, drawn.looks], [drawn.looks, now2]]) for (const [key, p] of a) if (!b.has(key)) for (const [x, y] of [[p.x0, p.y0], [p.x1 - 1, p.y0], [p.x0, p.y1 - 1], [p.x1 - 1, p.y1 - 1]]) { const q = VT(x, y), [u, v] = isoV(...q); moved.push(y * N + x); box[0] = Math.min(box[0], u + OX - TW * 4); box[1] = Math.min(box[1], v + OY - TH * 3); box[2] = Math.max(box[2], u + OX + TW * 4); box[3] = Math.max(box[3], v + OY + TH * 5); rim = rim || q[0] > N - 5 || q[1] > N - 5; }
       if (box[2]) { const l = Math.max(0, box[0]), top = Math.max(0, box[1]); region(s, l, top, Math.min(GW, box[2]) - l, Math.min(GH, box[3]) - top); } // soft edges reach into the tiles around
       const now = carpet(s); for (const key of new Set([...now.keys(), ...drawn.set.keys()])) if (now.get(key) !== drawn.set.get(key)) { const [u, v] = isoV(...VT(...key.split(',').map(Number))); region(s, u + OX - TW, v + OY, TW * 2, TH * 2); } if (rim) cliff(); }
     if (hills) {
-      if (!was || key !== drawnKey || !was.hills) raise(s);
+      if (!was || key !== drawnKey) { /* each strip is raised as it's painted */ } else if (!was.hills) raise(s);
       else if (was.rev !== s.rev || was.from !== s.grid) { if (high !== was.highRef) high.forEach((n, i) => { if (n !== (was.high ? was.high[i] : 0)) moved.push(i); }); let lo = GW, hi = 0; for (const i of moved) { const [u] = isoV(...VT(i % N, Math.floor(i / N)).map((n) => n + 0.5)); lo = Math.min(lo, u + OX - TW * 5); hi = Math.max(hi, u + OX + TW * 5); } raise(s, lo, hi); }
     }
     if (!drawn || drawn.rev !== s.rev || drawn.from !== s.grid || key !== drawnKey) { drawn = { rev: s.rev, from: s.grid, grid: [...s.grid], set: carpet(s), looks: new Map(G.looks(s).map((p) => [p.key, p])), hills, highRef: high, high: high && [...high] }; drawnKey = key; things = list(s); }
+    strips(s, view);
   }
   /** The two front edges of the island. */
-  function cliff() {
-    const im = bc.createImageData(GW, GH), old = bc.getImageData(0, 0, GW, GH), d = new Uint32Array(im.data.buffer); d.set(new Uint32Array(old.data.buffer));
-    for (let i = 0; i < (N * 2 + DEEP) * TW; i++) { const px = i - LEFT * TW, edge = Math.floor(N * 2 * TH - Math.abs(px + 0.5) / 2), x = i + PAD; for (let h = 0; h < 22; h++) { const y = edge + h + OY; if (y >= GH) break; const n = noise(px >> 2, h >> 2, 8); d[y * GW + x] = ink(h === 0 ? INK : h > 19 ? INK : h < 4 ? (noise(px >> 1, 1) > h / 5 ? '#479f36' : '#6b4326') : px < 0 ? (n > 0.7 ? '#c08a52' : n < 0.2 ? '#8f5c32' : '#a8753f') : n > 0.7 ? '#9a683a' : n < 0.2 ? '#6b4326' : '#835630'); } }
-    bc.putImageData(im, 0, 0);
+  function cliff(x0 = 0, w = GW) {
+    const im = bc.getImageData(x0, 0, w, GH), d = new Uint32Array(im.data.buffer);
+    for (let i = Math.max(0, x0 - PAD); i < Math.min((N * 2 + DEEP) * TW, x0 + w - PAD); i++) { const px = i - LEFT * TW, edge = Math.floor(N * 2 * TH - Math.abs(px + 0.5) / 2), x = i + PAD; for (let h = 0; h < 22; h++) { const y = edge + h + OY; if (y >= GH) break; const n = noise(px >> 2, h >> 2, 8); d[y * w + x - x0] = ink(h === 0 ? INK : h > 19 ? INK : h < 4 ? (noise(px >> 1, 1) > h / 5 ? '#479f36' : '#6b4326') : px < 0 ? (n > 0.7 ? '#c08a52' : n < 0.2 ? '#8f5c32' : '#a8753f') : n > 0.7 ? '#9a683a' : n < 0.2 ? '#6b4326' : '#835630'); } }
+    bc.putImageData(im, x0, 0);
   }
   /** Lifts the flat ground into hills, a column of pixels at a time, for the columns from x0 to x1. */
   function raise(s, x0 = 0, x1 = GW) {
@@ -191,10 +200,17 @@
   /** Pine woods all the way to the horizon, for a course with no sea around it. */
   function woods(lw, lh, when) { for (let b = Math.floor(-sy / 15) - 1; b * 15 + sy < lh + 50; b++) for (let a = Math.floor(-sx / 30) - 1; a * 30 + sx < lw + 40; a++) { const r = noise(a, b, 51), u = a * 30 + (b & 1) * 15 + sx + Math.floor(r * 9) - 4, v = b * 15 + sy + Math.floor(noise(a, b, 52) * 7); put(G.thing('pine', when, Math.floor(r * 97) % 4), u, v); } }
   /** cam = { x, y, z } with z the size of one pixel on screen; extra = what the app wants drawn on top. */
+  const darts = new Map(), DARTS = [['#ffffff', '#d5efb0'], ['#ffe36a', '#f2b93a'], ['#ff9a4a', '#e0562e']];
+  /** A dart pointing one of sixteen ways, seen as it would lie on the ground. heat: 0 gentle, 1 clear, 2 steep. */
+  function dart(way, heat) {
+    const key = way * 3 + heat; if (darts.has(key)) return darts.get(key); const im = document.createElement('canvas'); im.width = 19; im.height = 13; const q = im.getContext('2d'), a = (way / 8) * Math.PI, cos = Math.cos(a), sin = Math.sin(a);
+    const on = (x, y, grow) => { const u = x * cos + y * 2 * sin, v = Math.abs(y * 2 * cos - x * sin); return u < 7 + grow * 1.6 && v < (7 - u) * 0.5 + grow * 1.4 && u > -5.5 - grow && u > -1.5 - v * 0.75 - grow; }; for (let y = -6; y <= 6; y++) for (let x = -9; x <= 9; x++) { const k = on(x, y, 0) ? DARTS[heat][y * 2 * cos - x * sin > 0 ? 1 : 0] : on(x, y, 1) ? '#3f7d2c' : ''; if (k) { q.fillStyle = k; q.fillRect(x + 9, y + 6, 1, 1); } }
+    darts.set(key, im); return im;
+  }
   function scene(out, size, cam, w, extra) {
-    const s = w.s, [ww, hh, dpr] = size, big = Math.max(1, Math.round(cam.z * dpr)), time = extra.time || 0, when = dress(s); now = s; ground(s);
+    const s = w.s, [ww, hh, dpr] = size, big = Math.max(1, Math.round(cam.z * dpr)), time = extra.time || 0, when = dress(s); now = s;
     const lw = Math.ceil((ww * dpr) / big), lh = Math.ceil((hh * dpr) / big); if (lo.width !== lw || lo.height !== lh) { lo.width = lw; lo.height = lh; }
-    sx = Math.round((ww * dpr) / 2 / big - cam.x); sy = Math.round((hh * dpr) / 2 / big - cam.y);
+    sx = Math.round((ww * dpr) / 2 / big - cam.x); sy = Math.round((hh * dpr) / 2 / big - cam.y); ground(s, [OX - sx, OX - sx + lw]);
     // Sea
     c.fillStyle = SEA[s.site] || '#2b8fd0'; c.fillRect(0, 0, lw, lh); const beat = Math.floor(time * 2), inland = s.site === 'azalea';
     if (inland) woods(lw, lh, when); else for (let y = -((((-sy) % 20) + 20) % 20); y < lh; y += 10) for (let x = -40; x < lw + 40; x += 34) { const a = Math.floor((x - sx) / 34), b = Math.floor((y - sy) / 10), r = noise(a, b, 4); if (r < 0.45) continue; const q = a * 34 + sx + Math.floor(r * 30), k = (beat + Math.floor(r * 8)) % 4; c.fillStyle = r > 0.8 ? '#7fd0f5' : '#4aa9e2'; c.fillRect(q + k, y, 9 - k, 1); c.fillRect(q + 3 + k, y + 1, 5 - k, 1); }
@@ -205,12 +221,15 @@
     for (const h of s.holes) for (let i = 0; i < ((h.wear || 0) - 12) / 1.6; i++) { const t = noise(i, h.id, 21), o = (noise(i, h.id, 22) - 0.5) * 2.6, a = G.pointOn(h, t - 0.02), b = G.pointOn(h, t + 0.02), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, x = (a[0] + b[0]) / 2 - ((b[1] - a[1]) / l) * o, y = (a[1] + b[1]) / 2 + ((b[0] - a[0]) / l) * o, k = G.kindAt(s, x, y); if (k !== 'fairway' && k !== 'green') continue; const [u, v] = at(x, y); c.fillStyle = '#a8914a'; c.fillRect(u - 3, v - 1, 7, 2); c.fillRect(u - 1, v - 2, 4, 4); c.fillStyle = '#8a6f38'; c.fillRect(u - 1, v, 3, 1); }
     // Glints on the ponds
     c.fillStyle = '#c9f1ff'; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (s.grid[y * N + x] === 'pond') { const [u, v] = atTile(x, y); if (u < -30 || v < -30 || u > lw + 30 || v > lh) continue; const f = (beat + Math.floor(noise(x, y, 6) * 6)) % 6; if (f < 3) { c.fillRect(u - 11 + f, v + 15, 6, 1); c.fillRect(u + 4 + f, v + 21, 5, 1); } }
-    for (let p = 0; p < 9; p++) if (!s.plots[p]) { const x = (p % 3) * PLOT, y = Math.floor(p / 3) * PLOT, e = 0.2, q = PLOT - 0.2; dots([at(x + e, y + e), at(x + q, y + e), at(x + q, y + q), at(x + e, y + q), at(x + e, y + e)], extra.plot === p ? '#ffe36a' : '#f4e9c4', 6, 4, extra.plot === p ? 2 : 1); }
+    for (let p = 0; p < s.plots.length; p++) if (extra.plot === p || G.beside(s, p)) { const x = (p % G.ACROSS) * PLOT, y = Math.floor(p / G.ACROSS) * PLOT, e = 0.2, q = PLOT - 0.2; dots([at(x + e, y + e), at(x + q, y + e), at(x + q, y + q), at(x + e, y + q), at(x + e, y + e)], extra.plot === p ? '#ffe36a' : '#f4e9c4', 6, 4, extra.plot === p ? 2 : 1); }
     if (extra.next) { const [a, b] = extra.next; dots([at(0, 0), at(0, -b), at(a, -b), at(a, 0), at(0, 0)], '#ffe36a', 6, 4, 2); }
     if (extra.grid) for (let y = extra.indoors ? -DEEP : 0; y < (extra.indoors ? 0 : N); y++) for (let x = 0; x < N; x++) if (extra.indoors ? G.inHall(s, x, y) : G.owned(s, x, y)) { const [u, v] = atTile(x, y); if (u < -TW || v < -TW || u > lw + TW || v > lh) continue; if (rough(x, y)) { const q = corners(x, y); dots([q[3], q[0], q[1]], '#1c2b2b38', 2, 2); continue; } c.fillStyle = '#1c2b2b38'; for (let j = 0; j < TH; j += 2) { c.fillRect(u - j * 2 - 2, v + j, 2, 1); c.fillRect(u + j * 2, v + j, 2, 1); } }
     for (const t of extra.tiles || []) diamond(t.x, t.y, t.fill, t.line);
     for (const l of extra.lines || []) dots((hills ? l.points.flatMap((p, i) => { const q = l.points[i - 1]; if (!q || l.points.length > 20) return [p]; const n = Math.max(1, Math.ceil(Math.hypot(p[0] - q[0], p[1] - q[1]) * 2)); return Array.from({ length: n }, (_, k) => [q[0] + ((p[0] - q[0]) * (k + 1)) / n, q[1] + ((p[1] - q[1]) * (k + 1)) / n]); }) : l.points).map((p) => at(...p)), l.colour, l.on || 1, l.off || 0, l.thick || 1, l.edge);
-    if (extra.slope) { const { cup, at: tiltAt } = extra.slope, step = Math.floor(time * 6); for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) { const x = cup[0] + a * 0.52, y = cup[1] + b * 0.52; if (G.lieAt(s, x, y) !== 'green' || (!a && !b)) continue; const tilt = tiltAt(x, y), m = Math.hypot(...tilt) || 1, len = 3 + Math.round(Math.min(0.3, m) * 55); const [du, dv] = heading(tilt[0] / m, tilt[1] / m), h = Math.hypot(du, dv), [u, v] = at(x, y), q = step % 4, p = [Math.round(u + (du / h) * (q - 2)), Math.round(v + (dv / h) * (q - 2))], e = [Math.round(p[0] + (du / h) * len), Math.round(p[1] + (dv / h) * len)]; dots([p, e], '#3d8f3a'); c.fillStyle = '#1f6b33'; c.fillRect(e[0] - 1, e[1] - 1, 2, 2); } }
+    // The fall of a green: darts lying flat on the turf, one to a tile, sliding gently downhill. The steeper it is, the warmer they are
+    if (extra.slope) { const { cup, at: tiltAt, from } = extra.slope, X = Math.floor(cup[0]), Y = Math.floor(cup[1]); for (let j = -4; j <= 4; j++) for (let i = -4; i <= 4; i++) for (const o of [0, 0.5]) { const x = X + i + o, y = Y + j + o; if (Math.hypot(x - cup[0], y - cup[1]) < 0.35 || (from && Math.hypot(x - from[0], y - from[1]) < 0.35) || ![[0.25, 0], [-0.25, 0], [0, 0.25], [0, -0.25]].every(([p, q]) => G.lieAt(s, x + p, y + q) === 'green')) continue;
+      const tilt = tiltAt(x, y), m = Math.hypot(...tilt); if (m < 0.015) continue; const [du, dv] = heading(tilt[0] / m, tilt[1] / m), way = Math.round((Math.atan2(dv * 2, du) / Math.PI) * 8), im = dart(((way % 16) + 16) % 16, m < 0.07 ? 0 : m < 0.14 ? 1 : 2), f = (time * (0.5 + m * 3) + noise(i * 2 + o * 2, j, 8)) % 1, h = Math.hypot(du, dv), [u, v] = at(x, y);
+      c.globalAlpha = Math.min(1, Math.sin(f * Math.PI) * 1.7); c.drawImage(im, Math.round(u + (du / h) * (f * 8 - 4)) - 9, Math.round(v + (dv / h) * (f * 8 - 4)) - 6); c.globalAlpha = 1; } }
     for (const r of extra.rings || []) hoop(r.x, r.y, r.r, r.colour, r.fill, r.thick);
 
     // Standing things, back to front
@@ -226,7 +245,7 @@
     if (extra.ghost) { const g = extra.ghost, [x, y] = G.middle(g); all.push({ d: deep(x, y) + 0.02, item: g, x, y, ghost: true }); }
     const balls = [...(extra.balls || [])]; if (!play) for (const p of w.on) { const b = p.shot ? p.shot.path[Math.min(p.shot.path.length - 1, Math.floor(p.frame))] : p.ball && p.mode !== 'queue' && p.then !== 'queue' ? [...p.ball, 0] : null; if (b) balls.push(b); }
     for (const b of balls) all.push({ d: deep(b[0], b[1]) + 0.05, b });
-    for (let p = 0; p < 9; p++) if (!s.plots[p] && !extra.quiet) all.push({ d: deep((p % 3) * PLOT + 6, Math.floor(p / 3) * PLOT + 6), sale: p });
+    if (!extra.quiet) for (let p = 0; p < s.plots.length; p++) if (G.beside(s, p)) all.push({ d: deep((p % G.ACROSS) * PLOT + 6, Math.floor(p / G.ACROSS) * PLOT + 6), sale: p });
     const more = !extra.quiet && G.nextSize(s), post = G.signpost(s); if (more) all.push({ d: deep(...post), board: post });
     all.sort((a, b) => a.d - b.d);
     for (const q of all) {
@@ -238,7 +257,7 @@
         const f = extra.focus, fo = f && deep(f[0], f[1]), near = f && KINDS[q.k].tall > 0.6 && q.d > fo && q.d - fo < 4.5 && Math.abs(iso(q.x + 0.5, q.y + 0.5)[0] - iso(f[0], f[1])[0]) < 1.5 * TW; if (near) c.globalAlpha = 0.35; put(q.k === 'monument' ? G.bronze(art(s.bronze?.[`${q.x},${q.y}`] ?? 0)) : G.thing(q.k, when, q.n), u, v); c.globalAlpha = 1;
       } else if (q.flag) { const [u, v] = at(...mid(q.flag.cup)); c.fillStyle = INK; c.fillRect(u - 3, v - 1, 6, 3); if (extra.noFlag !== q.flag.id) { const [wx, wy] = extra.wind || s.wind, blow = Math.hypot(wx, wy), left = heading(wx, wy)[0] < 0, f = G.flag(Math.floor(time * (1.5 + blow * 0.45) + q.d) % 4); if (left) { c.save(); c.translate(u, v); c.scale(-1, 1); c.drawImage(f.im, -f.ox - 1, -f.oy); c.restore(); } else put(f, u, v); } }
       else if (q.sign) { const [x, y] = VT(...q.sign.tee), [u, v] = atV(x + 1.12, y - 0.12); put(G.sign(q.n), u, v + 1); if (q.sign.tales?.length) { c.fillStyle = INK; c.fillRect(u - 7, v - 11, 15, 6); c.fillStyle = '#ffc42e'; c.fillRect(u - 6, v - 10, 13, 4); c.fillStyle = '#b8740c'; c.fillRect(u - 4, v - 9, 9, 1); c.fillRect(u - 4, v - 7, 6, 1); } /* a brass plate where something happened */ for (const o of [0.22, 0.78]) { const [a, b] = atV(x + 0.75, y + o); c.fillStyle = INK; c.fillRect(a - 2, b - 3, 5, 4); c.fillStyle = '#e2452e'; c.fillRect(a - 1, b - 3, 3, 3); } }
-      else if (q.sale !== undefined) { const [u, v] = at((q.sale % 3) * PLOT + 6, Math.floor(q.sale / 3) * PLOT + 6); put(G.forSale(), u, v); }
+      else if (q.sale !== undefined) { const [u, v] = at((q.sale % G.ACROSS) * PLOT + 6, Math.floor(q.sale / G.ACROSS) * PLOT + 6); put(G.forSale(), u, v); }
       else if (q.board) { const [u, v] = at(...q.board); put(G.forSale(), u, v); }
       else if (q.b) { const [u, v] = at(q.b[0], q.b[1]), b = at(...q.b); c.fillStyle = '#1c2b2b80'; c.fillRect(u - 2, v, 4, 2); put(G.ball(), b[0], b[1]); }
       else if (q.p.mode === 'sit') { const p = q.p, [u, v] = at(p.x, p.y, 0.28), g = G.golfer(art(p.i), 'idle', facing(p)), h = g.oy - 4; c.drawImage(g.im, 0, 0, g.w, h, u - g.ox, v - h + 2, g.w, h); }
@@ -268,7 +287,7 @@
     out.setTransform(1, 0, 0, 1, 0, 0); out.imageSmoothingEnabled = false; out.drawImage(lo, 0, 0, lw * big, lh * big);
     // Words go on afterwards at full size, or they would be unreadable.
     const on = (x, y, z) => at(x, y, z).map((q) => q * big), u1 = Math.max(1, Math.min(big, Math.round(2 * dpr))), font = (n) => `${n * u1}px "Jersey 15", sans-serif`; out.textAlign = 'center'; out.textBaseline = 'alphabetic';
-    if (!extra.quiet && big >= 2) for (let p = 0; p < 9; p++) if (!s.plots[p]) { const [x, y] = on((p % 3) * PLOT + 6, Math.floor(p / 3) * PLOT + 6); out.fillStyle = INK; out.font = `${10 * big}px "Jersey 15", sans-serif`; out.fillText('For sale', x, y - 31 * big); out.fillStyle = '#a92d22'; out.fillText(`${G.plotPrice(s).toLocaleString('en-US')} G`, x, y - 21 * big); }
+    if (!extra.quiet && big >= 2) for (let p = 0; p < s.plots.length; p++) if (G.beside(s, p)) { const [x, y] = on((p % G.ACROSS) * PLOT + 6, Math.floor(p / G.ACROSS) * PLOT + 6); out.fillStyle = INK; out.font = `${10 * big}px "Jersey 15", sans-serif`; out.fillText('For sale', x, y - 31 * big); out.fillStyle = '#a92d22'; out.fillText(`${G.plotPrice(s).toLocaleString('en-US')} G`, x, y - 21 * big); }
     if (more && big >= 2) { const [x, y] = on(...post), short = more.why.startsWith('Needs') ? more.why : `${more.cost.toLocaleString('en-US')} G`; out.fillStyle = INK; out.font = `${10 * big}px "Jersey 15", sans-serif`; out.fillText('Extend', x, y - 31 * big); out.fillStyle = '#a92d22'; out.fillText(short, x, y - 21 * big); }
     for (const q of extra.labels || []) { const [x, y] = on(...q.at); out.font = font(q.big ? 15 : 11); out.lineJoin = 'miter'; out.lineWidth = 4 * u1; out.strokeStyle = INK; out.strokeText(q.text, x, y); out.fillStyle = q.colour || '#ffffff'; out.fillText(q.text, x, y); }
     for (const p of team) if (p.say) { const [x, y] = on(p.x, p.y), top = y - (29 + 3) * big, h = 14 * u1; out.font = font(11); const tw = Math.ceil(out.measureText(p.say.text).width / u1 / 2) * u1 + 6 * u1, box = (dx, dy, col) => { out.fillStyle = col; out.fillRect(x - tw - dx, top - h - dy + u1, (tw + dx) * 2, h + dy * 2 - u1 * 2); out.fillRect(x - tw - dx + u1, top - h - dy, (tw + dx) * 2 - u1 * 2, h + dy * 2); }; box(u1, u1, INK); box(0, 0, '#ffffff'); out.fillStyle = INK; out.fillRect(x - 3 * u1, top, 6 * u1, 2 * u1); out.fillRect(x - 2 * u1, top + 2 * u1, 4 * u1, u1); out.fillRect(x - u1, top + 3 * u1, 2 * u1, u1); out.fillStyle = '#ffffff'; out.fillRect(x - 2 * u1, top - u1, 4 * u1, 2 * u1 + u1); out.fillRect(x - u1, top + 2 * u1, 2 * u1, u1); out.fillStyle = p.say.good ? '#2f49c9' : '#c02f2f'; out.fillText(p.say.text, x, top - 4 * u1); }
@@ -300,16 +319,20 @@
     canvas.width = N * 6; canvas.height = N * 3; const q = canvas.getContext('2d'), im = q.createImageData(N * 6, N * 3), d = new Uint32Array(im.data.buffer), land = (LANDS[site] || LAND).Summer, back = ink(SEA[site] || '#2b8fd0'); for (let j = 0; j < N * 3; j++) for (let i = 0; i < N * 6; i++) { const u = (i + 0.5 - N * 3) / 3, v = (j + 0.5) / 1.5, x = Math.floor((u + v) / 2), y = Math.floor((v - u) / 2), k = x < 0 || y < 0 || x >= N || y >= N ? '' : p.g[y * N + x]; d[j * N * 6 + i] = !k ? back : k === '.' ? ink(land[(x + y) & 1]) : ink(INKS[k] || land[0]); } q.putImageData(im, 0, 0);
     const at2 = ([x, y]) => [(x - y) * 3 + N * 3, (x + y) * 1.5]; q.lineWidth = 1.5; for (const [tee, cup, bend, bend2] of p.holes) { q.strokeStyle = '#ffffff'; q.beginPath(); G.line({ tee, cup, ...(bend ? { bend } : {}), ...(bend2 ? { bend2 } : {}) }).pts.forEach((z, i) => q[i ? 'lineTo' : 'moveTo'](...at2(z))); q.stroke(); const [a, b] = at2(mid(cup)); q.fillStyle = '#e2452e'; q.fillRect(a - 2, b - 2, 4, 4); }
   }
-  /** The whole club, small. Returns how to turn a point on it back into the camera's position. */
+  /** The part of the picture that holds our land and half a plot beyond: left, top, width and height. */
+  function frame(s) { let n = 0; s.plots.forEach((v, p) => { if (v) n = Math.max(n, (p % G.ACROSS) + 1, Math.floor(p / G.ACROSS) + 1); }); n = Math.min(N, n * PLOT + PLOT / 2); const q = [[0, -DEEP], [n, -DEEP], [n, n], [0, n]].map(([x, y]) => iso(x, y)), u = q.map((p) => p[0] + OX), v = q.map((p) => p[1] + OY); return [Math.min(...u), Math.min(...v), Math.max(...u) - Math.min(...u), Math.max(...v) - Math.min(...v)]; }
+  /** Our club, small. Returns how to turn a point on it back into the camera's position. */
+  const settled = () => !todo.length;
   function chart(canvas, w, cam, size, lens) {
-    const s = w.s, k = canvas.width / (GW - PAD * 2), q = canvas.getContext('2d'), P = (x, y) => { const [u, v] = iso(x, y); return [(u + OX - PAD) * k, (v + OY - PAD) * k]; }; canvas.height = Math.ceil((GH - PAD * 2) * k);
-    q.imageSmoothingEnabled = true; q.clearRect(0, 0, canvas.width, canvas.height); q.drawImage(hills ? raised : base, PAD, PAD, GW - PAD * 2, GH - PAD * 2, 0, 0, canvas.width, canvas.height); if (lens && lens !== 'route') { heatmap(s, lens); q.globalAlpha = 0.75; q.drawImage(warm, PAD, PAD, GW - PAD * 2, GH - PAD * 2, 0, 0, canvas.width, canvas.height); q.globalAlpha = 1; }
+    strips(w.s);
+    const s = w.s, [fx, fy, fw, fh] = frame(s), k = canvas.width / fw, q = canvas.getContext('2d'), P = (x, y) => { const [u, v] = iso(x, y); return [(u + OX - fx) * k, (v + OY - fy) * k]; }; canvas.height = Math.ceil(fh * k);
+    q.imageSmoothingEnabled = true; q.clearRect(0, 0, canvas.width, canvas.height); q.drawImage(hills ? raised : base, fx, fy, fw, fh, 0, 0, canvas.width, canvas.height); if (lens && lens !== 'route') { heatmap(s, lens); q.globalAlpha = 0.75; q.drawImage(warm, fx, fy, fw, fh, 0, 0, canvas.width, canvas.height); q.globalAlpha = 1; }
     const [hw, hd] = G.hallSize(s); q.fillStyle = '#e2452e'; q.beginPath(); [[0, 0], [hw, 0], [hw, -hd], [0, -hd]].forEach(([x, y], i) => q[i ? 'lineTo' : 'moveTo'](...P(x, y))); q.fill(); for (const [id, l] of Object.entries(G.LOTS)) if (G.done(s, id)) { q.fillStyle = '#8a4bc0'; q.beginPath(); [[l.x, l.y], [l.x + l.w, l.y], [l.x + l.w, l.y + l.d], [l.x, l.y + l.d]].forEach(([x, y], i) => q[i ? 'lineTo' : 'moveTo'](...P(x, y))); q.fill(); }
     s.holes.forEach((h, i) => { const a = P(...mid(h.tee)), b = P(...mid(h.cup)); q.lineWidth = 2; q.strokeStyle = '#ffffff'; q.beginPath(); G.line(h).pts.forEach((p, n) => q[n ? 'lineTo' : 'moveTo'](...P(...p))); q.stroke(); q.fillStyle = '#e2452e'; q.fillRect(b[0] - 2, b[1] - 2, 4, 4); });
     q.font = '15px "Jersey 15", sans-serif'; q.textAlign = 'center'; q.lineWidth = 3; q.strokeStyle = INK; q.fillStyle = '#ffe36a'; s.holes.forEach((h, i) => { const [x, y] = P(...mid(h.tee)); q.strokeText(i + 1, x, y + 5); q.fillText(i + 1, x, y + 5); });
     q.fillStyle = '#2f49c9'; for (const p of w.on) { const [x, y] = P(p.x, p.y); q.fillRect(x - 1, y - 1, 3, 3); }
-    const vw = size[0] / cam.z, vh = size[1] / cam.z; q.strokeStyle = '#ffffff'; q.lineWidth = 2; q.strokeRect((cam.x - vw / 2 + OX - PAD) * k, (cam.y - vh / 2 + OY - PAD) * k, vw * k, vh * k);
-    return (x, y) => [x / k - OX + PAD, y / k - OY + PAD];
+    const vw = size[0] / cam.z, vh = size[1] / cam.z; q.strokeStyle = '#ffffff'; q.lineWidth = 2; q.strokeRect((cam.x - vw / 2 + OX - fx) * k, (cam.y - vh / 2 + OY - fy) * k, vw * k, vh * k);
+    return (x, y) => [x / k - OX + fx, y / k - OY + fy];
   }
   /** Pictures for the menus. The canvas is small and CSS enlarges it. */
   function icon(canvas, k, s) { const was = R; face4(0); try { paintIcon(canvas, k, s); } finally { face4(was); } }
@@ -326,7 +349,7 @@
   const THUMB = { pine: 9, maple: 7, birch: 9, ginkgo: 9, hedge: 1, reeds: 1, lantern: 5, bell: 7, vending: 2, restroom: 5, cafe: 4, proshop: 6, restaurant: 6, lodge: 12, bench: 0, flowers: 0, heather: 0, rock: 0 };
   const swatches = new Map();
   function swatch(k, s) {
-    const key = `${s.site}|${k}|${season(s)}`; if (swatches.has(key)) return swatches.get(key); const g = { ...s, still: true, holes: [], grid: Array(N * N).fill('rough'), plots: Array(9).fill(1) }; if (!SHOPS(k)) g.grid[5 * N + 5] = k; const im = document.createElement('canvas'); im.width = 48; im.height = 24; const q = im.getContext('2d'), d = (survey(g), q.createImageData(48, 24)), o = new Uint32Array(d.data.buffer);
+    const key = `${s.site}|${k}|${season(s)}`; if (swatches.has(key)) return swatches.get(key); const g = { ...s, still: true, holes: [], grid: Array(N * N).fill('rough'), plots: Array(G.PLOTS).fill(1) }; if (!SHOPS(k)) g.grid[5 * N + 5] = k; const im = document.createElement('canvas'); im.width = 48; im.height = 24; const q = im.getContext('2d'), d = (survey(g), q.createImageData(48, 24)), o = new Uint32Array(d.data.buffer);
     for (let j = 0; j < 24; j++) for (let i = 0; i < 48; i++) { const px = Math.floor(((i - 24) * TW) / 24), py = Math.floor((j * TH) / 12) + TH * 10, [x, y] = unIso(px + 0.5, py + 0.5); // the tile at 5, 5
       if (Math.floor(x) === 5 && Math.floor(y) === 5) o[j * 48 + i] = ink(pixel(g, px, py, landOf(s), turfOf(s))); } q.putImageData(d, 0, 0); swatches.set(key, im); return im;
   }
@@ -348,5 +371,5 @@
     if (part === 'green') { q.translate(19, 15); q.scale(4.6, 4.6); const pts = G.greenEdge({ k, at: [0, 0], turn: -Math.PI / 2, flip: side < 0 }).map(([x, y]) => [x - 0.5, y - 0.5]), path = () => { q.beginPath(); pts.forEach((p, i) => q[i ? 'lineTo' : 'moveTo'](...p)); q.closePath(); }; q.fillStyle = q.strokeStyle = '#7cc23f'; q.lineWidth = 0.7; q.lineJoin = 'round'; path(); q.stroke(); q.fillStyle = '#c2ec74'; path(); q.fill(); q.setTransform(1, 0, 0, 1, 0, 0); q.fillStyle = INK; q.fillRect(19, 9, 1, 7); q.fillStyle = '#e2452e'; q.fillRect(20, 9, 4, 3); return; }
     const n = 13, p = G.FAIRWAYS[k].cut; for (let x = 0; x < 30; x++) for (let y = 0; y < 38; y++) { const d = (x / 30) * n, v = ((y - 19) / 3.6) * side; if (d < 1.9) continue; const [w, c, island] = p(d, 6.4, n); if (d < n - 1.6 && Math.abs(v - c) < w * Math.sqrt(Math.min(1, (d - 1.9) / 1)) && !(island > 0 && Math.abs(v - c) < island)) { q.fillStyle = (x >> 2) & 1 ? '#8ed34f' : '#9fdd5c'; q.fillRect(y, 29 - x, 1, 1); } } q.fillStyle = '#d2ee8f'; q.beginPath(); q.arc(19, 4, 4, 0, 7); q.fill(); q.fillStyle = '#e2452e'; q.fillRect(20, 1, 3, 2); q.fillStyle = INK; q.fillRect(19, 1, 1, 4); q.fillStyle = '#ffffff'; q.fillRect(17, 27, 5, 2);
   }
-  Object.assign(G, { outline, miniature, drawSky, iso, unIso, rise, pickAt, heading, toView: V, fromView: U, chart, face4, facing: () => R, scene, icon, face, photo, drawBadge: badge, season });
+  Object.assign(G, { outline, miniature, drawSky, iso, unIso, rise, pickAt, heading, toView: V, fromView: U, chart, settled, face4, facing: () => R, scene, icon, face, photo, drawBadge: badge, season });
 })();

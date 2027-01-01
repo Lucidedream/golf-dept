@@ -42,7 +42,7 @@
   /** The course itself, with our golfers on it. s: the club that was invited. */
   const course = (s, day) => G.sized({ wide: N }, () => lay(s, day));
   function lay(s, day = 2) {
-    const t = G.fresh(4); Object.assign(t, { away: true, wide: N, heat: G.heat(), sandbox: true, site: 'azalea', month: s.month, clock: s.clock, guests: s.guests, you: s.you, low: -6, sidehill: true, level: 0.55, field: 94, plots: Array(9).fill(1), wind: [0, 0], projects: { stand: 0 }, crew: [], rank: 5 }); t.hall.level = 2;
+    const t = G.fresh(4); Object.assign(t, { away: true, wide: N, heat: G.heat(), sandbox: true, site: 'azalea', month: s.month, clock: s.clock, guests: s.guests, you: s.you, low: -6, sidehill: true, level: 0.55, field: 94, plots: Array(G.PLOTS).fill(1), wind: [0, 0], projects: { stand: 0 }, crew: [], rank: 5 }); t.hall.level = 2;
     const g = Array(N * N).fill('rough'), put = (x, y, k, over = ['rough', 'fairway']) => { x = Math.floor(x); y = Math.floor(y); if (inside(x, y) && over.includes(g[at(x, y)])) g[at(x, y)] = k; };
     t.holes = HOLES.map((q, i) => {
       const tee = q.line[0], cup = q.line.at(-1), h = { id: i + 1, tee: [...tee], cup: [...cup], ...(q.line[2] ? { bend: [...q.line[1]] } : {}), ...(q.line[3] ? { bend2: [...q.line[2]] } : {}), best: 0, played: 0, strokes: 0, wear: 0, rounds: 0, form: 0, laid: 0, seen: 9, name: q.name }, made = G.outlines(i, h);

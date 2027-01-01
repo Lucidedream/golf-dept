@@ -1,6 +1,6 @@
 // The practice range: a field of its own, where you can try any shot without playing a round. Nothing here touches the club.
 (() => {
-  const G = globalThis.G, { N, YARDS, at, mid, span } = G;
+  const G = globalThis.G, { YARDS, at, mid, span } = G, N = 36; // a field of its own size
   const SPOT = [18, 32], FLAGS = [60, 95, 150, 210, 240], SLIP = { 60: 0, 95: -1, 150: 1, 210: 0, 240: 0 };
   const LIES = { tee: 'Tee', fairway: 'Fairway', rough: 'Rough', bunker: 'Sand', green: 'Green' }, HILLS = { '-1': 'Downhill', 0: 'Level', 1: 'Uphill' };
   const WINDS = { none: ['Still', 0, 0], head: ['Against', 0, 1], tail: ['Behind', 0, -1], left: ['From the left', 1, 0], right: ['From the right', -1, 0] };
@@ -9,9 +9,10 @@
   const flagAt = (set) => (set.lie === 'green' ? [SPOT[0] + 0.5, SPOT[1] + 0.5] : set.corner ? CORNER : [SPOT[0] + SLIP[set.flag], Math.round(SPOT[1] - set.flag / YARDS)]);
   /** A field with the same season and the same golfer, and nobody else. */
   function field(s) {
-    const t = G.fresh(7); Object.assign(t, { range: true, sandbox: true, site: s.site, month: s.month, clock: s.clock, guests: s.guests, you: s.you, plots: Array(9).fill(1), wind: [0, 0] }); return prepare(t, { ...FREE });
+    const t = G.fresh(7); delete t.high; Object.assign(t, { range: true, wide: N, heat: G.sized({ wide: N }, G.heat), sandbox: true, site: s.site, month: s.month, clock: s.clock, guests: s.guests, you: s.you, plots: Array(G.PLOTS).fill(1), wind: [0, 0] }); return prepare(t, { ...FREE });
   }
-  function prepare(t, set) {
+  const prepare = (t, set) => G.sized({ wide: N }, () => lay(t, set));
+  function lay(t, set) {
     const g = Array(N * N).fill('rough'), put = (x, y, w, h, k) => { for (let b = y; b < y + h; b++) for (let a = x; a < x + w; a++) if (G.inside(a, b)) g[at(a, b)] = k; }, [sx, sy] = SPOT;
     if (set.corner) { put(sx - 3, sy - 4, 5, 3, 'fairway'); put(sx - 1, sy - 9, 8, 5, 'fairway'); for (const [x, y] of [[1, -2], [2, -3], [2, -4], [3, -3], [3, -4], [4, -4]]) g[at(sx + x, sy + y)] = 'pine'; } else put(sx - 3, 20, 7, 11, 'fairway'); for (let y = 19; y < 34; y += 2) { g[at(sx - 6, y)] = 'pine'; g[at(sx + 6, y)] = y % 4 === 3 ? 'maple' : 'birch'; }
     { const [x, y] = flagAt(set); if (set.lie !== 'green') { put(x - 1, y - 1, 3, 2, 'green'); g[at(x + (set.flag === 95 ? -2 : 2), y)] = 'bunker'; } }
