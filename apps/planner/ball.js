@@ -1,0 +1,137 @@
+// One set of ball physics for everyone: you, the guests and contest rivals. Distances are in tiles.
+(() => {
+  const G = globalThis.G, { KINDS, YARDS, kindAt, owned, mid, span, random } = G;
+
+  // carry in yards, loft = height per tile of carry, run = speed kept on landing.
+  const CLUBS = [
+    { name: 'Driver', carry: 200, loft: 0.17, run: 0.5 }, { name: '3 wood', carry: 176, loft: 0.2, run: 0.46 },
+    { name: '5 iron', carry: 150, loft: 0.25, run: 0.4 }, { name: '7 iron', carry: 125, loft: 0.31, run: 0.33 },
+    { name: '9 iron', carry: 100, loft: 0.38, run: 0.25 }, { name: 'Wedge', carry: 72, loft: 0.46, run: 0.18 },
+    { name: 'Chip', carry: 35, loft: 0.24, run: 0.5 }, { name: 'Putter', putt: 3.5 },
+  ];
+  const PUTTER = CLUBS.length - 1, CUP = 0.11;
+  const LIE = { rough: 0.88, heather: 0.68, bunker: 0.62, flowers: 0.8, pine: 0.75, maple: 0.75, rock: 0.7 };
+  const DRAG = { green: 0.9, fairway: 2, tee: 2, path: 1.2, rough: 5, heather: 9, flowers: 7, bunker: 10 };
+  const FIRM = { green: 1, fairway: 1.1, tee: 1.1, path: 1.3, rough: 0.55, heather: 0.25, flowers: 0.4, bunker: 0.1 };
+  const drag = (k) => DRAG[k] || 5, firm = (k) => FIRM[k] || 0.5, lie = (k) => LIE[k] || 1;
+
+  /** Each green tilts a little, always the same way for the same flag. */
+  function slope(h) {
+    const n = Math.sin(h.cup[0] * 12.9898 + h.cup[1] * 78.233) * 43758.5453, f = n - Math.floor(n), m = 0.04 + ((f * 97) % 1) * 0.1;
+    return [Math.cos(f * Math.PI * 2) * m, Math.sin(f * Math.PI * 2) * m];
+  }
+  function launch(club, power, from) {
+    const d = (club.carry * power * lie(from)) / YARDS, time = 0.7 + d * 0.24, high = d * club.loft;
+    return { d, time, speed: d / time, rise: (4 * high) / time, fall: (8 * high) / (time * time) };
+  }
+  /** Carry plus run on flat, even ground. */
+  function reach(club, power, from, ground = 'fairway') {
+    if (club.putt) return (club.putt * power * drag('green')) / drag(from);
+    const l = launch(club, power, from);
+    let v = l.speed * club.run * firm(ground), up = l.rise * 0.35, d = l.d;
+    while (up > 0.5) { d += (v * 2 * up) / l.fall; v *= 0.8; up *= 0.35; }
+    return d + (v * v) / (2 * drag(ground));
+  }
+  function powerFor(club, distance, from, ground) {
+    let lo = 0.03, hi = 1;
+    for (let i = 0; i < 18; i++) { const m = (lo + hi) / 2; if (reach(club, m, from, ground) < distance) lo = m; else hi = m; }
+    return hi;
+  }
+  function pickClub(distance, from, ground) {
+    if (from === 'green') return PUTTER;
+    for (let i = PUTTER - 1; i > 0; i--) if (reach(CLUBS[i], 1, from, ground) >= distance) return i;
+    return from === 'tee' || from === 'fairway' ? 0 : 1;
+  }
+
+  /**
+   * Plays one stroke. miss runs from -1 (left) to 1 (right).
+   * path holds [x, y, height] thirty times a second.
+   */
+  function strike(s, h, from, angle, index, power, miss = 0, wind = [0, 0]) {
+    const club = CLUBS[index], start = kindAt(s, ...from), cup = mid(h.cup), tilt = slope(h), dt = 1 / 60;
+    const path = [[from[0], from[1], 0]], events = [], hit = new Set([`${Math.floor(from[0])},${Math.floor(from[1])}`]);
+    let [x, y] = from, z = 0, vx, vy, vz = 0, ax = 0, ay = 0, fall = 0, air = false, landed = false, end = 'rest';
+    if (club.putt) {
+      const v = Math.sqrt(2 * drag('green') * club.putt * power), a = angle + miss * 0.06;
+      vx = Math.cos(a) * v; vy = Math.sin(a) * v;
+    } else {
+      const l = launch(club, power, start), a = angle + miss * 0.1, bend = (miss * l.d * 0.1 * 2) / (l.time * l.time);
+      vx = Math.cos(a) * l.speed; vy = Math.sin(a) * l.speed; vz = l.rise; fall = l.fall; air = true;
+      const blow = (0.03 * 2) / l.time;
+      ax = -Math.sin(a) * bend + wind[0] * blow; ay = Math.cos(a) * bend + wind[1] * blow;
+    }
+    for (let i = 1; i < 1500; i++) {
+      if (air) { vx += ax * dt; vy += ay * dt; vz -= fall * dt; z += vz * dt; }
+      x += vx * dt; y += vy * dt;
+      const cx = Math.floor(x), cy = Math.floor(y), k = kindAt(s, x, y), tall = KINDS[k].tall || 0, cell = `${cx},${cy}`;
+      if (tall && z < tall && !hit.has(cell)) {
+        const tree = k === 'pine' || k === 'maple';
+        if (!tree || Math.hypot(x - cx - 0.5, y - cy - 0.5) < 0.32) {
+          hit.add(cell); events.push([path.length, tree ? 'tree' : 'knock']);
+          const keep = tree ? 0.12 : -0.35;
+          if (!tree) { x -= vx * dt * 2; y -= vy * dt * 2; hit.delete(cell); }
+          vx *= keep; vy *= keep; vz = Math.min(0, vz); ax = ay = 0;
+        }
+      }
+      if (air && z <= 0) {
+        z = 0;
+        if (!owned(s, cx, cy)) end = 'out';
+        else if (k === 'pond') end = 'water';
+        if (end !== 'rest') { events.push([path.length, end]); break; }
+        const keep = landed ? 0.8 : club.run * firm(k);
+        vx *= keep; vy *= keep; ax = ay = 0;
+        vz = k === 'bunker' ? 0 : -vz * 0.35;
+        if (!landed) events.push([path.length, k === 'bunker' ? 'sand' : 'land']);
+        landed = true;
+        if (vz < 0.5) { air = false; vz = 0; }
+      } else if (!air) {
+        if (!owned(s, cx, cy)) { end = 'out'; events.push([path.length, end]); break; }
+        if (k === 'pond') { end = 'water'; events.push([path.length, end]); break; }
+        const v = Math.hypot(vx, vy);
+        if (Math.hypot(x - cup[0], y - cup[1]) < CUP && v < 1.5) { [x, y] = cup; end = 'holed'; events.push([path.length, end]); break; }
+        const next = v - drag(k) * dt;
+        if (next <= 0.02) break;
+        vx *= next / v; vy *= next / v;
+        if (k === 'green') { vx += tilt[0] * dt; vy += tilt[1] * dt; }
+      }
+      if (i % 2 === 0) path.push([x, y, z]);
+    }
+    path.push([x, y, 0]);
+    return { path, events, end, x, y, club: index };
+  }
+
+  const wobble = (s) => random(s) + random(s) - 1;
+  /** A computer golfer always plays straight at the flag. wet counts balls just lost from here. */
+  function guestShot(s, h, from, g, wet = 0, wind = [0, 0]) {
+    const cup = mid(h.cup), start = kindAt(s, ...from), gap = span(from, cup);
+    let angle = Math.atan2(cup[1] - from[1], cup[0] - from[0]);
+    if (start === 'green') {
+      const tilt = slope(h), time = Math.sqrt((2 * gap) / drag('green')), read = (g.putting / 110) * 0.5 * time * time * 0.75;
+      const ax = cup[0] - tilt[0] * read, ay = cup[1] - tilt[1] * read;
+      angle = Math.atan2(ay - from[1], ax - from[0]) + wobble(s) * (1 - g.putting * 0.007);
+      const far = (span(from, [ax, ay]) + 0.18) * (1 + wobble(s) * (0.75 - g.putting * 0.006));
+      return strike(s, h, from, angle, PUTTER, Math.min(1, Math.max(0.02, far / 3.5)));
+    }
+    const might = 0.5 + g.carry / 330, aim = gap * 0.72 ** wet, ground = gap < 8 ? 'green' : 'fairway';
+    const club = pickClub(aim / might, start, ground), power = powerFor(CLUBS[club], aim / might, start, ground);
+    const loose = 1.35 - g.control * 0.0105;
+    return strike(s, h, from, angle, club, Math.min(1.08, power * might * (1 + wobble(s) * loose * 0.3)), wobble(s) * loose * 2, wind.map((w) => w * (1 - g.control / 140)));
+  }
+  const limit = (s, h) => G.rate(s, h).par * 2;
+  /** Plays a whole hole at once, for contests and tests. */
+  function simHole(s, h, g, wind = [0, 0]) {
+    let from = mid(h.tee), score = 0, wet = 0;
+    const most = limit(s, h), shots = [];
+    while (score < most) {
+      const shot = guestShot(s, h, from, g, wet, wind);
+      score++; shots.push(shot);
+      if (shot.end === 'holed') return { score, holed: true, shots };
+      if (shot.end === 'rest') { from = [shot.x, shot.y]; wet = 0; } else { score++; wet++; }
+    }
+    return { score: most, holed: false, shots };
+  }
+  const NAMES = { '-3': 'Albatross', '-2': 'Eagle', '-1': 'Birdie', 0: 'Par', 1: 'Bogey', 2: 'Double bogey', 3: 'Triple bogey' };
+  const scoreName = (score, par) => (score === 1 ? 'Hole in one' : NAMES[score - par] || `${score - par} over`);
+
+  Object.assign(G, { CLUBS, PUTTER, slope, reach, powerFor, pickClub, strike, guestShot, simHole, scoreName, limit, lie });
+})();

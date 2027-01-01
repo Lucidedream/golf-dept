@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bellwick Course Planner</title>
+<link rel="icon" href="art/EstatePineSummer.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="The golf course"></canvas>
+
+<header id="bar">
+  <div class="sign"><b>Bellwick</b><span id="stars"></span></div>
+  <div class="stat"><small>Date</small><b id="date"></b><i id="month"><i></i></i></div>
+  <div class="stat"><small>Money</small><b id="money"></b></div>
+  <div class="stat"><small>Hearts</small><b id="hearts"></b></div>
+  <div class="stat"><small>On course</small><b id="guests"></b></div>
+  <nav id="speed" aria-label="Speed">
+    <button data-speed="0" title="Pause (Space)">Ⅱ</button><button data-speed="1" title="Normal (1)">1×</button><button data-speed="3" title="Fast (2)">3×</button><button data-speed="8" title="Fastest (3)">8×</button>
+  </nav>
+</header>
+
+<nav id="tabs" aria-label="Club office">
+  <button data-tab="goals">Goals</button><button data-tab="holes">Holes</button><button data-tab="members">Members</button>
+  <button data-tab="promote">Promote</button><button data-tab="contests">Contests</button><button data-tab="combos">Combos</button>
+  <button data-tab="books">Books</button><button data-tab="menu">Menu</button>
+</nav>
+<aside id="panel" hidden><button id="shut" aria-label="Close panel">×</button><div id="page"></div></aside>
+<div id="news" role="status"></div>
+
+<footer id="build">
+  <div id="groups"></div>
+  <div id="items"></div>
+  <p id="tip"></p>
+</footer>
+
+<section id="play" hidden>
+  <div id="card"></div>
+  <div id="wind"><small>Wind</small><svg viewBox="-20 -20 40 40" aria-hidden="true"><path d="M-13 0H11M4 -7L12 0L4 7"/></svg><b></b></div>
+  <div id="swing">
+    <div id="clubs"><button id="less" title="Longer club (A)">◀</button><div><b id="club"></b><small id="reach"></small></div><button id="more" title="Shorter club (D)">▶</button></div>
+    <div id="meter"><div id="sweet"></div><div id="want"></div><div id="fill"></div><div id="needle"></div></div>
+    <p id="ask"></p>
+  </div>
+  <button id="quit">Leave hole</button>
+</section>
+<dialog id="box"></dialog>
+
+<script src="rules.js"></script>
+<script src="ball.js"></script>
+<script src="live.js"></script>
+<script src="draw.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
