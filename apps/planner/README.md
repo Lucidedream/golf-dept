@@ -14,7 +14,8 @@ A new course can be at the Harbour, in the Highlands or on the Dunes. **Sketch**
 clock so you can try things out and only pay if you keep them.
 
 **Every April** the club is invited to the Azalea Invitational: 18 holes at Azalea Hollow, a tribute
-to golf’s most famous spring course. Play it yourself or send a golfer. In Free build it is open all year.
+to golf’s most famous spring course, at its full 7,565 yards. Four rounds, with the flags moved every day and a blazer
+for the champion. Play it yourself or send a golfer, and go home between rounds if you like. In Free build it is open all year.
 
 **Bellwick remembers.** Holes keep plaques for what happened on them, rivals practise after a defeat and may turn up
 for a private match, and each year ends with a front page and an awards evening. The museum keeps it all.
@@ -38,8 +39,8 @@ for a private match, and each year ends with a front page and an awards evening.
 | `bonds.js` | Friendships, rivalries and grudges between golfers |
 | `grounds.js` | The buildings finished projects put beside the drive, and the golfers who use them |
 | `range.js` | The practice range: its field, what each shot did, the eleven lessons, the coach’s advice and your records |
-| `azalea.js` | The Azalea Invitational: its 18 holes, the field, the prizes and our record there |
-| `legacy.js` | What the club remembers: plaques, champions, rivals’ grudges and private matches, hosting, statues, members’ ideas and the yearly paper. Also the sums under the profit goal, and what a new hole does to the others |
+| `azalea.js` | The Azalea Invitational: its 18 holes with their true lengths, heights, green contours and daily flags, the four rounds, the field, the prizes, the champion’s blazer and our record there |
+| `legacy.js` | What the club remembers: plaques, holes with a reputation, champions and their scorecards, rivals’ voices, grudges and private matches, hosting, statues, members’ ideas and the yearly paper. Also the sums under the profit goal, and what a new hole does to the others |
 | `golfers.js` | The club golfers, townsfolk, staff and rivals, one letter per pixel. Edit the letters to change a face |
 | `pixel.js` | Poses, trees, flowers, buildings, signs and icons, all drawn in code |
 | `hallart.js` | Clubhouse stalls, furniture, walls, porch and floors |

@@ -7,8 +7,55 @@
   const chance = (s, n) => { let t = Math.imul(((s.climate || 1) ^ Math.imul(s.month * 31 + n + 1, 0x9e3779b1)) >>> 0, 0x85ebca6b); t ^= t >>> 13; t = Math.imul(t, 0xc2b2ae35); return ((t ^ (t >>> 16)) >>> 0) / 4294967296; };
 
   // ---- Plaques: what happened on a hole. The first is always kept, with the latest few.
+  /** What can be told of a hole while a playoff is being shown on it: everything but how that one ends. */
+  const told = (s, h) => (h.tales || []).filter(([m, t]) => !(s.duel && h.id === s.duel.hole && m === s.duel.m && t.endsWith('playoff here')));
   const PLAQUES = 6;
-  function plaque(s, h, text) { if (!h) return; h.tales = h.tales || []; if (h.tales.some(([, t]) => t === text)) return; h.tales.push([s.month, text]); if (h.tales.length > PLAQUES) h.tales.splice(1, 1); }
+  function plaque(s, h, text) { if (!h) return; h.tales = h.tales || []; if (h.tales.some(([, t]) => t === text)) return; h.tales.push([s.month, text]); s.rev++; if (h.tales.length > PLAQUES) h.tales.splice(1, 1); }
+
+  // ---- Reputations. A hole where enough has happened gets a name for it, and people come to stand there
+  const RENOWN = {
+    playoff: { name: 'the Decider', why: 'Ties are settled here', group: 'junior', draw: 'Juniors dream of a putt on it', test: (t) => t.includes('playoff'), line: 'This is where it was settled!' },
+    match: { name: 'the Duelling Ground', why: 'Old scores are settled here', group: 'elder', draw: 'Old hands love a grudge', test: (t) => t.includes('private match'), line: 'I heard about the match here' },
+    cup: { name: 'the Champions’ Hole', why: 'Cups are won here', group: 'artist', draw: 'Artists come to paint it', test: (t) => t.includes('won the'), line: 'So this is where champions stand' },
+  };
+  /** What a hole is known for, or nothing: { id, name, why, group, draw, line, level, adds }. Three stories make a name; five make it famous. */
+  function renown(s, h) {
+    const tales = told(s, h).map(([, t]) => t), n = {}; let all = 0; for (const t of tales) { const k = Object.keys(RENOWN).find((z) => RENOWN[z].test(t)); if (k) { n[k] = (n[k] || 0) + 1; all++; } } if (all < 3) return null;
+    const id = Object.keys(n).sort((a, b) => n[b] - n[a])[0], level = all > 4 ? 2 : 1; return { id, ...RENOWN[id], level, adds: level > 1 ? 16 : 10 };
+  }
+  /** How much more a group likes the course for the stories on its holes. The same story told twice draws nobody new. */
+  const lore = (s, group) => Math.max(0, ...s.holes.map((h) => renown(s, h)).filter((q) => q?.group === group).map((q) => q.adds));
+  function renownMonth(s) {
+    for (const h of s.holes) { const q = renown(s, h), k = q && q.id + q.level; if (!k || h.famed === k) continue; const grown = h.famed && h.famed.slice(0, -1) === q.id; h.famed = k; G.moment(s, `${G.called(s, h)} becomes ${q.name}`, `famed${h.id}${q.id}`); return [{ big: true, title: grown ? `${q.name[0].toUpperCase()}${q.name.slice(1)} is famous now` : `They call it ${q.name}`, text: `${q.why}, at ${G.called(s, h)}. ${q.draw}: ${G.GROUPS.find((g) => g.id === q.group).name} like the course ${q.adds} more.` }]; } return [];
+  }
+
+  // ---- The hole that decided it
+  /** Index of the hole where the winner went ahead of the runner-up for good, or pulled furthest away. start: strokes in hand before the first. */
+  function decider(ours, theirs, extra, start = 0) {
+    if (extra || !theirs) return ours.length - 1; let lead = start, at = -1, best = 0, big = -9; ours.forEach((n, i) => { const was = lead; lead += theirs[i] - n; if (was <= 0 && lead > 0) at = i; if (theirs[i] - n > big) { big = theirs[i] - n; best = i; } }); return at >= 0 ? at : best;
+  }
+  /** The scorecard behind a photograph from champions(s), if it was kept. */
+  function cardOf(s, q) {
+    if (q.tier === 4) { const r = s.azalea.rounds.find((z) => z.y * 12 + 1 === q.m && z.card), H = G.AZALEA.HOLES; return r ? { who: r.who, names: H.map((h) => h.name), nos: H.map((_, i) => i + 1), pars: H.map((h) => h.par), scores: r.card, foe: r.foe, extra: r.extra, days: r.days, at: decider(r.card, r.foe?.scores, r.extra, r.foe?.ahead || 0), ids: [] } : null; }
+    const c = G.CONTESTS.find((z) => z.name === q.what), r = c && s.cards.find((z) => z.m === q.m && z.c === c.id); return r ? { who: r.who, names: r.holes.map((n, i) => r.names?.[i] || `Hole ${n}`), nos: r.holes, pars: r.pars, scores: r.scores, foe: r.foe, extra: r.extra, at: decider(r.scores, r.foe?.scores, r.extra), ids: r.ids || [] } : null;
+  }
+
+  // ---- What the rivals say. Each has a voice, and remembers how often we have met
+  const VOICE = {
+    Marlow: { sore: 'I walked every fairway again that night, in my head. I know where I went wrong.', even: 'Straight down the middle, both of us. Shall we?', old: 'We’ve done this so often I know where you’ll miss.', lost: ['I didn’t miss a fairway. I’d like that written down.', 'You left the fairway twice and still beat me. Explain it.', 'I’ll be back when the grass is shorter.'], won: ['Fairway, green, two putts. Nothing to it.', 'Patience. That’s all it ever is.'], letter: 'I have kept every card I lost at Bellwick. They’re the only ones worth reading.' },
+    Fenwick: { sore: 'I’ve been hearing that last putt of mine lip out. Every night.', even: 'I’ve brought my own ball marker. It’s lucky.', old: 'Your greens know my name by now.', lost: ['It was in. The hole moved.', 'I shut my eyes, as always. Next time I’ll look.', 'Your greens are lying to me.'], won: ['I heard it drop. I never look.', 'Lovely greens. They listen.'], letter: 'I opened my eyes for a putt last week, because I wanted to see it the way you do. I missed. Thank you anyway.' },
+    Odell: { sore: 'I’ve bought a bigger driver.', even: 'Stand back a bit. Further. That’ll do.', old: 'One of these days I’ll drive it straight over your clubhouse.', lost: ['I was past you all day long. ALL day.', 'Who puts a green that close?', 'I broke a tee peg. That’s what it was.'], won: ['Did anyone see where that landed?', 'Short holes, these. Nice, though.'], letter: 'They measured my longest drive at Bellwick. It went into your pond. You may name the pond after me.' },
+    Pryce: { sore: 'One hundred and four paces from your clubhouse to the gate. I counted them on the way out, last time.', even: 'I’ve paced it. I like my chances: fifty-two in a hundred.', old: 'By my count you owe me four strokes, over the years.', lost: ['By my figures, that can’t have happened.', 'One stroke. Six hundred and eleven paces, and one stroke.', 'I shall check the card again.'], won: ['Exactly as calculated.', 'I had it at one shot by the turn.'], letter: 'I have worked it out. Of all the clubs I visit, I smile most at yours. By eleven per cent.' },
+    Tamsin: { sore: 'I smiled all the way home. It took some doing.', even: 'Lovely day for it. Shame one of us has to lose.', old: 'You again! I’d have been sad if it was anyone else.', lost: ['Well, I enjoyed that. Nearly all of it.', 'You should smile more when you win. Like this.', 'I’ll be lovely about it. In a week or so.'], won: ['You were wonderful. I was a bit more wonderful.', 'Smile! It was close.'], letter: 'I always come to Bellwick hoping to win, and leave not minding. Don’t tell the others.' },
+  };
+  const losses = (s, name) => s.rivals[name]?.fell || 0, pickOne = (s, q, n) => q[Math.floor(chance(s, n) * q.length)];
+  /** What a rival says: 'dare' at the gate, 'lost' or 'won' after playing us. */
+  function speak(s, name, when) {
+    const v = VOICE[name], r = s.rivals[name] || {}, met = (r.met || 0) + (r.played || 0); if (!v) return ''; if (when === 'dare') return r.sore ? v.sore : met > 7 ? v.old : v.even;
+    if (when === 'lost' && losses(s, name) > 2 && losses(s, name) % 3 === 0) return `${pickOne(s, v.lost, met)} That’s ${losses(s, name)} times now.`; return pickOne(s, v[when], met + 20);
+  }
+  /** A rival we have beaten five times stops being only a rival. */
+  function letters(s) { const q = RIVALS.find((z) => losses(s, z.name) >= 5 && !s.rivals[z.name].friend); if (!q) return []; s.rivals[q.name].friend = s.month + 1; s.hearts += 8; G.moment(s, `A letter from ${q.name}, beaten five times`, `letter${q.name}`); return [{ big: true, title: `A letter from ${q.name}`, text: `“${VOICE[q.name].letter}” It hangs in the bar · +8 hearts` }]; }
 
   // ---- Champions, newest first, from our own cups, April and the festivals
   function champions(s) {
@@ -25,11 +72,11 @@
   /** After a contest. who: our golfer's name, or 'You'. */
   function remember(s, entry, r, who) {
     const c = entry.contest.name, us = who === 'You' ? 'our own player' : who; if (r.place > 1) { const q = s.rivals[r.table[0].name]; if (q) { delete q.sore; q.last = { c, m: s.month }; } return; }
-    const top = r.table.find((q) => !q.ours); if (!top) return; const q = (s.rivals[top.name] = s.rivals[top.name] || { played: 0, wins: 0, beat: 0 }); q.sore = { who: us, c, m: s.month };
+    const top = r.table.find((q) => !q.ours); if (!top) return; const q = (s.rivals[top.name] = s.rivals[top.name] || { played: 0, wins: 0, beat: 0 }); q.fell = (q.fell || 0) + 1; q.sore = { who: us, c, m: s.month };
   }
   /** The month's news of them. */
   function rivalsMonth(s) {
-    const news = []; delete s.dare;
+    const news = [...letters(s), ...renownMonth(s)]; delete s.dare;
     for (const q of RIVALS) { const r = s.rivals[q.name]; if (!r?.sore || r.sore.done || s.month - r.sore.m < 2) continue; r.sore.done = 1; r.up = r.up || {}; const k = Object.keys(DRILL).filter((n) => up(s, q.name, n) < MOST).sort((a, b) => up(s, q.name, a) - up(s, q.name, b) || (a === q.edge) - (b === q.edge))[0]; if (!k) continue; r.up[k] = up(s, q.name, k) + 2; news.push({ title: `${q.name} has been practising`, text: `Losing to ${r.sore.who} at the ${r.sore.c} stung. Two months ${DRILL[k][1]}, and ${q.name} is better at ${DRILL[k][0]}.` }); break; }
     // March: who will be waiting at Azalea Hollow
     const last = s.azalea?.rounds.at(-1); if (s.month % 12 === 0 && last) {
@@ -57,15 +104,17 @@
   /** One line on where we stand with a rival. */
   function feeling(s, q) {
     const r = s.rivals[q.name]; if (!r) return 'Hasn’t played here yet'; const learnt = Object.keys(DRILL).filter((k) => up(s, q.name, k)).sort((a, b) => up(s, q.name, b) - up(s, q.name, a)), foe = s.guests.findIndex((g) => g.nemesis === q.name);
-    return [r.sore ? `Hasn’t forgotten losing to ${r.sore.who} at the ${r.sore.c}` : r.last ? `Still smiling about the ${r.last.c}` : '', learnt.length ? `better at ${DRILL[learnt[0]][0]} than when we met` : '', foe >= 0 ? `${GUESTS[foe].name} has sworn to win` : ''].filter(Boolean).join(' · ').replace(/^b/, 'B') || 'No hard feelings so far';
+    return [r.friend ? `Writes to us at New Year` : '', r.sore ? `Hasn’t forgotten losing to ${r.sore.who} at the ${r.sore.c}` : r.last ? `Still smiling about the ${r.last.c}` : '', learnt.length ? `better at ${DRILL[learnt[0]][0]} than when we met` : '', foe >= 0 ? `${GUESTS[foe].name} has sworn to win` : ''].filter(Boolean).join(' · ').replace(/^b/, 'B') || 'No hard feelings so far';
   }
 
   // ---- Hosting: a bigger occasion costs more and is remembered longer, whoever wins
   const HOSTING = [{ name: 'Simple', share: 0, hearts: 0, joy: 0, word: 0, does: 'A table, a flag and a kettle' }, { name: 'Proper', share: 0.12, hearts: 0.3, joy: 2, word: 0.3, does: 'Marquees and a band' }, { name: 'Grand', share: 0.3, hearts: 0.7, joy: 4, word: 0.8, does: 'The whole town on the lawn' }];
+  /** How much of a treat another big occasion is, 1 to 0. Each one in the past year takes away from the next. */
+  const treat = (s) => [1, 0.5, 0.25, 0.1][(s.feasts || []).filter((m) => s.month - m < 12).length] ?? 0;
   const hosting = (s) => HOSTING[s.hosting] || HOSTING[0], hostCost = (s, c, q = hosting(s)) => Math.round((c.prize * q.share) / 50) * 50;
   /** Takes the money when a contest is entered. */
   function host(s, c) { const q = hosting(s); if (!q.share) return 0; G.spend(s, 'promotion', hostCost(s, c)); return s.hosting; }
-  function hosted(s, entry) { const q = HOSTING[entry.host]; if (!q?.share) return 0; const n = Math.round(entry.contest.hearts * q.hearts); s.hearts += n; s.word = (s.word || 0) + G.talkNeed(s) * q.word; for (const g of s.guests) if (g.known && !g.out) g.joy = Math.min(100, g.joy + q.joy); return n; }
+  function hosted(s, entry) { const q = HOSTING[entry.host]; if (!q?.share) return 0; const k = treat(s), n = Math.round(entry.contest.hearts * q.hearts * k); s.feasts = [...(s.feasts || []).filter((m) => s.month - m < 12), s.month]; s.hearts += n; s.word = (s.word || 0) + G.talkNeed(s) * q.word * k; for (const g of s.guests) if (g.known && !g.out) g.joy = Math.min(100, g.joy + q.joy * k); return n; }
 
   // ---- Statues of champions, out on the course
   const statues = (s) => Object.entries(s.bronze || {}).map(([k, i]) => [...k.split(',').map(Number), i]).filter(([x, y]) => G.inside(x, y) && s.grid[at(x, y)] === 'monument');
@@ -78,14 +127,22 @@
 
   // ---- Ideas from members for life: one at a time, for a hole that could be better
   const LATE = 8;
+  /** The walk an idea is about: from the last flag to our door, or from one hole to the next tee. In tiles; nothing if that walk is no longer there. */
+  function stroll(s, h, home) { const last = home ? s.holes.at(-1) : h, next = home ? null : s.holes[s.holes.indexOf(h) + 1], [x, y] = mid(last.cup), to = home ? [3.5, 0] : next && mid(next.tee); return to ? Math.hypot(x - to[0], y - to[1]) : null; }
+  const hopes = (s, h) => { const home = s.holes.at(-1) === h, walk = stroll(s, h, home); return { home, walk, goal: walk - Math.max(2, (walk - (home ? 9 : 4)) * 0.4) }; };
+  /** How far along an idea is: { now, was, goal, done }. A shorter walk has to be a shorter walk, however the holes are numbered. */
+  function idea(s) {
+    const q = s.idea, h = q && s.holes.find((z) => z.id === q.h); if (!h) return null; if (q.part !== 'routing') { const now = G.design(s, h).parts[q.part].score, goal = Math.min(100, q.was + q.by); return { now, was: q.was, goal, done: now >= q.was + q.by }; }
+    if (!q.stroll) q.stroll = hopes(s, h); const { home, walk, goal } = q.stroll, now = stroll(s, h, home); return { walk: true, home, was: walk, goal, now, done: now !== null && now <= goal };
+  }
   function ideasMonth(s) {
     const q = s.idea; if (q) {
-      const h = s.holes.find((z) => z.id === q.h); if (!h || !s.guests[q.i]) delete s.idea; else if (G.design(s, h).parts[q.part].score >= q.was + q.by) { const who = GUESTS[q.i].name; delete s.idea; s.hearts += 6; s.guests[q.i].joy = Math.min(100, s.guests[q.i].joy + 8); G.note(s, q.i, `Saw an idea of theirs built at ${G.called(s, h)}`); plaque(s, h, `Made better on ${who}’s advice`); return [{ title: `${who}’s idea worked`, text: `${G.called(s, h)} is the better for it · +6 hearts` }]; } else if (s.month - q.m >= LATE) delete s.idea;
+      const h = s.holes.find((z) => z.id === q.h); if (!h || !s.guests[q.i]) delete s.idea; else if (idea(s).done) { const who = GUESTS[q.i].name; delete s.idea; s.hearts += 6; s.guests[q.i].joy = Math.min(100, s.guests[q.i].joy + 8); G.note(s, q.i, `Saw an idea of theirs built at ${G.called(s, h)}`); plaque(s, h, `Made better on ${who}’s advice`); return [{ title: `${who}’s idea worked`, text: `${G.called(s, h)} is the better for it · +6 hearts` }]; } else if (s.month - q.m >= LATE) delete s.idea;
       return [];
     }
     const life = s.guests.map((g, i) => i).filter((i) => s.guests[i].life && !s.guests[i].out); if (!life.length || chance(s, 9) > 0.5) return [];
     const best = s.holes.flatMap((h) => G.design(s, h).tips.slice(0, 1).map((t) => ({ h, t }))).filter(({ t }) => t.gain >= 3).sort((a, b) => b.t.gain - a.t.gain)[0]; if (!best) return [];
-    const i = life[Math.floor(chance(s, 11) * life.length)], { h, t } = best, was = G.design(s, h).parts[t.part].score; s.idea = { i, h: h.id, part: t.part, text: t.text, was, by: Math.max(4, Math.round((100 - was) * 0.4)), m: s.month }; return [{ title: `${GUESTS[i].name} has an idea`, text: `For ${G.called(s, h)}. See Goals.` }];
+    const i = life[Math.floor(chance(s, 11) * life.length)], { h, t } = best, was = G.design(s, h).parts[t.part].score; s.idea = { i, h: h.id, part: t.part, text: t.text, was, by: Math.max(4, Math.round((100 - was) * 0.4)), m: s.month, ...(t.part === 'routing' ? { stroll: hopes(s, h) } : {}) }; return [{ title: `${GUESTS[i].name} has an idea`, text: `For ${G.called(s, h)}. See Goals.` }];
   }
 
   // ---- The year: who did what, and the front page that says so
@@ -103,7 +160,7 @@
     // The headline is the biggest thing that happened
     const head = [], say = (n, title, sub, i, tier) => head.push({ n, title, sub, i, tier }), who = (c) => GUESTS[c.i].name, big = all.sort((a, b) => b.tier - a.tier)[0], first = (c) => !champions(s).some((z) => z.what === c.what && z.m < from), master = all.find((c) => c.what === 'Bellwick Masters'), april = all.find((c) => c.tier === 4), tied = fairs.filter((f) => f.duel).at(-1), stars = s.rank - was.rank;
     if (G.slam(s) >= G.CONTESTS.length && cups.length >= G.CONTESTS.length) say(99, 'The grand slam!', 'All seven cups in a single year', big.i, 3); if (s.rank >= 5 && stars > 0) say(95, 'Five stars for Bellwick', 'From one plain hole to the finest resort in the land', awards[0]?.[1], 2); if (master) say(first(master) ? 93 : 70, `${who(master)} keeps the Masters at home`, `${master.total} strokes over all eighteen`, master.i, 3);
-    if (april) say(first(april) ? 88 : 66, first(april) ? `${who(april)} conquers Azalea Hollow` : `${who(april)} does it again in April`, `A round of ${april.total} among the pines`, april.i, 4); if (s.place === 1) say(85, 'First in the land', 'Royal Fernhill must settle for second', awards[0]?.[1], 2); if (stars > 0 && s.rank < 5) say(60 + s.rank * 4, `${['', 'A first star', 'A second star', 'A third star', 'A fourth star'][s.rank]} for Bellwick`, `The club is now a ${G.TITLES[s.rank].toLowerCase()}`, awards[0]?.[1], 1);
+    if (april) say(first(april) ? 88 : 66, first(april) ? `${who(april)} conquers Azalea Hollow` : `${who(april)} does it again in April`, `${april.days ? "Four rounds" : "A round"}, ${april.total} strokes among the pines`, april.i, 4); if (s.place === 1) say(85, 'First in the land', 'Royal Fernhill must settle for second', awards[0]?.[1], 2); if (stars > 0 && s.rank < 5) say(60 + s.rank * 4, `${['', 'A first star', 'A second star', 'A third star', 'A fourth star'][s.rank]} for Bellwick`, `The club is now a ${G.TITLES[s.rank].toLowerCase()}`, awards[0]?.[1], 1);
     if (big && big.tier < 4 && big !== master) say(first(big) ? 58 + big.tier * 6 : 40 + big.tier * 4, first(big) ? `${who(big)} brings home the ${big.what}` : `${who(big)} holds on to the ${big.what}`, first(big) ? 'It has never been to Bellwick before' : 'The cabinet stays full', big.i, big.tier);
     if (tied) say(38, `${GUESTS[tied.win].name} wins it the hard way`, tied.say, tied.win, 1); if (s.holes.length > was.holes) say(30 + s.holes.length - was.holes, s.holes.length >= 18 && was.holes < 18 ? 'Eighteen holes at last' : 'The diggers never stopped', `${s.holes.length - was.holes} new hole${s.holes.length - was.holes > 1 ? 's' : ''} in a year`, awards[0]?.[1]); if (spring && !april) say(28, `${spring.who === 'You' ? 'Our player' : spring.who} goes close in April`, `${nth(spring.place)} at Azalea Hollow, behind ${spring.champ}`, spring.art ?? Math.max(0, named(spring.who)));
     const before = s.papers?.at(-1)?.sales, more = before ? Math.round((sales / before - 1) * 100) : 0, fest = fairs.at(-1), faces = G.people(s) - was.people, fair = fest && G.FAIRS.find((f) => f.id === fest.id);
@@ -124,8 +181,9 @@
   const trial = (s) => ({ ...s, grid: [...s.grid], stock: { ...s.stock }, books: { ...s.books }, year: { ...s.year }, holes: s.holes.map((h) => ({ ...h })), ...(s.high ? { high: [...s.high] } : {}), sandbox: true });
 
   function adoptLegacy(s) {
+    if (!Array.isArray(s.feasts)) delete s.feasts;
     s.papers = Array.isArray(s.papers) ? s.papers.filter((p) => p && GUESTS[p.i] && Array.isArray(p.items) && Array.isArray(p.awards) && p.awards.every((a) => GUESTS[a[1]])) : []; if (!s.yearMark || !Array.isArray(s.yearMark.sk) || !Array.isArray(s.yearMark.kn)) s.yearMark = tally(s); if (!HOSTING[s.hosting]) s.hosting = 0;
     s.bronze = Object.fromEntries(Object.entries(s.bronze && typeof s.bronze === 'object' ? s.bronze : {}).filter(([, i]) => GUESTS[i])); s.grid.forEach((k, n) => { if (k === 'monument' && s.bronze[`${n % G.N},${Math.floor(n / G.N)}`] === undefined) s.grid[n] = 'rough'; }); for (const h of s.holes) if (h.tales && !Array.isArray(h.tales)) delete h.tales; if (s.idea && !(GUESTS[s.idea.i] && G.PARTS[s.idea.part])) delete s.idea; if (s.dare && !RIVALS.some((q) => q.name === s.dare.name)) delete s.dare;
   }
-  Object.assign(G, { plaque, champions, honed, remember, rivalsMonth, takeDare, settleDare, feeling, HOSTING, hosting, hostCost, host, hosted, statues, statueCost, statueOff, raise, medals, ideasMonth, yearEnd, profit, ripples, trial, adoptLegacy, nth });
+  Object.assign(G, { told, renown, lore, decider, cardOf, speak, idea, plaque, champions, honed, remember, rivalsMonth, takeDare, settleDare, feeling, HOSTING, treat, hosting, hostCost, host, hosted, statues, statueCost, statueOff, raise, medals, ideasMonth, yearEnd, profit, ripples, trial, adoptLegacy, nth });
 })();

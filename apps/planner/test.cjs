@@ -425,7 +425,7 @@ const tests = {
   'April brings the Azalea Invitational, on a course that leaves the club alone'() {
     const s = G.fresh(9), A = G.AZALEA; assert.ok(A.shut(s), 'March'); s.month = 1; assert.equal(A.shut(s), ''); const before = JSON.stringify([s.grid, s.holes, s.money, s.hearts]), t = A.course(s);
     assert.equal(t.holes.length, 18); t.holes.forEach((h, i) => { const r = G.rate(t, h); assert.equal(r.par, A.HOLES[i].par, h.name); assert.equal(G.kind(t, ...h.cup), 'green'); assert.equal(G.kind(t, ...h.tee), 'tee'); assert.ok(!G.cover(h.green, true).some(([x, y]) => G.kind(t, x, y) === 'tee'), `${h.name} has a tee on its green`); });
-    assert.equal(t.holes.reduce((n, h) => n + G.rate(t, h).par, 0), 72); t.high.forEach((n, i) => { if (t.grid[i] === 'pond') assert.equal(n, 0, 'water lies flat'); });
+    assert.equal(t.holes.reduce((n, h) => n + G.rate(t, h).par, 0), 72); t.grid.forEach((k, i) => { if (k === 'pond' && Math.floor(i / 36) > 8) assert.ok(t.high[i] <= -3, 'the creek lies in the valley'); });
     const e = A.enter(s, t); assert.ok(e.ok); assert.equal(e.winds.length, 18); assert.equal(JSON.stringify([s.grid, s.holes, s.money, s.hearts]), before, 'nothing at the club has moved'); assert.equal(A.shut(s), 'Played this year');
     const r = A.settle(s, e, 'You', Array(18).fill(1), 0, true); assert.equal(r.place, 1); assert.equal(s.money, JSON.parse(before)[2] + r.prize); assert.equal(s.azalea.won, 1); assert.equal(s.honours.length, 0, 'the grand slam counts only our own cups');
     const back = G.restore(JSON.stringify(s)); assert.deepEqual(back.azalea, s.azalea); back.azalea.rounds = 'x'; assert.equal(G.restore(JSON.stringify(back)).azalea, undefined); s.month = 13; assert.equal(A.shut(s), ''); assert.ok(A.terms({ rank: 5 }).prize > A.terms({ rank: 0 }).prize);
@@ -471,6 +471,51 @@ const tests = {
   },
   'a member for life asks for a better hole, and is thanked when it comes'() {
     const s = G.fresh(311); s.guests[0].life = 1; let n = 0; while (!s.idea && n++ < 40) { s.month++; G.ideasMonth(s); } assert.ok(s.idea); const q = s.idea, h = s.holes.find((z) => z.id === q.h), hearts = s.hearts; assert.equal(G.ideasMonth(s).length, 0); q.by = -q.was; const news = G.ideasMonth(s); assert.match(news[0].title, /idea worked/); assert.equal(s.hearts, hearts + 6); assert.equal(s.idea, undefined); assert.match(h.tales.at(-1)[1], /advice/); s.idea = { ...q, by: 99, m: s.month - 8 }; G.ideasMonth(s); assert.equal(s.idea, undefined, 'it is forgotten in time');
+  },
+  'Azalea Hollow climbs and falls where the real course does, at its true length'() {
+    const t = G.AZALEA.course(G.fresh(401)), fall = (n) => { const h = t.holes[n - 1]; return G.lift(t, ...G.mid(h.cup)) - G.lift(t, ...G.mid(h.tee)); }; assert.ok(fall(6) < -1, '6 drops'); assert.ok(fall(10) < -4, '10 plunges'); assert.ok(fall(11) < -2, '11 goes down'); assert.ok(fall(12) < 0, '12 goes down'); assert.ok(fall(18) > 2, '18 climbs'); assert.ok(t.holes.every((h, i) => i === 9 || fall(i + 1) > fall(10)), 'nothing falls like the tenth');
+    assert.equal(t.holes.reduce((n, h) => n + G.rate(t, h).yards, 0), 7565); assert.equal(G.rate(t, t.holes[10]).yards, 520); for (let y = 0; y < 35; y++) for (let x = 0; x < 35; x++) for (const [a, b] of [[1, 0], [0, 1]]) assert.ok(Math.abs(t.high[y * 36 + x] - t.high[(y + b) * 36 + x + a]) < 1.01, 'no cliffs');
+    for (const n of [12, 13, 15]) { const h = t.holes[n - 1]; let wet = false; for (let i = 0; i <= 60; i++) { const k = G.kindAt(t, ...G.pointOn(h, i / 60)); assert.notEqual(k, 'bridge', `no bridge saves a short shot on ${n}`); wet = wet || k === 'pond'; } assert.ok(wet, `${n} is played over water`); }
+  },
+  'the greens have their own shape, and the flags move every day'() {
+    const t = G.AZALEA.course(G.fresh(402)), key = () => t.holes.map((h) => h.cup.join()).join('|'), seen = new Set(); for (let d = 0; d < 4; d++) { G.AZALEA.pin(t, d); seen.add(key()); for (const h of t.holes) assert.equal(G.kind(t, ...h.cup), 'green', h.name); } assert.equal(seen.size, 4);
+    const shapes = new Set(t.holes.map((h) => [[0.5, 0], [-1, 0], [0, 1]].map(([a, b]) => G.slope(h, t, G.mid(h.pins[2])[0] + a, G.mid(h.pins[2])[1] + b).map((v) => v.toFixed(2))).join())); assert.ok(shapes.size > 15);
+    const h = t.holes[15], q = h.contour, spot = [q.at[0] + q.cos * q.funnel[0] - q.sin * q.funnel[1], q.at[1] + q.sin * q.funnel[0] + q.cos * q.funnel[1]], from = [q.at[0] - q.sin * 0.2, q.at[1] + q.cos * 0.2], pull = G.slope(h, t, ...from); assert.ok(pull[0] * (spot[0] - from[0]) + pull[1] * (spot[1] - from[1]) > 0, 'the sixteenth gathers a ball towards the Sunday flag');
+    const own = G.fresh(403), g = own.holes[0]; assert.deepEqual(G.slope(g, own, 1, 1), G.slope(g, own, 9, 9), 'greens at home tilt one way, as before');
+  },
+  'a side slope turns the ball there, and the wind swirls in the corner'() {
+    const t = G.AZALEA.course(G.fresh(404)), h = t.holes[12]; let most = 0; for (let y = 16; y < 24; y++) for (let x = 24; x < 33; x++) if (G.kind(t, x, y) === 'fairway') most = Math.max(most, G.lean(t, [x + 0.5, y + 0.5], Math.atan2(h.cup[1] - y, h.cup[0] - x))); assert.ok(most > 0.04, 'the ball sits above the feet on thirteen'); assert.equal(G.lean(G.fresh(1), [10, 10], 0), 0, 'never at home');
+    assert.deepEqual(t.holes.filter((z) => z.swirl).map((z) => z.id), [11, 12, 13]); const a = G.swirl([4, 0], 0, 0.5), b = G.swirl([4, 0], 1, 0.5); assert.ok(a[1] * b[1] < 0, 'it can come from either side'); assert.ok(Math.abs(Math.hypot(...a) - 4) < 1e-9);
+    const g = { carry: 80, control: 80, putting: 80 }; let n = 0; for (let r = 0; r < 12; r++) for (const z of t.holes) n += G.simHole(t, z, g, G.gust(t)).score; n /= 12; assert.ok(n > 66 && n < 78, `a fine golfer goes round near par, not in ${n.toFixed(0)}`);
+  },
+  'the Azalea Invitational is four rounds, and can be left between them'() {
+    const s = G.fresh(405), A = G.AZALEA; s.month = 1; s.rank = 3; const t = A.course(s), e = A.enter(s, t), me = G.player(s, 1, true); A.keep(s, t, e, 1, false); const first = e.field.map((q) => q.scores); assert.deepEqual(A.resume(s, A.course(s)).field.map((q) => q.scores), first, 'the same Thursday when we come back');
+    A.endDay(e, Array(18).fill(4)); A.startDay(t, e); A.keep(s, t, e, 1, false); assert.equal(e.before, 72); const back = G.restore(JSON.stringify(s)), u = A.course(back, back.azalea.live.day), f = A.resume(back, u); assert.equal(f.day, 1); assert.equal(f.before, 72); assert.deepEqual(f.field.map((q) => [q.before, ...q.scores]), e.field.map((q) => [q.before, ...q.scores])); assert.deepEqual(u.holes.map((h) => h.cup), t.holes.map((h) => h.cup));
+    const last = A.playOut(t, e, me), r = A.settle(s, e, G.GUESTS[1].name, last, 1); assert.equal(e.day, 3); for (const q of r.table) { assert.equal(q.days.length, 4); assert.equal(q.total, q.days.reduce((a, b) => a + b, 0)); } assert.equal(s.azalea.live, undefined); assert.ok(s.azalea.blazer.i === r.table[0].art); assert.equal(s.azalea.rounds[0].days[0], 72);
+    const rounds = back.azalea.rounds.length, money = back.money; const news = A.close(back); assert.equal(news.length, 1); assert.equal(back.azalea.rounds.length, rounds + 1); assert.equal(back.azalea.rounds.at(-1).days[0], 72); assert.ok(back.money >= money); assert.equal(A.close(back).length, 0);
+  },
+  'a playoff being shown never tells how it ends'() {
+    const s = G.fresh(406), h = s.holes[0]; s.month = 9; h.tales = [[2, 'We won the Meadow Cup here'], [9, 'Percy beat Wren in the Garden party playoff here']]; assert.equal(G.told(s, h).length, 2); s.duel = { m: 9, id: 'garden', hole: h.id, rounds: [] }; assert.deepEqual(G.told(s, h), [h.tales[0]]); s.duel.m = 21; assert.equal(G.told(s, h).length, 2, 'old stories are free to tell');
+  },
+  'a shorter walk home has to be shorter'() {
+    const s = G.fresh(407); s.sandbox = true; G.addHole(s, [30, 10], [30, 30], true); const h = s.holes.at(-1); s.guests[1].life = 1; s.idea = { i: 1, h: h.id, part: 'routing', text: '', was: 0, by: 40, m: s.month }; const q = G.idea(s), walk = q.now; assert.ok(q.home && !q.done && q.goal < walk - 2);
+    G.addHole(s, [33, 31], [33, 34], true); const far = G.idea(s); if (s.holes.length > 2 || s.holes.at(-1) !== h) { assert.ok(far.now > walk); assert.equal(far.done, false, 'a longer walk earns nothing'); assert.equal(G.ideasMonth(s).length, 0); s.holes.pop(); s.rev++; } h.cup = [6, 5]; s.rev++; assert.ok(G.idea(s).done); assert.match(G.ideasMonth(s)[0].title, /idea worked/);
+  },
+  'one grand occasion is a treat, and four in a year are not'() {
+    const s = G.fresh(408), entry = { host: 2, contest: { hearts: 20 } }, got = []; for (let i = 0; i < 4; i++) { got.push(G.hosted(s, entry)); s.month++; } assert.ok(got[0] > got[1] && got[1] > got[2] && got[2] > got[3], got.join()); s.month += 12; assert.equal(G.treat(s), 1); assert.equal(G.hosted(s, entry), got[0]);
+  },
+  'a private match tires a golfer for a month'() {
+    const s = G.fresh(409); s.rivals.Marlow = { played: 2, wins: 1, beat: 1 }; s.dare = { name: 'Marlow', m: s.month }; const e = G.takeDare(s), r = G.settleDare(s, e, G.GUESTS[1].name, e.holes.map(() => 1), 1, false); assert.ok(r.won); assert.equal(s.guests[1].rest, s.month + 1);
+  },
+  'a hole with three stories gets a name, and draws people who like such stories'() {
+    const s = G.fresh(410), h = s.holes[0]; assert.equal(G.renown(s, h), null); h.tales = [[1, 'Percy beat Wren in the Garden party playoff here'], [2, 'We won the Meadow Cup here, in a playoff']]; assert.equal(G.renown(s, h), null); const junior = G.GROUPS.findIndex((g) => g.id === 'junior'), was = G.interest(s, junior); G.plaque(s, h, 'Wren beat Percy in the Lantern night playoff here'); const q = G.renown(s, h); assert.equal(q.id, 'playoff'); assert.equal(G.interest(s, junior), Math.min(100, was + q.adds)); assert.match(G.rivalsMonth(s).map((n) => n.title).join(), /Decider/); assert.doesNotMatch(G.rivalsMonth(s).map((n) => n.title).join(), /Decider/, 'told once');
+  },
+  'a photograph leads to the card, and the hole that decided it'() {
+    assert.equal(G.decider([4, 4, 3], [4, 4, 5]), 2); assert.equal(G.decider([3, 5, 4, 4], [4, 4, 5, 4]), 2, 'ahead for good'); assert.equal(G.decider([4, 4], [4, 4], 1), 1, 'a playoff'); assert.equal(G.decider([4, 3, 4], [4, 5, 4], 0, 3), 1, 'always ahead: where it got away');
+    const s = G.fresh(411); s.sandbox = true; G.addHole(s, [19, 19], [9, 19], true); G.addHole(s, [18, 9], [18, 17], true); const c = G.CONTESTS[0], e = G.enterContest(s, c); assert.ok(e.ok, e.why); G.settleContest(s, e, 'You', e.holes.map(() => 1)); const q = G.champions(s)[0], k = G.cardOf(s, q); assert.deepEqual(k.scores, e.holes.map(() => 1)); assert.ok(k.foe.name); assert.deepEqual(k.ids, e.holes.map((h) => h.id)); assert.ok(k.at >= 0 && k.at < k.scores.length); s.cards = []; assert.equal(G.cardOf(s, q), null, 'older wins have no card');
+  },
+  'every rival has a voice, and five defeats make a friend'() {
+    const s = G.fresh(412), said = new Set(); for (const q of G.RIVALS) { s.rivals[q.name] = { played: 1, wins: 0, beat: 0 }; for (const k of ['dare', 'lost', 'won']) { const t = G.speak(s, q.name, k); assert.ok(t, `${q.name} ${k}`); said.add(t); } } assert.equal(said.size, 15); const hearts = s.hearts; s.rivals.Odell.fell = 4; assert.doesNotMatch(G.rivalsMonth(s).map((n) => n.title).join(), /letter/); s.rivals.Odell.fell = 5; assert.match(G.rivalsMonth(s).map((n) => n.title).join(), /A letter from Odell/); assert.equal(s.hearts, hearts + 8); assert.doesNotMatch(G.rivalsMonth(s).map((n) => n.title).join(), /letter/); s.rivals.Odell.fell = 6; assert.match(G.speak(s, 'Odell', 'lost'), /6 times now/);
   },
 };
 let failed = 0;

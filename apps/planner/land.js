@@ -53,7 +53,8 @@
   const TOP = 5, high = (s, x, y) => (s.high && inside(x, y) ? s.high[at(x, y)] : 0), hilly = (s) => !!s.high && s.high.some((n) => n);
   /** The height of the ground at any point, smoothed between the middles of the tiles. Water lies flat. */
   function lift(s, x, y) {
-    if (!s.high || x < 0 || y < 0 || x >= N || y >= N) return 0; const k = s.grid[at(Math.floor(x), Math.floor(y))]; if (k === 'pond' || k === 'bridge') return 0;
+    if (s.away && s.high) { x = Math.max(0, Math.min(N - 0.01, x)); y = Math.max(0, Math.min(N - 0.01, y)); } // out there the land carries on past the edge
+    if (!s.high || x < 0 || y < 0 || x >= N || y >= N) return 0; const k = s.grid[at(Math.floor(x), Math.floor(y))]; if (k === 'pond' || k === 'bridge') return s.away ? high(s, Math.floor(x), Math.floor(y)) : 0;
     const a = Math.floor(x - 0.5), b = Math.floor(y - 0.5), f = x - 0.5 - a, g = y - 0.5 - b; return (high(s, a, b) * (1 - f) + high(s, a + 1, b) * f) * (1 - g) + (high(s, a, b + 1) * (1 - f) + high(s, a + 1, b + 1) * f) * g;
   }
   const grade = (s, x, y) => (s.high ? [lift(s, x + 0.3, y) - lift(s, x - 0.3, y), lift(s, x, y + 0.3) - lift(s, x, y - 0.3)].map((n) => n / 0.6) : [0, 0]);
@@ -80,7 +81,7 @@
   /** Steps climbed from tee to flag, and how much that adds to the length. */
   const climb = (s, h) => Math.round(lift(s, ...mid(h.cup)) - lift(s, ...mid(h.tee))), STEP = 7;
   /** How rolling the ground is along a hole: the difference between its highest and lowest point. */
-  const relief = (s, h) => { if (!s.high) return 0; let lo = 9, hi = 0; for (let i = 0; i <= 20; i++) { const n = lift(s, ...pointOn(h, i / 20)); lo = Math.min(lo, n); hi = Math.max(hi, n); } return few(hi - lo); };
+  const relief = (s, h) => { if (!s.high) return 0; let lo = 9, hi = -9; for (let i = 0; i <= 20; i++) { const n = lift(s, ...pointOn(h, i / 20)); lo = Math.min(lo, n); hi = Math.max(hi, n); } return few(hi - lo); };
 
   // ---- Classic outlines. Each green and fairway keeps its own, and is drawn from it to the pixel.
   // The tiles underneath are only the nearest fit: they carry prices, wear and the design rules.

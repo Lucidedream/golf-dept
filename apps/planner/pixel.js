@@ -42,16 +42,19 @@
     // No club in the clubhouse
     idle: { l: [-10, -10], r: [10, -10] }, stroll1: { l: [-11, -12], r: [9, -9], lift: 1 }, stroll2: { l: [-9, -10], r: [11, -12], lift: 2 },
   };
+  /** A star after the name puts the golfer in the champion's blazer: azalea pink, with a shirt front and a gold crest. */
   const golferPx = (name, pose, left) => {
+    const coat = name.endsWith('*'); if (coat) name = name.slice(0, -1);
     const b = G.BODIES[name], q = POSES[pose], turned = left && q.club && q.l[0] * q.r[0] > 0, side2 = ([x, y]) => [turned ? -x : x, y], p = turned ? { ...q, l: side2(q.l), r: side2(q.r), club: side2(q.club), tilt: -(q.tilt || 0) } : q, p0 = new Px(64, 56, 32, 50), rows = b.art.trim().split('\n'), flip = !left && !b.text, w = rows[0].length, mid = flip ? w - 1 - b.legs : b.legs, top = -5 - rows.length - (p.up || 0), tilt = p.tilt || 0;
     LEG.forEach((r, j) => { p0.rows([r], -6, -6 + j - (p.lift === 1 ? 2 : 0) - (p.up || 0), false); p0.rows([r], 1, -6 + j - (p.lift === 2 ? 2 : 0) - (p.up || 0), false); });
-    const arm = (from, to) => { for (const [dx, dy] of [[-1, 0], [1, 0], [0, 1], [0, -1]]) p0.line([from[0] + dx, from[1] + dy], [to[0] + dx, to[1] + dy], INK); p0.line(from, to, G.INKS[b.sleeve || 'r']); };
+    const arm = (from, to) => { for (const [dx, dy] of [[-1, 0], [1, 0], [0, 1], [0, -1]]) p0.line([from[0] + dx, from[1] + dy], [to[0] + dx, to[1] + dy], INK); p0.line(from, to, coat ? '#e0569a' : G.INKS[b.sleeve || 'r']); };
     const glove = ([x, y]) => { p0.rect(x - 2, y - 1, 5, 3, INK).rect(x - 1, y - 2, 3, 5, INK).rect(x - 1, y - 1, 3, 3, G.INKS.w); };
     const shaft = () => { if (!p.club) return; const hand = q.r[0] > 0 && pose !== 'stand' && !pose.startsWith('walk') ? p.r : p.l; p0.line([hand[0] + 1, hand[1]], [p.club[0] + 1, p.club[1]], INK); p0.line(hand, p.club, G.INKS.s); p0.rect(p.club[0] - 1, p.club[1] - 1, 4, 3, INK).rect(p.club[0], p.club[1], 2, 1, G.INKS.s); };
     const both = p.l[0] * p.r[0] > 0, side = p.l[0] > 0 ? 6 : -6;
     if (both && p.tilt) { shaft(); arm([side, -15], p.l); arm([side, -15], p.r); }
     if (!b.wings || p.club) { if (!both) { arm([-6, -14], p.l); arm([6, -14], p.r); } }
     rows.forEach((r, j) => p0.rows([r], -mid + Math.round(tilt * (1 - j / rows.length) * 2), top + j, flip));
+    if (coat) { const low = Math.min(8, Math.round(rows.length * 0.42)); for (let j = rows.length - low; j < rows.length; j++) { const r = flip ? [...rows[j]].reverse().join('') : rows[j], dx = -mid + Math.round(tilt * (1 - j / rows.length) * 2), m = b.legs, c0 = flip ? w - 1 - m : m, k = j - (rows.length - low); [...r].forEach((q, i) => { if (q === '.' || q === 'k') return; const d = Math.abs(i - c0), open = Math.max(0, 2 - Math.floor(k / 2)); p0.set(dx + i, top + j, d < open ? '#fffaf0' : d === open ? '#a83268' : i > c0 + 3 && k === 2 && i === c0 + 4 ? '#ffc42e' : '#e0569a'); }); } }
     if (both && !p.tilt) { arm(side2([4, -13]), p.l); arm(side2([6, -13]), p.r); }
     if (!(both && p.tilt)) shaft(); if (!b.wings || p.club) { glove(p.l); glove(p.r); } return p0;
   };

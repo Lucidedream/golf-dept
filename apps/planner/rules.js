@@ -303,7 +303,7 @@
     const look = !x && !y ? 1 : !x || !y ? 0.3 : dot / Math.sqrt(x * y); return len * 0.45 + dir * 0.2 + look * 0.35;
   }
   const rate = (s, h) => memo(s, h.id, () => {
-    const a = mid(h.tee), b = mid(h.cup), yards = Math.round(G.line(h).len * YARDS), par = parFor(yards);
+    const a = mid(h.tee), b = mid(h.cup), yards = h.yards || Math.round(G.line(h).len * YARDS), par = h.par || parFor(yards);
     const near = {}, trees = { '-1': 0, 0: 0, 1: 0 }, reach = new Set();
     let hazard = 0;
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
@@ -449,7 +449,7 @@
     const prize = Math.round(c.prize * share * (G.done(s, 'stand') ? 1.4 : 1)), hearts = Math.round(c.hearts * share);
     if (prize) book(s, 'prizes', prize);
     s.hearts += hearts;
-    if (place === 1) { s.won[c.id] = (s.won[c.id] || 0) + 1; G.keepCard(s, entry, name, scores); if (entry.extra && s.won[c.id] > 1) G.moment(s, `${name === 'You' ? 'We win' : `${name} wins`} the ${c.name} in a playoff`, `playoff${c.id}`); }
+    if (place === 1) { s.won[c.id] = (s.won[c.id] || 0) + 1; G.keepCard(s, entry, name, scores, table[1]); if (entry.extra && s.won[c.id] > 1) G.moment(s, `${name === 'You' ? 'We win' : `${name} wins`} the ${c.name} in a playoff`, `playoff${c.id}`); }
     for (const q of table) if (!q.ours) { const r = (s.rivals[q.name] = s.rivals[q.name] || { played: 0, wins: 0, beat: 0 }); r.played++; if (table[0] === q) r.wins++; if (table.indexOf(q) < place - 1) r.beat++; }
     s.honours.push({ month: s.month, contest: c.name, who: table[0].name, ours: place === 1, total: table[0].total }); if (s.honours.length > 40) s.honours.shift();
     G.remember(s, entry, { table, place }, name); const joined = G.hosted(s, entry); if (place === 1) G.plaque(s, entry.holes.at(-1), `${name === 'You' ? 'We' : name} won the ${c.name} here${entry.extra ? ', in a playoff' : ''}`);
@@ -458,7 +458,7 @@
     return { table, place, prize, hearts, joined, fresh, extra: entry.extra || 0 };
   }
   /** Rivals level with us at the top, who must be beaten in a playoff. */
-  function level(entry, scores) { const sum = (q) => q.reduce((a, b) => a + b, 0), us = sum(scores), low = Math.min(...entry.field.map((q) => sum(q.scores))); return us === low ? entry.field.filter((q) => sum(q.scores) === low) : []; }
+  function level(entry, scores) { const sum = (q) => q.reduce((a, b) => a + b, 0), us = sum(scores) + (entry.before || 0), all = (q) => sum(q.scores) + (q.before || 0), low = Math.min(...entry.field.map(all)); return us === low ? entry.field.filter((q) => all(q) === low) : []; }
   /** One extra hole. Returns null while still level, or who won: true for us. */
   function sudden(s, entry, ours) {
     const h = entry.holes.at(-1); entry.duel = entry.duel || level(entry, entry.ours); const got = entry.duel.map((q) => [q, G.simHole(s, h, q.skill, entry.winds.at(-1)).score]), low = Math.min(...got.map((q) => q[1])); entry.extra = (entry.extra || 0) + 1; entry.last = got.map(([q, n]) => [q.name, n]);
@@ -470,13 +470,13 @@
   }
   const ranking = (s) => [...CLUBS.map(([name, score]) => ({ name, score: Math.min(97, score + Math.min(5, Math.floor(s.month / 12))) })), { name: 'Bellwick', score: standing(s), ours: true }].sort((a, b) => b.score - a.score);
   function endMonth(s) {
-    book(s, 'upkeep', -upkeep(s));
+    const april = s.month % 12 === 1 ? G.AZALEA.close(s) : []; book(s, 'upkeep', -upkeep(s));
     const dues = s.guests.reduce((n, g, i) => n + (g.known && g.joy >= 70 ? (G.isTown(i) ? 30 : 75) : 0), 0);
     if (dues) book(s, 'dues', Math.round(dues * prestige(s)));
     const extra = [...G.runMonth(s), ...G.clubMonth(s)]; G.fade(s); s.last = { ...s.books, month: s.month }; s.books = blank();
     s.moods.push(G.mood(s)); if (s.moods.length > 24) s.moods.shift();
     s.month++; s.buzz = Math.max(0, s.buzz - 1); breeze(s);
-    const news = [...extra, ...G.fairNews(s), ...G.rivalsMonth(s), ...G.ideasMonth(s)];
+    const news = [...april, ...extra, ...G.fairNews(s), ...G.rivalsMonth(s), ...G.ideasMonth(s)];
     if (s.month % 12 === 0) {
       const table = ranking(s);
       s.place = table.findIndex((c) => c.ours) + 1;

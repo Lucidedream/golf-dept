@@ -16,8 +16,12 @@
   const HILL = 0.14, ROLL = 1.3; // how much one step of land matters to a ball in the air, and on the ground
   const drag = (k) => DRAG[k] || 5, firm = (k) => FIRM[k] || 0.5, lie = (k) => LIE[k] || 1;
 
-  /** Each green tilts a little, always the same way for the same flag. */
-  function slope(h, s) {
+  /** How long this hole's tiles are. Most are 30 yards; the holes at Azalea Hollow are drawn smaller than they play. K: how far a ball goes there, in tiles, next to here. */
+  let per = YARDS, K = 1;
+  function gauge(h) { per = h?.per || YARDS; K = (YARDS * (h?.zip || 1)) / per; }
+  /** Each green tilts a little, always the same way for the same flag. A contoured green tilts differently from place to place. */
+  function slope(h, s, x, y) {
+    if (h.contour) return G.contour(h, x ?? h.cup[0] + 0.5, y ?? h.cup[1] + 0.5);
     const n = Math.sin(h.cup[0] * 12.9898 + h.cup[1] * 78.233) * 43758.5453, f = n - Math.floor(n), m = 0.04 + ((f * 97) % 1) * 0.1;
     const hill = s ? G.grade(s, ...mid(h.cup)) : [0, 0]; return [Math.cos(f * Math.PI * 2) * m - hill[0] * 0.07, Math.sin(f * Math.PI * 2) * m - hill[1] * 0.07]; // a green on a hillside falls away downhill
   }
@@ -28,8 +32,8 @@
   const bends = (club) => (club.carry || 0) >= 100;
   const mould = (club, shape) => SHAPES[bends(club) ? shape : 0];
   function launch(club, power, from, shape = 0) {
-    const way = mould(club, shape), d = (club.carry * way.carry * power * lie(from)) / YARDS, time = 0.7 + d * 0.24, high = d * club.loft * way.high;
-    return { d, time, speed: d / time, rise: (4 * high) / time, fall: (8 * high) / (time * time) };
+    const way = mould(club, shape), full = (club.carry * way.carry * power * lie(from)) / YARDS, d = full * K, time = 0.7 + full * 0.24, high = full * club.loft * way.high;
+    return { d, time, high, speed: d / time, rise: (4 * high) / time, fall: (8 * high) / (time * time) };
   }
   /** How far a shot flies before it first lands, in tiles. */
   const flight = (club, power, from, shape = 0) => (club.putt ? 0 : launch(club, power, from, shape).d);
@@ -39,7 +43,7 @@
     const l = launch(club, power, from, shape);
     let v = l.speed * club.run * mould(club, shape).run * firm(ground) * soil, up = l.rise * 0.35, d = l.d;
     while (up > 0.5) { d += (v * 2 * up) / l.fall; v *= 0.8; up *= 0.35; }
-    return d + (v * v) / (2 * drag(ground));
+    return d + (v * v) / (2 * drag(ground) * K);
   }
   function powerFor(club, distance, from, ground, soil, shape = 0) {
     let lo = 0.03, hi = 1;
@@ -54,7 +58,7 @@
 
   /** The line a clean shot takes over the ground, as [x, y, height], bent so that it still finishes where it was aimed. */
   function curve(s, from, angle, club, power, shape = 0, soil = 1) {
-    if (!bends(club)) shape = 0; const start = G.lieAt(s, ...from), rough = reach(club, power, start, 'fairway', soil, shape), land = G.lieAt(s, from[0] + Math.cos(angle) * rough, from[1] + Math.sin(angle) * rough), l = launch(club, power, start, shape), far = reach(club, power, start, land === 'green' ? 'green' : 'fairway', soil, shape), turn = shape * TURN, a = angle - Math.atan((turn * (far - l.d)) / far), cos = Math.cos(a), sin = Math.sin(a), pts = [], high = l.d * club.loft * mould(club, shape).high;
+    if (!bends(club)) shape = 0; const start = G.lieAt(s, ...from), rough = reach(club, power, start, 'fairway', soil, shape), land = G.lieAt(s, from[0] + Math.cos(angle) * rough, from[1] + Math.sin(angle) * rough), l = launch(club, power, start, shape), far = reach(club, power, start, land === 'green' ? 'green' : 'fairway', soil, shape), turn = shape * TURN, a = angle - Math.atan((turn * (far - l.d)) / far), cos = Math.cos(a), sin = Math.sin(a), pts = [], high = l.high;
     const add = (f, q, z) => pts.push([from[0] + cos * f - sin * q, from[1] + sin * f + cos * q, z]); for (let i = 0; i <= 20; i++) { const t = i / 20; add(l.d * t, turn * l.d * (t * t - t), 4 * high * t * (1 - t)); } for (let i = 1; i <= 3; i++) { const r = ((far - l.d) * i) / 3; add(l.d + r, turn * r, 0); }
     return { pts, angle: a };
   }
@@ -74,16 +78,16 @@
    * path holds [x, y, height] thirty times a second.
    */
   function strike(s, h, from, angle, index, power, miss = 0, wind = [0, 0], shape = 0) {
-    const club = CLUBS[index], start = G.lieAt(s, ...from), cup = mid(h.cup), tilt = slope(h, s), dt = 1 / 60, hills = !!s.high,  soil = G.sky(s).soil;
+    gauge(h); const club = CLUBS[index], start = G.lieAt(s, ...from), cup = mid(h.cup), even = h.contour ? null : slope(h, s), dt = 1 / 60, hills = !!s.high,  soil = G.sky(s).soil;
     const path = [[from[0], from[1], 0]], events = [], hit = new Set([`${Math.floor(from[0])},${Math.floor(from[1])}`]);
     let [x, y] = from, z = 0, vx, vy, vz = 0, ax = 0, ay = 0, fall = 0, floor = s.high ? G.lift(s, ...from) : 0, air = false, landed = false, end = 'rest';
     if (club.putt) {
       const v = Math.sqrt(2 * drag('green') * club.putt * power), a = angle + miss * 0.06;
       vx = Math.cos(a) * v; vy = Math.sin(a) * v;
     } else {
-      if (!bends(club)) shape = 0; const l = launch(club, power, start, shape), turn = shape * TURN, a = (shape ? curve(s, from, angle, club, power, shape, soil).angle : angle) + miss * 0.1, bend = ((miss * 0.1 + turn) * l.d * 2) / (l.time * l.time);
+      if (!bends(club)) shape = 0; const l = launch(club, power, start, shape), turn = shape * TURN, a = (shape ? curve(s, from, angle, club, power, shape, soil).angle : angle) + miss * 0.1, bend = ((miss * 0.1 + turn - lean(s, from, angle)) * l.d * 2) / (l.time * l.time);
       vx = (Math.cos(a) + Math.sin(a) * turn) * l.speed; vy = (Math.sin(a) - Math.cos(a) * turn) * l.speed; vz = l.rise; fall = l.fall; air = true;
-      const blow = (0.03 * 2) / l.time;
+      const blow = (0.03 * 2 * K) / l.time;
       ax = -Math.sin(a) * bend + wind[0] * blow; ay = Math.cos(a) * bend + wind[1] * blow;
     }
     for (let i = 1; i < 1500; i++) {
@@ -115,10 +119,10 @@
         if (k === 'pond') { end = 'water'; events.push([path.length, end]); break; }
         const v = Math.hypot(vx, vy);
         if (Math.hypot(x - cup[0], y - cup[1]) < (club.putt ? CUP : FLY) && v < (club.putt ? 1.5 : 1.1)) { [x, y] = cup; end = 'holed'; events.push([path.length, end]); break; }
-        const next = v - drag(k) * dt;
+        const next = v - drag(k) * (club.putt ? 1 : K) * dt;
         if (next <= 0.02) break;
         vx *= next / v; vy *= next / v;
-        if (k === 'green') { vx += tilt[0] * dt; vy += tilt[1] * dt; } else if (hills) { const [gx, gy] = G.grade(s, x, y); vx -= gx * ROLL * dt; vy -= gy * ROLL * dt; }
+        if (k === 'green') { const tilt = even || slope(h, s, x, y); vx += tilt[0] * dt; vy += tilt[1] * dt; } else if (hills) { const [gx, gy] = G.grade(s, x, y); vx -= gx * ROLL * dt; vy -= gy * ROLL * dt; }
       }
       if (i % 2 === 0) path.push([x, y, z]);
     }
@@ -127,15 +131,20 @@
   }
 
   /** Extra distance to allow for the climb to a target, in tiles. Less than nothing when it's downhill. */
-  const uphill = (s, from, to) => (s.high ? ((G.lift(s, ...to) - G.lift(s, ...from)) * G.STEP) / YARDS : 0);
+  const uphill = (s, from, to) => (s.high ? ((G.lift(s, ...to) - G.lift(s, ...from)) * G.STEP) / per : 0);
+  /** How much a ball turns from a side slope, where the course has them: above nought when the land is higher on the right, and the ball goes left. */
+  const lean = (s, from, angle) => { if (!s.sidehill || ['tee', 'green'].includes(G.lieAt(s, ...from))) return 0; const [gx, gy] = G.grade(s, ...from); return Math.max(-0.12, Math.min(0.12, (-Math.sin(angle) * gx + Math.cos(angle) * gy) * 0.14)); };
+  /** The wind in a corner where it never makes up its mind. */
+  const swirl = (wind, a, b) => { const t = (a - 0.5) * 2.6, k = 0.5 + b, cos = Math.cos(t) * k, sin = Math.sin(t) * k; return [wind[0] * cos - wind[1] * sin, wind[0] * sin + wind[1] * cos]; };
   const wobble = (s) => random(s) + random(s) - 1;
   /** A computer golfer always plays straight at the flag. wet counts balls just lost from here. */
   /** How to play a shot. Careful golfers lay up short of trouble; bold ones swing hard. */
   const PLANS = { careful: { name: 'Careful', might: 0.92, loose: 0.8, does: 'Shorter and straighter. Lays up short of water and sand' }, even: { name: 'Balanced', might: 1, loose: 1, does: 'The usual game' }, bold: { name: 'Bold', might: 1.14, loose: 1.16, does: 'Longer, wilder, and at the flag' } };
   function guestShot(s, h, from, g, wet = 0, wind = [0, 0], plan = 'even') {
-    const cup = mid(h.cup), start = G.lieAt(s, ...from), gap = span(from, cup); let to = cup, angle; const own = g.shape || 0; if (g.make) g = g.make({ lie: start, gap: gap * YARDS, yards: G.line(h).len * YARDS });
+    gauge(h); const cup = mid(h.cup), start = G.lieAt(s, ...from), gap = span(from, cup); let to = cup, angle; const own = g.shape || 0; if (g.make) g = g.make({ lie: start, gap: gap * per, yards: G.line(h).len * per });
+    if (s.level) { const even = (v) => 80 + (v - 80) * s.level; g = { ...g, carry: even(g.carry), control: even(g.control), putting: even(g.putting) }; } // a great course brings golfers closer together
     if (start === 'green') {
-      const tilt = slope(h, s), time = Math.sqrt((2 * gap) / drag('green')), read = (g.putting / 110) * 0.5 * time * time * 0.75;
+      const tilt = h.contour ? [0.15, 0.5, 0.85].map((t) => slope(h, s, from[0] + (cup[0] - from[0]) * t, from[1] + (cup[1] - from[1]) * t)).reduce((a, b) => [a[0] + b[0] / 3, a[1] + b[1] / 3], [0, 0]) : slope(h, s), time = Math.sqrt((2 * gap) / drag('green')), read = (g.putting / 110) * 0.5 * time * time * 0.75;
       const ax = cup[0] - tilt[0] * read, ay = cup[1] - tilt[1] * read;
       angle = Math.atan2(ay - from[1], ax - from[0]) + wobble(s) * (1.4 - g.putting * 0.0086);
       const far = (span(from, [ax, ay]) + 0.18) * (1 + wobble(s) * (1.05 - g.putting * 0.0072));
@@ -144,12 +153,16 @@
     const soil = G.sky(s).soil, way = PLANS[plan], might = (0.5 + g.carry / 330) * way.might; if (h.bend) to = G.aimAt(h, from, reach(CLUBS[start === 'tee' || start === 'fairway' ? 0 : 1], 1, start, 'fairway', soil) * might, plan); angle = Math.atan2(to[1] - from[1], to[0] - from[0]);
     const go = to === cup ? gap : span(from, to); let aim = go * 0.72 ** wet;
     if (plan === 'careful' && !wet) { const most = reach(CLUBS[start === 'tee' || start === 'fairway' ? 0 : 1], 1, start, 'fairway', soil) * might, far = Math.min(go, most); for (const f of [1, 0.88, 0.76, 0.64]) { const d = far * f, bad = [-0.5, 0, 0.5].some((e) => ['pond', 'bunker', 'heather', 'reeds'].includes(kindAt(s, from[0] + Math.cos(angle) * (d + e), from[1] + Math.sin(angle) * (d + e)))); if (!bad) { if (f < 1) aim = d; break; } } }
+    if (s.away && !wet && plan !== 'bold') { // a creek that can't be carried is played short of
+      const most = reach(CLUBS[start === 'tee' || start === 'fairway' ? 0 : 1], 1, start, 'fairway', soil) * might, damp = (d) => [-0.7, 0, 0.6, 1.2].some((e) => kindAt(s, from[0] + Math.cos(angle) * (d + e), from[1] + Math.sin(angle) * (d + e)) === 'pond'), far = Math.min(aim, most);
+      if ((to !== cup || go > most * 0.94) && damp(far)) for (let d = far - 0.3; d > 1.2; d -= 0.3) if (!damp(d)) { aim = d; break; }
+    }
     if (s.high) aim = Math.max(1, aim + uphill(s, from, to)); const ground = to === cup && gap < 8 ? 'green' : 'fairway';
     // Golfers play the shape that comes naturally when there's room. To get round a tree, a good one will bend it either way.
     const load = (q) => { const c = pickClub(aim / might, start, ground, soil, q); return [c, powerFor(CLUBS[c], aim / might, start, ground, soil, q)]; }; let shape = 0, round = null, [club, power] = load(0);
     if (g.control >= 45 && bends(CLUBS[club]) && ['tee', 'fairway', 'rough'].includes(start)) { const stop = (q) => { const [c, p] = q ? load(q) : [club, power]; return q && !bends(CLUBS[c]) ? 'none' : blocked(s, from, angle, CLUBS[c], Math.min(1, p * might), q, soil); }; round = stop(0); if (round) { shape = (own ? [own, -own] : [-1, 1]).find((q) => (q === own || g.control >= 60) && !stop(q)) || 0; if (!shape) round = null; } else if (own && start === 'tee' && !stop(own)) shape = own; if (shape) [club, power] = load(shape); }
     const loose = (1.5 - g.control * 0.01) * way.loose * (shape && shape !== own ? 1.25 : 1);
-    const shot = strike(s, h, from, angle, club, Math.min(1.08, power * might * (1 + wobble(s) * loose * 0.3)), wobble(s) * loose * 2, wind.map((w) => (g.calm ? 0 : w * (1 - g.control / 140))), shape); shot.round = round; return shot;
+    if (s.sidehill) angle += lean(s, from, angle) * Math.min(1, g.control / 105); const shot = strike(s, h, from, angle, club, Math.min(1.08, power * might * (1 + wobble(s) * loose * 0.3)), wobble(s) * loose * 2, (h.swirl ? swirl(wind, random(s), random(s)) : wind).map((w) => (g.calm ? 0 : w * (1 - g.control / 140))), shape); shot.round = round; return shot;
   }
   const limit = (s, h) => G.rate(s, h).par * 2;
   /** Plays a whole hole at once, for contests and tests. */
@@ -166,7 +179,7 @@
   }
   /** What the caddie thinks: every plan played out many times with the same luck, and what happens to the first ball. */
   function advise(s, h, from, g, wet, wind, strokes) {
-    const was = s.rng, tries = 40, out = {}, start = G.lieAt(s, ...from), far = span(from, mid(h.cup)) * YARDS;
+    const was = s.rng, tries = 40, out = {}, start = G.lieAt(s, ...from), far = span(from, mid(h.cup)) * per;
     for (const plan of Object.keys(PLANS)) {
       const q = (out[plan] = { score: 0, lost: 0, sand: 0, on: 0 });
       for (let i = 0; i < tries; i++) { s.rng = 7919 * (i + 1); const r = simHole(s, h, g, wind, plan, { from, wet, score: strokes }), one = r.shots[0]; q.score += r.score / tries; if (!i) { q.shape = one.shape; q.round = one.round; } if (one.end === 'water' || one.end === 'out') q.lost += 1 / tries; else if (one.end === 'holed' || G.lieAt(s, one.x, one.y) === 'green') q.on += 1 / tries; else if (['bunker', 'heather', 'reeds'].includes(kindAt(s, one.x, one.y))) q.sand += 1 / tries; }
@@ -182,5 +195,5 @@
   const NAMES = { '-3': 'Albatross', '-2': 'Eagle', '-1': 'Birdie', 0: 'Par', 1: 'Bogey', 2: 'Double bogey', 3: 'Triple bogey' };
   const scoreName = (score, par) => (score === 1 ? 'Hole in one' : NAMES[score - par] || `${score - par} over`);
 
-  Object.assign(G, { SHAPES, bends, curve, blocked, shotName, PLANS, CLUBS, PUTTER, slope, uphill, flight, reach, powerFor, pickClub, strike, guestShot, simHole, advise, scoreName, limit, lie });
+  Object.assign(G, { gauge, lean, swirl, per: (h) => h?.per || YARDS, SHAPES, bends, curve, blocked, shotName, PLANS, CLUBS, PUTTER, slope, uphill, flight, reach, powerFor, pickClub, strike, guestShot, simHole, advise, scoreName, limit, lie });
 })();

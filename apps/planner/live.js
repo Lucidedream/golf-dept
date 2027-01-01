@@ -177,7 +177,7 @@
       p.mode = 'browse'; p.left = 1.6;
     } else if (!h) toHole(w, p, 0);
     else if (p.then === 'queue') p.mode = 'queue';
-    else { p.mode = 'aim'; p.left = 0.7; }
+    else { p.mode = 'aim'; p.left = 0.7; const q = G.renown(s, h); if (q && G.isTown(p.i) && G.GROUPS[GUESTS[p.i].group].id === q.group && (p.i + s.month + h.id) % 3 === 0) { G.say(p, q.line, true); s.guests[p.i].joy = Math.min(100, s.guests[p.i].joy + 0.5); } }
   }
   /** In a cart: outdoors, with a fair way still to go. */
   const riding = (s, p) => G.done(s, 'carts') && p.mode === 'walk' && p.y > 0.5 && p.way.length > 4;
