@@ -23,7 +23,7 @@
   const PAD = 40, GW = (N * 2 + DEEP) * TW + PAD * 2, GH = (N * 2 + DEEP) * TH + PAD * 2, OY = PAD + DEEP * TH; let LEFT = N, OX = N * TW + PAD; // LEFT: tiles from the near corner to the left one
   function face4(r) { R = ((r % 4) + 4) % 4; LEFT = R & 1 ? N + DEEP : N; OX = LEFT * TW + PAD; }
   const base = document.createElement('canvas'); base.width = GW; base.height = GH; const bc = base.getContext('2d', { willReadFrequently: true });
-  const raised = document.createElement('canvas'); raised.width = GW; raised.height = GH; const rc = raised.getContext('2d'), RISE = 8; let hills = false; // RISE: pixels for each step of height
+  const raised = document.createElement('canvas'); raised.width = GW; raised.height = GH; const rc = raised.getContext('2d'), RISE = 10; let hills = false; // RISE: pixels for each step of height
   const up = (s, x, y) => (hills ? G.lift(s, x, y) * RISE : 0);
   let drawn = null, drawnKey = '';
   const HOLE = new Set(['fairway', 'green', 'tee']);
@@ -32,7 +32,7 @@
   function under(s, x, y) { if (y >= 0) return kind(s, x, y); if (G.inHall(s, x, y)) return 'hall'; const w = G.hallSize(s)[0]; return land(x, y) && ((x >= w && x < w + 3 && y >= -5 && y <= -2) || (x >= w && (y === -4 || y === -3))) ? 'path' : 'rough'; }
   const WET = new Set(['pond', 'bridge']), EDGE = N + DEEP + 4, seen = Array(EDGE * EDGE), slot = (a, b) => (b + DEEP + 2) * EDGE + a + DEEP + 2;
   /** What lies on each tile, as the camera sees them. Looked up once before painting, not for every pixel. */
-  const survey = (s) => { for (let b = -DEEP - 2; b < N + 2; b++) for (let a = -DEEP - 2; a < N + 2; a++) { const [x, y] = UT(a, b); seen[slot(a, b)] = { k: under(s, x, y), land: land(x, y), dim: y >= 0 && land(x, y) && !G.owned(s, x, y) }; } }, NONE = { k: 'rough', land: false, dim: false }, seenAt = (a, b) => (a < -DEEP - 2 || b < -DEEP - 2 || a >= N + 2 || b >= N + 2 ? NONE : seen[slot(a, b)] || NONE), underV = (s, a, b) => seenAt(a, b).k, landV = (a, b) => seenAt(a, b).land;
+  const survey = (s) => { for (let b = -DEEP - 2; b < N + 2; b++) for (let a = -DEEP - 2; a < N + 2; a++) { const [x, y] = UT(a, b); seen[slot(a, b)] = { k: under(s, x, y), land: land(x, y), dim: y >= 0 && land(x, y) && !G.owned(s, x, y), paved: false }; } for (let b = -DEEP - 2; b < N + 2; b++) for (let a = -DEEP - 2; a < N + 2; a++) if (seen[slot(a, b)].k === 'path') for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const t = a + i < -DEEP - 2 || b + j < -DEEP - 2 || a + i >= N + 2 || b + j >= N + 2 ? null : seen[slot(a + i, b + j)]; if (t) t.paved = true; } }, NONE = { k: 'rough', land: false, dim: false }, seenAt = (a, b) => (a < -DEEP - 2 || b < -DEEP - 2 || a >= N + 2 || b >= N + 2 ? NONE : seen[slot(a, b)] || NONE), underV = (s, a, b) => seenAt(a, b).k, landV = (a, b) => seenAt(a, b).land;
   function patch(x, y, n) { const a = Math.floor(x / n), b = Math.floor(y / n), f = x / n - a, g = y / n - b, l = (p, q, t) => p + (q - p) * t; return l(l(noise(a, b, 3), noise(a + 1, b, 3), f), l(noise(a, b + 1, 3), noise(a + 1, b + 1, 3), f), g); }
   // Ground laid by hand has soft corners and a slightly wandering edge, so nothing looks cut out with a ruler
   const GROUND = ['rough', 'fairway', 'green', 'bunker', 'pond'], SUN = [[1, 1], [1, -1], [-1, -1], [-1, 1]], FIRM = new Set(['path', 'hall', 'tee', 'bridge']);
@@ -43,18 +43,19 @@
     const f = fx - 0.5 - a, g = fy - 0.5 - b, n = (k) => (FIRM.has(k) ? 1 : 0), P = n(p), Q = n(q), S = n(r), O = n(o), v = (P * (1 - f) + Q * f) * (1 - g) + (S * (1 - f) + O * f) * g; if (v < 0.5) return 0;
     const gu = (Q - P) * (1 - g) + (O - S) * g, gv = (S - P) * (1 - f) + (O - Q) * f, m = Math.hypot(gu, gv), d = m > 0.05 ? ((v - 0.5) / m) * 24 : 99; laid = gu + gv > 0 ? -Math.max(0.01, d) : d; return 1;
   }
+  let quick = null, block = 0; // quick: ground already worked out for blocks of 4 by 2 pixels well inside one kind of ground
   function pixel(s, px, py, soil, turf, set) {
     const [fx, fy] = [((px + 0.5) / TW + (py + 0.5) / TH) / 2, ((py + 0.5) / TH - (px + 0.5) / TW) / 2], x = Math.floor(fx), y = Math.floor(fy);
     if (!landV(x, y)) return null;
-    let k = underV(s, x, y); const u = (fx - x) * 24, v = (fy - y) * 24, r = noise(px, py), same = (a, b) => { const q = underV(s, x + a, y + b); return landV(x + a, y + b) && (q === k || (WET.has(k) && WET.has(q)) || (HOLE.has(k) && HOLE.has(q))); };
+    let k = underV(s, x, y); const u = (fx - x) * 24, v = (fy - y) * 24, r = noise(px, py);
     if (k === 'hall') return G.floorInk(set.get(`${UT(x, y)}`), x, y, u, v, r, Math.min(u, v, 24 - u, 24 - v));
     // Distance in pixels to the nearest side where this ground ends: back sides are above, front sides below.
-    let back = Math.min(same(-1, 0) ? 99 : u, same(0, -1) ? 99 : v), front = Math.min(same(1, 0) ? 99 : 24 - u, same(0, 1) ? 99 : 24 - v), rim = 99;
+    let back = 99, front = 99, rim = 99;
     let paved = false;
-    if (k !== 'tee') { const f = paving(s, fx, fy); if (f > 0) { k = 'path'; paved = true; if (laid < 0) front = 99, back = laid > -9 ? -laid : 99; else back = 99, front = laid < 9 ? laid : 99; } }
+    if (k !== 'tee' && seenAt(x, y).paved) { const f = paving(s, fx, fy); if (f > 0) { k = 'path'; paved = true; if (laid < 0) front = 99, back = laid > -9 ? -laid : 99; else back = 99, front = laid < 9 ? laid : 99; } }
     if (!paved) {
-      if (k === 'tee') { const du = Math.max(0, Math.abs(u - 12) - 5), dv = Math.max(0, Math.abs(v - 12) - 5), d = 6.5 - Math.hypot(du, dv); if (d > 0) return d < 2 ? '#ffffff' : (px + py) % 4 === 0 ? '#8fe3d4' : '#79d6c6'; }
-      const [wx, wy] = U(fx, fy), e = G.soil(s, wx, wy), bridge = k === 'bridge'; k = GROUND[e.level]; rim = e.edge; back = front = 99; if (e.edge < 24) { if (e.gx * SUN[R][0] + e.gy * SUN[R][1] > 0) back = e.edge; else front = e.edge; } if (bridge) { const q = plank(s, x, y) ? v : u; if (q > 3 && q < 21) k = 'bridge'; else if (k === 'bridge') k = 'pond'; }
+      if (k === 'tee') { const du = Math.max(0, Math.abs(u - 12) - 7), dv = Math.max(0, Math.abs(v - 12) - 7), d = 4.4 - Math.hypot(du, dv); if (d > 0) return d < 2 ? '#ffffff' : (px + py) % 4 === 0 ? '#8fe3d4' : '#79d6c6'; }
+      const bridge = k === 'bridge', known = quick ? quick[block] : 0; if (known) k = GROUND[known - 1]; else { const [wx, wy] = U(fx, fy), e = G.soil(s, wx, wy); k = GROUND[e.level]; rim = e.edge; if (e.edge < 24) { if (e.gx * SUN[R][0] + e.gy * SUN[R][1] > 0) back = e.edge; else front = e.edge; } if (quick && e.safe > 0.24 && (!e.level || e.edge > 18)) quick[block] = e.level + 1; } if (bridge) { const q = plank(s, x, y) ? v : u; if (q > 3 && q < 21) k = 'bridge'; else if (k === 'bridge') k = 'pond'; }
     }
     if (k === 'bridge') { const q = plank(s, x, y) ? v : u, l = plank(s, x, y) ? u : v; if (q > 3 && q < 21) { if (q < 4.4 || q > 19.6) return INK; if (q < 6.4 || q > 17.6) return l % 12 < 2.4 ? '#8f4a20' : '#d97b3a'; return l % 6 < 1 ? '#7a4a2a' : r > 0.9 ? '#e0ac72' : Math.floor(l / 6) & 1 ? '#cf9459' : '#c98a4e'; } }
     if (k === 'pond' || k === 'bridge') {
@@ -80,14 +81,14 @@
     for (const i of s.hall.items) { const f = KINDS[i.k].floor, [a, b] = G.sizeOf(i); if (f) for (let y = i.y; y < i.y + b; y++) for (let x = i.x; x < i.x + a; x++) set.set(`${x},${y}`, f); } return set;
   }
   function region(s, x0, y0, w, h) {
-    const soil = landOf(s), set = carpet(s), turf = turfOf(s), im = bc.createImageData(w, h), d = new Uint32Array(im.data.buffer); survey(s);
-    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const soil = landOf(s), set = carpet(s), turf = turfOf(s), im = bc.createImageData(w, h), d = new Uint32Array(im.data.buffer); survey(s); const wide = (w >> 2) + 1; quick = new Uint8Array(wide * ((h >> 1) + 1));
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { block = (j >> 1) * wide + (i >> 2);
       const px = x0 + i - OX, py = y0 + j - OY, fu = (px + 0.5) / TW, fv = (py + 0.5) / TH, tile = seenAt(Math.floor((fu + fv) / 2), Math.floor((fv - fu) / 2)); if (!tile.land) continue; let c = pixel(s, px, py, soil, turf, set);
       if (!c) continue;
       if (tile.dim) { const q = ink(c), f = (px + py) & 1 ? 0.62 : 0.72; d[j * w + i] = (0xff000000 | (((q >> 16) & 255) * (f + 0.06) << 16) | (((q >> 8) & 255) * f << 8) | (q & 255) * f) >>> 0; continue; }
       d[j * w + i] = ink(c);
     }
-    bc.putImageData(im, x0, y0);
+    quick = null; bc.putImageData(im, x0, y0);
   }
   function ground(s) {
     const key = `${s.site}|${season(s)}|${s.plots.join('')}|${s.hall.level}|${R}`, box = [GW, GH, 0, 0]; let rim = false;
@@ -124,9 +125,9 @@
   }
   let things = [];
   const SHOPS = (k) => (KINDS[k].group === 'Nature' && k !== 'bridge') || KINDS[k].group === 'Shops';
-  /** Which sides of a flower bed carry on into another one, so a big bed is rounded off as a whole. */
-  const beds = (s, x, y) => { const [a, b] = VT(x, y); return [[1, 0], [-1, 0], [0, 1], [0, -1]].reduce((m, [p, q], i) => { const [u, v] = UT(a + p, b + q); return m + (v >= 0 && G.inside(u, v) && kind(s, u, v) === 'flowers' ? 1 << i : 0); }, 0); };
-  const list = (s) => { const out = [], [w, d] = G.hallSize(s); s.grid.forEach((k, i) => { if (SHOPS(k)) { const x = i % N, y = Math.floor(i / N); out.push({ d: deep(x + 0.5, y + 0.5), k, x, y, n: Math.floor(noise(x, y, 2) * 4) + (k === 'flowers' ? beds(s, x, y) * 4 : 0) }); } });
+  /** Which sides of a flower bed or hedge carry on into another one, so they are drawn as one. */
+  const beds = (s, x, y, same) => { const [a, b] = VT(x, y); return [[1, 0], [-1, 0], [0, 1], [0, -1]].reduce((m, [p, q], i) => { const [u, v] = UT(a + p, b + q); return m + (v >= 0 && G.inside(u, v) && kind(s, u, v) === same ? 1 << i : 0); }, 0); };
+  const list = (s) => { const out = [], [w, d] = G.hallSize(s); s.grid.forEach((k, i) => { if (SHOPS(k)) { const x = i % N, y = Math.floor(i / N); out.push({ d: deep(x + 0.5, y + 0.5), k, x, y, n: Math.floor(noise(x, y, 2) * 4) + (k === 'flowers' || k === 'hedge' ? beds(s, x, y, k) * 4 : 0) }); } });
     // The clubhouse, and the trees on the land it has yet to grow into
     // Each side gets a tall glass wall when it is at the back of the view, and a low one in front
     const side = (nx, ny) => { const [a, b] = V(nx, ny), [e, f] = V(0, 0); return b - f < 0 ? 'backY' : b - f > 0 ? 'frontY' : a - e < 0 ? 'backX' : 'frontX'; }, panel = (x, y, nx, ny) => out.push({ d: deep(x, y), art: G.wall(side(nx, ny)), x, y });
@@ -145,7 +146,7 @@
   function dots(points, colour, on = 1, off = 0, thick = 1, edge) { let n = 0; for (let i = 1; i < points.length; i++) { const [a, b] = points[i - 1], [u, v] = points[i], len = Math.max(Math.abs(u - a), Math.abs(v - b), 1); for (let t = 0; t < len; t++, n++) { if (n % (on + off) >= on) continue; const x = Math.round(a + ((u - a) * t) / len), y = Math.round(b + ((v - b) * t) / len); if (edge) { c.fillStyle = edge; c.fillRect(x - 1, y - 1, thick + 2, thick + 2); } c.fillStyle = colour; c.fillRect(x, y, thick, thick); } } }
   /** The four corners of a tile on uneven ground, just inside its edges so that water beside it stays flat. */
   const corners = (x, y) => { const [a, b] = VT(x, y), e = 0.01; return [[a + e, b + e], [a + 1 - e, b + e], [a + 1 - e, b + 1 - e], [a + e, b + 1 - e]].map(([p, q]) => atV(p, q)); }, rough = (x, y) => { if (!hills || !now) return false; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (G.high(now, x + a, y + b)) return true; return false; };
-  function diamond(x, y, colour, line) { if (rough(x, y)) { const q = corners(x, y); if (colour) { c.fillStyle = colour; c.beginPath(); q.forEach((p, i) => c[i ? 'lineTo' : 'moveTo'](...p)); c.fill(); } if (line) dots([...q, q[0]], line, 1, 0, 2); return; } const [u, v] = atTile(x, y); if (u < -TW || v < -TH * 2 || u > lo.width + TW || v > lo.height) return; if (colour) { c.fillStyle = colour; for (let j = 0; j < 24; j++) { const w = j < 12 ? (j + 1) * 2 : (24 - j) * 2; c.fillRect(u - w, v + j, w * 2, 1); } } if (line) { c.fillStyle = line; for (let j = 0; j < 12; j++) for (const q of [-1, 1]) { const o = (j + 1) * 2; c.fillRect(u + (q < 0 ? -o : o - 2), v + j, 2, 1); c.fillRect(u + (q < 0 ? -o : o - 2), v + 23 - j, 2, 1); } } }
+  function diamond(x, y, colour, line) { if (rough(x, y)) { const q = corners(x, y); if (colour) { c.fillStyle = colour; c.beginPath(); q.forEach((p, i) => c[i ? 'lineTo' : 'moveTo'](...p)); c.fill(); } if (line) dots([...q, q[0]], line, 1, 0, 2); return; } const [u, v] = atTile(x, y); if (u < -TW || v < -TH * 2 || u > lo.width + TW || v > lo.height) return; if (colour) { c.fillStyle = colour; for (let j = 0; j < TH * 2; j++) { const w = j < TH ? (j + 1) * 2 : (TH * 2 - j) * 2; c.fillRect(u - w, v + j, w * 2, 1); } } if (line) { c.fillStyle = line; for (let j = 0; j < TH; j++) for (const q of [-1, 1]) { const o = (j + 1) * 2; c.fillRect(u + (q < 0 ? -o : o - 2), v + j, 2, 1); c.fillRect(u + (q < 0 ? -o : o - 2), v + TH * 2 - 1 - j, 2, 1); } } }
   function hoop(x, y, r, colour, fill, thick = 1) { const [u, v] = at(x, y), rx = Math.max(2, r * TW * 1.41), ry = rx / 2; if (fill) { c.fillStyle = fill; for (let j = -Math.floor(ry); j <= ry; j++) { const w = Math.round(rx * Math.sqrt(1 - (j / ry) ** 2)); c.fillRect(u - w, v + j, w * 2, 1); } } c.fillStyle = colour; const n = Math.ceil(rx * 7); for (let i = 0; i < n; i++) { const a = (i / n) * 6.2832; c.fillRect(Math.round(u + Math.cos(a) * rx), Math.round(v + Math.sin(a) * ry), thick, thick); } }
 
   const art = (i) => (typeof i === 'string' ? i : G.GUESTS[i].art);
@@ -158,7 +159,7 @@
   }
   function facing(p) { if (p.pose) return !!p.lefty; if (p.mode === 'mow' && p.going) return heading(...p.going)[0] < 0; if (swing(p)) return stance(p).lefty; const w = p.way && p.way[0]; if (p.mode === 'walk' && w) { const d = heading(w[0] - p.x, w[1] - p.y)[0]; if (Math.abs(d) > 1) p.left2 = d < 0; } return p.mode === 'walk' ? p.left2 : p.mode === 'sit' && p.seat ? iso(p.x, p.y)[0] > iso(...G.middle(p.seat.item))[0] + 1 : false; }
   /** Where a golfer stands to a ball, whichever side you are looking from. */
-  function stance(p) { const h = now?.holes.find((q) => q.id === p.hole); if (!h) return { x: p.x, y: p.y, lefty: !!p.lefty }; const c = mid(h.cup), lefty = heading(c[0] - p.ball[0], c[1] - p.ball[1])[0] < -0.5, o = lefty ? 0.2 : -0.2, [a, b] = V(...p.ball), [x, y] = U(a + o, b - o); return { x, y, lefty }; }
+  function stance(p) { const h = now?.holes.find((q) => q.id === p.hole); if (!h) return { x: p.x, y: p.y, lefty: !!p.lefty }; const c = mid(h.cup), lefty = heading(c[0] - p.ball[0], c[1] - p.ball[1])[0] < -0.5, o = lefty ? 0.15 : -0.15, [a, b] = V(...p.ball), [x, y] = U(a + o, b - o); return { x, y, lefty }; }
   let now = null;
 
   /** cam = { x, y, z } with z the size of one pixel on screen; extra = what the app wants drawn on top. */
@@ -175,10 +176,10 @@
     // Worn turf: bare patches between tee and flag, more of them the longer it is left
     for (const h of s.holes) for (let i = 0; i < ((h.wear || 0) - 12) / 1.6; i++) { const t = noise(i, h.id, 21), o = (noise(i, h.id, 22) - 0.5) * 2.6, a = G.pointOn(h, t - 0.02), b = G.pointOn(h, t + 0.02), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, x = (a[0] + b[0]) / 2 - ((b[1] - a[1]) / l) * o, y = (a[1] + b[1]) / 2 + ((b[0] - a[0]) / l) * o, k = G.kindAt(s, x, y); if (k !== 'fairway' && k !== 'green') continue; const [u, v] = at(x, y); c.fillStyle = '#a8914a'; c.fillRect(u - 3, v - 1, 7, 2); c.fillRect(u - 1, v - 2, 4, 4); c.fillStyle = '#8a6f38'; c.fillRect(u - 1, v, 3, 1); }
     // Glints on the ponds
-    c.fillStyle = '#c9f1ff'; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (s.grid[y * N + x] === 'pond') { const [u, v] = atTile(x, y); if (u < -30 || v < -30 || u > lw + 30 || v > lh) continue; const f = (beat + Math.floor(noise(x, y, 6) * 6)) % 6; if (f < 3) { c.fillRect(u - 9 + f, v + 11, 5, 1); c.fillRect(u + 3 + f, v + 16, 4, 1); } }
+    c.fillStyle = '#c9f1ff'; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (s.grid[y * N + x] === 'pond') { const [u, v] = atTile(x, y); if (u < -30 || v < -30 || u > lw + 30 || v > lh) continue; const f = (beat + Math.floor(noise(x, y, 6) * 6)) % 6; if (f < 3) { c.fillRect(u - 11 + f, v + 15, 6, 1); c.fillRect(u + 4 + f, v + 21, 5, 1); } }
     for (let p = 0; p < 9; p++) if (!s.plots[p]) { const x = (p % 3) * PLOT, y = Math.floor(p / 3) * PLOT, e = 0.2, q = PLOT - 0.2; dots([at(x + e, y + e), at(x + q, y + e), at(x + q, y + q), at(x + e, y + q), at(x + e, y + e)], extra.plot === p ? '#ffe36a' : '#f4e9c4', 6, 4, extra.plot === p ? 2 : 1); }
     if (extra.next) { const [a, b] = extra.next; dots([at(0, 0), at(0, -b), at(a, -b), at(a, 0), at(0, 0)], '#ffe36a', 6, 4, 2); }
-    if (extra.grid) for (let y = extra.indoors ? -DEEP : 0; y < (extra.indoors ? 0 : N); y++) for (let x = 0; x < N; x++) if (extra.indoors ? G.inHall(s, x, y) : G.owned(s, x, y)) { const [u, v] = atTile(x, y); if (u < -24 || v < -24 || u > lw + 24 || v > lh) continue; if (rough(x, y)) { const q = corners(x, y); dots([q[3], q[0], q[1]], '#1c2b2b38', 2, 2); continue; } c.fillStyle = '#1c2b2b38'; for (let j = 0; j < 12; j += 2) { c.fillRect(u - j * 2 - 2, v + j, 2, 1); c.fillRect(u + j * 2, v + j, 2, 1); } }
+    if (extra.grid) for (let y = extra.indoors ? -DEEP : 0; y < (extra.indoors ? 0 : N); y++) for (let x = 0; x < N; x++) if (extra.indoors ? G.inHall(s, x, y) : G.owned(s, x, y)) { const [u, v] = atTile(x, y); if (u < -TW || v < -TW || u > lw + TW || v > lh) continue; if (rough(x, y)) { const q = corners(x, y); dots([q[3], q[0], q[1]], '#1c2b2b38', 2, 2); continue; } c.fillStyle = '#1c2b2b38'; for (let j = 0; j < TH; j += 2) { c.fillRect(u - j * 2 - 2, v + j, 2, 1); c.fillRect(u + j * 2, v + j, 2, 1); } }
     for (const t of extra.tiles || []) diamond(t.x, t.y, t.fill, t.line);
     for (const l of extra.lines || []) dots((hills ? l.points.flatMap((p, i) => { const q = l.points[i - 1]; if (!q || l.points.length > 20) return [p]; const n = Math.max(1, Math.ceil(Math.hypot(p[0] - q[0], p[1] - q[1]) * 2)); return Array.from({ length: n }, (_, k) => [q[0] + ((p[0] - q[0]) * (k + 1)) / n, q[1] + ((p[1] - q[1]) * (k + 1)) / n]); }) : l.points).map((p) => at(...p)), l.colour, l.on || 1, l.off || 0, l.thick || 1, l.edge);
     if (extra.slope) { const { cup, tilt } = extra.slope, m = Math.hypot(...tilt) || 1, len = 3 + Math.round(m * 55), step = Math.floor(time * 6); for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) { const x = cup[0] + a * 0.52, y = cup[1] + b * 0.52; if (G.lieAt(s, x, y) !== 'green' || (!a && !b)) continue; const [du, dv] = heading(tilt[0] / m, tilt[1] / m), h = Math.hypot(du, dv), [u, v] = at(x, y), q = step % 4, p = [Math.round(u + (du / h) * (q - 2)), Math.round(v + (dv / h) * (q - 2))], e = [Math.round(p[0] + (du / h) * len), Math.round(p[1] + (dv / h) * len)]; dots([p, e], '#3d8f3a'); c.fillStyle = '#1f6b33'; c.fillRect(e[0] - 1, e[1] - 1, 2, 2); } }
@@ -249,7 +250,7 @@
   function heatmap(s, kind) {
     const key = `${kind}|${R}|${s.rev}|${kind === 'height' ? '' : `${Math.floor(s.clock * 40)}|${s.month}`}`; if (key === warmKey) return; warmKey = key; wc.clearRect(0, 0, GW, GH);
     if (kind === 'height') return contours(s); const data = kind === 'beauty' ? G.scenic(s) : s.heat[kind], top = [...data].map(Math.abs).filter((n) => n > 0.01).sort((a, b) => a - b), most = top[Math.floor(top.length * 0.95)] || 1, ramp = kind === 'joy' || kind === 'land' ? (t) => (t > 0 ? ['#d8f5a0', '#8be05a', '#3fbf4a', '#1f8f3f'] : ['#ffd9a0', '#ff9d5a', '#ef5a3a', '#b02a22'])[Math.min(3, Math.floor(Math.abs(t) * 4))] : kind === 'beauty' ? (t) => ['#dff2ff', '#a8d4ff', '#a78bf0', '#e05ad0'][Math.min(3, Math.floor(t * 4))] : (t) => ['#fff2a8', '#ffd23a', '#ff8f2a', '#e0341f'][Math.min(3, Math.floor(t * 4))];
-    for (let i = 0; i < data.length; i++) { const n = data[i] / most; if (Math.abs(n) < 0.03) continue; const [a, b] = VT(i % N, Math.floor(i / N)), [u, v] = isoV(a, b); wc.fillStyle = ramp(Math.max(-0.99, Math.min(0.99, n))); for (let j = 0; j < 24; j++) { const w = j < 12 ? (j + 1) * 2 : (24 - j) * 2; wc.fillRect(u + OX - w, v + OY + j, w * 2, 1); } }
+    for (let i = 0; i < data.length; i++) { const n = data[i] / most; if (Math.abs(n) < 0.03) continue; const [a, b] = VT(i % N, Math.floor(i / N)), [u, v] = isoV(a, b); wc.fillStyle = ramp(Math.max(-0.99, Math.min(0.99, n))); for (let j = 0; j < TH * 2; j++) { const w = j < TH ? (j + 1) * 2 : (TH * 2 - j) * 2; wc.fillRect(u + OX - w, v + OY + j, w * 2, 1); } }
   }
   /** Height as a surveyor draws it: a line for every step, and deeper colour the higher the land. */
   function contours(s) {
@@ -284,18 +285,19 @@
   function icon(canvas, k, s) { const was = R; face4(0); try { paintIcon(canvas, k, s); } finally { face4(was); } }
   function paintIcon(canvas, k, s) {
     if (KINDS[k].shape) { canvas.width = 52; canvas.height = 40; canvas.getContext('2d').drawImage(MOUND(KINDS[k].shape).im, 0, 0); return; }
-    if (KINDS[k].hall) {
-      const t = G.piece(k), px = t.im.getContext('2d').getImageData(0, 0, t.w, t.h).data; let x0 = t.w, y0 = t.h, x1 = 0, y1 = 0; for (let y = 0; y < t.h; y++) for (let x = 0; x < t.w; x++) if (px[(y * t.w + x) * 4 + 3] > 200) { x0 = Math.min(x0, x); x1 = Math.max(x1, x + 1); y0 = Math.min(y0, y); y1 = Math.max(y1, y + 1); }
+    if (KINDS[k].hall || KINDS[k].group === 'Shops') {
+      const t = KINDS[k].hall ? G.piece(k) : G.thing(k, season(s), 1), px = t.im.getContext('2d').getImageData(0, 0, t.w, t.h).data; let x0 = t.w, y0 = t.h, x1 = 0, y1 = 0; for (let y = 0; y < t.h; y++) for (let x = 0; x < t.w; x++) if (px[(y * t.w + x) * 4 + 3] > 200) { x0 = Math.min(x0, x); x1 = Math.max(x1, x + 1); y0 = Math.min(y0, y); y1 = Math.max(y1, y + 1); }
       const n = x1 - x0 <= 52 && y1 - y0 <= 40 ? 1 : 2; canvas.width = 52 * n; canvas.height = 40 * n; canvas.getContext('2d').drawImage(t.im, x0, y0, x1 - x0, y1 - y0, Math.round((52 * n - x1 + x0) / 2), Math.round((40 * n - y1 + y0) / 2), x1 - x0, y1 - y0); return;
     }
-    const q = canvas.getContext('2d'); canvas.width = 52; canvas.height = 40; const h = THUMB[k] || 0; q.drawImage(swatch(k, s), 2, 14 + (h ? 2 : -4)); if (SHOPS(k)) { const t = G.thing(k, season(s), 1); q.drawImage(t.im, 26 - t.ox, 27 - t.oy + h); }
+    const q = canvas.getContext('2d'); canvas.width = 52; canvas.height = 40; const h = THUMB[k] || 0; q.drawImage(swatch(k, s), 2, 14 + (h ? 2 : -4)); if (SHOPS(k)) { const t = G.thing(k, season(s), 1), z = WIDE.has(k) ? 0.75 : 1; q.imageSmoothingEnabled = false; q.drawImage(t.im, 26 - t.ox * z, 27 - t.oy * z + h, t.w * z, t.h * z); }
   }
   const MOUND = (by) => G.bake(`mound${by}`, () => { const p = new G.Px(52, 40, 26, 25), t = TURF.Summer; for (let x = -19; x <= 19; x++) { const h = by > 0 ? Math.round(12 * Math.cos((x / 19) * 1.57) ** 1.3) : 0; for (let y = -h; y <= Math.round((19 - Math.abs(x)) / 2.4); y++) p.set(x, y, y === -h ? '#b5f06a' : x < -4 - y / 2 ? t[0] : x < 8 ? t[1] : t[2]); } if (by < 0) for (let x = -14; x <= 14; x++) for (let y = -6; y <= Math.round((14 - Math.abs(x)) / 2); y++) if (Math.abs(x) + Math.abs(y) * 2 < 15) p.set(x, y, y < -2 ? '#8f5c32' : '#4a8f33'); const s = by > 0 ? 1 : -1, y0 = by > 0 ? -23 : -12; for (let j = 0; j < 5; j++) p.rect(-j, y0 + (s > 0 ? j : -j), j * 2 + 1, 1, '#fffaf0'); p.rect(-1, y0 + (s > 0 ? 5 : -9), 3, 5, '#fffaf0'); return p.outline(); });
+  const WIDE = new Set(['flowers', 'heather', 'hedge', 'reeds']); // drawn to the size of a tile
   const THUMB = { pine: 9, maple: 7, birch: 9, ginkgo: 9, hedge: 1, reeds: 1, lantern: 5, bell: 7, vending: 2, restroom: 5, cafe: 4, proshop: 6, restaurant: 6, lodge: 12, bench: 0, flowers: 0, heather: 0, rock: 0 };
   const swatches = new Map();
   function swatch(k, s) {
     const key = `${s.site}|${k}|${season(s)}`; if (swatches.has(key)) return swatches.get(key); const g = { ...s, still: true, holes: [], grid: Array(N * N).fill('rough'), plots: Array(9).fill(1) }; if (!SHOPS(k)) g.grid[5 * N + 5] = k; const im = document.createElement('canvas'); im.width = 48; im.height = 24; const q = im.getContext('2d'), d = (survey(g), q.createImageData(48, 24)), o = new Uint32Array(d.data.buffer);
-    for (let j = 0; j < 24; j++) for (let i = 0; i < 48; i++) { const px = i - 24, py = j + 120, [x, y] = unIso(px + 0.5, py + 0.5); // the tile at 5, 5
+    for (let j = 0; j < 24; j++) for (let i = 0; i < 48; i++) { const px = Math.floor(((i - 24) * TW) / 24), py = Math.floor((j * TH) / 12) + TH * 10, [x, y] = unIso(px + 0.5, py + 0.5); // the tile at 5, 5
       if (Math.floor(x) === 5 && Math.floor(y) === 5) o[j * 48 + i] = ink(pixel(g, px, py, landOf(s), turfOf(s))); } q.putImageData(d, 0, 0); swatches.set(key, im); return im;
   }
   function face(canvas, i) { canvas.width = 24; canvas.height = 24; const sp = G.golfer(art(i), typeof i === 'string' && !i.startsWith('rival') ? 'idle' : 'stand', true), b = G.BODIES[art(i)], w = b.art.trim().split('\n'); canvas.getContext('2d').drawImage(sp.im, 12 - sp.ox + b.legs - Math.round(w[0].length / 2), 3 - (sp.oy - 5 - w.length)); }

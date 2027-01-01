@@ -162,7 +162,7 @@
     });
     return { lev, calm, full, art, gone };
   });
-  const out = { level: 0, edge: 99, gx: 0, gy: 0 }, wx = [0, 0, 0], wy = [0, 0, 0], dx = [0, 0, 0], dy = [0, 0, 0], near = new Int32Array(9), F = [0, 0, 0], A = [0, 0, 0];
+  const out = { level: 0, edge: 99, gx: 0, gy: 0, safe: 9 }, wx = [0, 0, 0], wy = [0, 0, 0], dx = [0, 0, 0], dy = [0, 0, 0], near = new Int32Array(9), F = [0, 0, 0], A = [0, 0, 0];
   const weigh = (w, d, f) => { w[0] = 0.25 * (1 - f) * (1 - f); w[1] = 0.375 - 0.5 * (f - 0.5) * (f - 0.5); w[2] = 0.25 * f * f; d[0] = -0.5 * (1 - f); d[1] = 0.5 - f; d[2] = 0.5 * f; if (f < 0.5) { w[0] += 0.25 - f / 2; w[1] += 0.25 + f / 2; d[0] -= 0.5; d[1] += 0.5; } else { w[1] += 0.75 - f / 2; w[2] += f / 2 - 0.25; d[1] -= 0.5; d[2] += 0.5; } };
   const blend = (v) => { F[0] = F[1] = F[2] = 0; for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) { const c = near[j * 3 + i]; if (c < 0 || !v[c]) continue; F[0] += v[c] * wx[i] * wy[j]; F[1] += v[c] * dx[i] * wy[j]; F[2] += v[c] * wx[i] * dy[j]; } };
   /** How far inside the drawn outline of a level a point is, less whatever has been taken out of it by hand. */
@@ -173,17 +173,17 @@
   const say = (l, edge, gx, gy) => { out.level = l; out.edge = edge; out.gx = gx; out.gy = gy; return out; };
   /** What the ground is at a point: its level, pixels to where that level ends, and the way in from there. */
   function soil(s, x, y) {
-    out.level = 0; out.edge = 99; const X = Math.floor(x), Y = Math.floor(y), { lev, calm, full, art, gone } = plain(s), far = s.still ? 0 : DRIFT; if (Y < -2 || X < -2 || X > N + 1 || Y > N + 1) return out; if (inside(X, Y) && calm[Y * N + X]) { out.level = lev[Y * N + X]; return out; }
+    out.level = 0; out.edge = 99; out.safe = 9; const X = Math.floor(x), Y = Math.floor(y), { lev, calm, full, art, gone } = plain(s), far = s.still ? 0 : DRIFT; if (Y < -2 || X < -2 || X > N + 1 || Y > N + 1) return out; if (inside(X, Y) && calm[Y * N + X]) { out.level = lev[Y * N + X]; return out; }
     const u = x + drift(wave[0], x, y) * far, v = y + drift(wave[1], x, y) * far, a = Math.floor(u), b = Math.floor(v); weigh(wx, dx, u - a); weigh(wy, dy, v - b); let most = art[1] || art[0] ? 2 : 0;
     for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) { const p = Math.max(0, Math.min(N - 1, a + i - 1)), q = b + j - 1, n = q < 0 ? -1 : Math.min(N - 1, q) * N + p; near[j * 3 + i] = n; if (n >= 0 && lev[n] > most) most = lev[n]; }
-    let collar = -9, cx = 0, cy = 0;
+    let collar = -9, cx = 0, cy = 0, top = -9; // top: how close the nearest level above this one comes
     for (let l = most; l > 0; l--) {
       blend(full[l - 1]); const m = Math.hypot(F[1], F[2]); let best = F[0] - 0.5, gx = F[1], gy = F[2], edge = m > 0.05 ? (best / m) * 24 : 99;
       if (l < 3 && art[l - 1]) { drawn(art[l - 1], gone[l - 1], x, y); if (A[0] > best) { best = A[0]; gx = A[1]; gy = A[2]; edge = best * 24; } if (l === 2) { collar = A[0] + COLLAR; cx = A[1]; cy = A[2]; } }
       if (l === 1 && collar > best) { best = collar; gx = cx; gy = cy; edge = best * 24; }
-      if (best >= 0) return say(l, edge, gx, gy);
+      if (best >= 0) { out.safe = Math.min(best, -top); return say(l, edge, gx, gy); } if (best > top) top = best;
     }
-    return out;
+    out.safe = -top; return out;
   }
   /** What a ball is lying on. Anything standing on a tile still fills it. */
   function lieAt(s, x, y) { const k = G.kindAt(s, x, y); return k === 'rough' || (LEVEL[k] && k !== 'bridge') ? NAMES[soil(s, x, y).level] : k; }

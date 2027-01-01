@@ -14,7 +14,7 @@
   let w = G.world(s), speed = 1, tool = 'look', group = 'Course', tab = null, pick = null, play = null, undo = [], time = 0, turn = 0, area = false, stamp = null, lens = null, mapOn = innerHeight > 620, toMap = null, sketch = null, shelf = null;
   let size = [0, 0, 1], hover = null, tee = null, moving = null, press = null, sound = read(`${SAVE}-sound`) !== 'off';
   const cam = { x: 0, y: 0, z: 1 }, want = { x: 0, y: 0, z: 1 }, keys = new Set();
-  const ratio = () => devicePixelRatio || 1, home = () => { want.z = Math.max(2, Math.round((innerWidth * ratio()) / 850)) / ratio(); want.x = Math.max(60, Math.min(130, innerWidth * 0.09)); want.y = innerHeight / 2 / want.z - G.hallSize(s)[1] * 12 - 46; }; // the clubhouse at the top
+  const ratio = () => devicePixelRatio || 1, home = () => { want.z = Math.max(2, Math.round((innerWidth * ratio()) / 850)) / ratio(); want.x = Math.max(80, Math.min(180, innerWidth * 0.125)); want.y = innerHeight / 2 / want.z - G.hallSize(s)[1] * G.TH - 58; }; // the clubhouse at the top
   const indoors = () => !!(KINDS[tool]?.hall || moving?.item);
   home(); Object.assign(cam, want);
 
@@ -492,7 +492,7 @@
   const room = () => (bent() && bent() !== G.natural(s.you) ? 0.7 : 1);
   const targetPoint = (far = play.far) => [play.from[0] + Math.cos(play.angle) * far, play.from[1] + Math.sin(play.angle) * far];
   function frame() {
-    const putt = lieOf() === 'green', t = targetPoint(Math.min(play.far, 8)), [x, y] = iso((play.from[0] + t[0]) / 2, (play.from[1] + t[1]) / 2), z = putt ? Math.max(3, Math.min(6, Math.floor(innerHeight / 165))) : Math.max(1, Math.min(4, Math.floor(Math.min((innerWidth * 0.75) / (Math.min(play.far, 8) * 24 + 90), (innerHeight * 0.5) / (Math.min(play.far, 8) * 15 + 50)))));
+    const putt = lieOf() === 'green', t = targetPoint(Math.min(play.far, 8)), [x, y] = iso((play.from[0] + t[0]) / 2, (play.from[1] + t[1]) / 2), z = putt ? Math.max(3, Math.min(6, Math.floor(innerHeight / 165))) : Math.max(1, Math.min(4, Math.floor(Math.min((innerWidth * 0.75) / (Math.min(play.far, 8) * G.TW + 90), (innerHeight * 0.5) / (Math.min(play.far, 8) * G.TH * 1.25 + 50)))));
     want.x = x; want.y = y + 60 / z; want.z = z;
   }
   const feet = (d) => `${Math.max(1, Math.round(d * 20))} ft`, yards = (d) => `${Math.round(d * 30)} yards`;

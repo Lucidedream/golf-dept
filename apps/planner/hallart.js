@@ -1,13 +1,13 @@
 // Clubhouse sprites: roofless stalls, furniture, walls and the porch. Each piece is centred on its own floor space.
 (() => {
-  const G = globalThis.G, { Px, INK, noise, spot: at, house, shadow, leafy, bake, KINDS } = G;
-  const sheet = (w, h = 1, tall = 56) => { const H = (w + h) * 12 + tall; return new Px((w + h) * 24 + 40, H, (w + h) * 12 + 20, H - (w + h) * 6 - 8); };
-  const blob = (p, x, y, z, c, r = 2) => { const [u, v] = at(x, y, z); p.rect(u - r - 1, v - r * 2, r * 2 + 2, r * 2, INK).rect(u - r, v - r * 2 - 1, r * 2, r * 2 + 1, INK).rect(u - r, v - r * 2, r * 2, r * 2 - 1, c).rect(u - r, v - r * 2, 1, 1, '#ffffff'); };
+  const G = globalThis.G, { roomy, TW, TH, Px, INK, noise, spot: at, house, shadow, leafy, bake, KINDS } = G;
+  const sheet = (w, h = 1, tall = 56) => { const H = (w + h) * TH + tall; return new Px((w + h) * TW + 40, H, ((w + h) * TW) / 2 + 20, H - ((w + h) * TH) / 2 - 8); };
+  const blob = (p, x, y, z, c, r = 3) => { const [u, v] = at(x, y, z); p.rect(u - r - 1, v - r * 2, r * 2 + 2, r * 2, INK).rect(u - r, v - r * 2 - 1, r * 2, r * 2 + 1, INK).rect(u - r, v - r * 2, r * 2, r * 2 - 1, c).rect(u - r, v - r * 2, 1, 1, '#ffffff'); };
   const spread = (w, n, f) => { for (let i = 0; i < n; i++) f(-w / 2 + 0.16 + ((w - 0.3) * (i + 0.5)) / n, i); };
 
   /** A market stall with no roof, so you can see what it sells. */
   function stall(w, c, goods, back) {
-    const p = sheet(w), q = house(p), x0 = -w / 2 + 0.05, x1 = w / 2 - 0.05, y0 = -0.45, y1 = 0.38, [lit, mid, dark] = c.frame, h = 1.3;
+    const p = sheet(w), q = house(p), x0 = -w / 2 + 0.08, x1 = w / 2 - 0.08, y0 = -0.43, y1 = 0.37, [lit, mid, dark] = c.frame, h = 1.3;
     shadow(p, 3, 5, w * 22 + 4, w * 5 + 6); q.top(x0, y0, x1, y1, 0.02, c.floor || '#d8b88a');
     q.right(x0, y0, y1, 0, h - 0.1, c.shade).left(x0, x1, y0, 0, h - 0.1, c.wall); back?.(p, q);
     q.box(x1 - 0.08, y0, x1, y0 + 0.08, h - 0.1, mid, dark); q.box(x0 + 0.03, 0.08, x1 - 0.02, y1, 0.44, c.front, c.side, c.top || '#fff3d6'); goods(p, q);
@@ -21,12 +21,12 @@
   const plate = (p, x, y, z, food) => { const [u, v] = at(x, y, z); p.oval(u, v, 6, 3, '#9fb0b8').oval(u, v - 1, 5, 2, '#ffffff'); p.rect(u - 2, v - 3, 4, 2, food).rect(u - 9, v - 1, 1, 3, '#8f9ba3').rect(u + 8, v - 1, 1, 3, '#8f9ba3'); };
   const SHOW = {
     soda() {
-      const p = sheet(1), q = house(p); shadow(p, 2, 4, 23, 9); q.box(-0.36, -0.32, 0.36, 0.3, 1.5, '#2f8fd6', '#1d5f9c', '#9ad8f7').left(-0.28, 0.16, 0.3, 0.52, 1.36, '#eaf7ff');
-      for (let r = 0; r < 3; r++) for (let i = 0; i < 3; i++) { const [u, v] = at(-0.2 + i * 0.14, 0.3, 0.64 + r * 0.25); p.rect(u - 1, v - 3, 2, 4, ['#e2452e', '#ffb92e', '#2f9150', '#b96fc4'][(i + r) % 4]); }
-      q.left(-0.22, 0.1, 0.3, 0.14, 0.34, INK).left(0.22, 0.3, 0.3, 0.7, 1.2, '#ffd84a'); return p;
+      const p = sheet(1), q = house(p); shadow(p, 2, 3, 17, 7); q.box(-0.24, -0.2, 0.24, 0.2, 1.3, '#2f8fd6', '#1d5f9c', '#9ad8f7').left(-0.19, 0.11, 0.2, 0.45, 1.18, '#eaf7ff');
+      for (let r = 0; r < 3; r++) for (let i = 0; i < 3; i++) { const [u, v] = at(-0.13 + i * 0.09, 0.2, 0.55 + r * 0.22); p.rect(u - 1, v - 3, 2, 4, ['#e2452e', '#ffb92e', '#2f9150', '#b96fc4'][(i + r) % 4]); }
+      q.left(-0.15, 0.07, 0.2, 0.12, 0.3, INK).left(0.15, 0.2, 0.2, 0.6, 1.02, '#ffd84a'); return p;
     },
     cone: () => stall(1, { frame: ['#a5e6f7', '#5cbfe0', '#2f8fb8'], wall: '#eefaff', shade: '#cfeaf5', front: '#ffffff', side: '#cfdfe8', awning: ['#ffffff', '#ff8fb8'] }, (p) => {
-      spread(1, 4, (x, i) => blob(p, x, 0.2, 0.44, ['#ff8fb8', '#fff3d6', '#8f5c32', '#9be04f'][i])); const [u, v] = at(-0.05, -0.2, 0.9); p.poly([[u - 5, v], [u + 5, v], [u, v + 12]], '#e0a050').oval(u, v - 4, 6, 5, INK).oval(u, v - 4, 5, 4, '#ff8fb8').rect(u - 3, v - 7, 2, 2, '#ffe2ee');
+      spread(1, 4, (x, i) => blob(p, x, 0.2, 0.44, ['#ff8fb8', '#fff3d6', '#8f5c32', '#9be04f'][i])); const [u, v] = at(-0.05, -0.2, 0.9); p.poly([[u - 6, v], [u + 6, v], [u, v + 14]], '#e0a050').oval(u, v - 5, 8, 7, INK).oval(u, v - 5, 7, 6, '#ff8fb8').rect(u - 4, v - 9, 3, 2, '#ffe2ee');
     }),
     bakery: () => stall(1, { frame: ['#d69a5c', '#a8703a', '#7a4a24'], wall: '#f4deb0', shade: '#e0c08a', front: '#c98a4e', side: '#99622f', awning: ['#fff3d6', '#f0a03a'] }, (p) => spread(1, 4, (x, i) => blob(p, x, 0.18 + (i % 2) * 0.08, 0.44, ['#e0a050', '#c47a34', '#f4c878', '#d08a3e'][i], i % 2 ? 2 : 3)), (p, q) => { shelf(q, 1, 0.72); spread(1, 3, (x) => blob(p, x, -0.34, 0.74, '#d08a3e')); }),
     florist: () => stall(1, { frame: ['#ffc2d8', '#ec7fa6', '#b8507a'], wall: '#f2ffe2', shade: '#d3eec0', front: '#63bd6a', side: '#2f8a4c', awning: ['#ffffff', '#63bd6a'] }, (p) => spread(1, 5, (x, i) => { const [u, v] = at(x, 0.22, 0.44); p.rect(u - 2, v - 4, 4, 5, '#2f8a4c'); blob(p, x, 0.2, 0.6, PINKS[i]); }), (p, q) => { shelf(q, 1, 0.66); spread(1, 4, (x, i) => blob(p, x, -0.34, 0.7, PINKS[(i + 2) % 5])); }),
@@ -41,7 +41,7 @@
     statue() { const p = sheet(1, 1, 70), q = house(p); shadow(p, 2, 4, 23, 9); q.box(-0.36, -0.36, 0.36, 0.36, 0.18, '#dfe8ec', '#9fb0b8', '#f4f8fa').box(-0.27, -0.27, 0.27, 0.27, 0.62, '#c8d2d6', '#8f9ba3', '#eaf0f2', 0.18).left(-0.17, 0.17, 0.27, 0.3, 0.48, '#ffd84a'); const g = G.golferPx('Caddie', 'thru'), [, v] = at(0, 0, 0.62), tone = ['#3a2416', '#6e431f', '#a8702e', '#d6a04a', '#f4d488']; for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) { const d = g.d[y * g.w + x]; if (d) { const l = ((d & 255) * 0.3 + ((d >> 8) & 255) * 0.59 + ((d >> 16) & 255) * 0.11) / 255; p.set(x - g.ox, y - g.oy + v + 1, tone[Math.min(4, Math.floor(l * 5))]); } } return p; },
     piano() { const p = sheet(2, 1, 50), q = house(p); shadow(p, 2, 4, 38, 13); q.box(-0.8, -0.4, 0.8, 0, 1.05, '#4a2c22', '#2f1a14', '#8a5a44').left(-0.7, 0.7, 0, 0.62, 0.95, '#63391c').box(-0.8, 0, 0.8, 0.24, 0.5, '#4a2c22', '#2f1a14', '#fffaf0'); for (let i = 0; i < 15; i++) { const a = at(-0.74 + i * 0.105, 0.02, 0.5); p.rect(a[0], a[1], 1, i % 7 === 2 || i % 7 === 6 ? 2 : 3, INK); } const [u, v] = at(0, 0, 0.78); p.rect(u - 6, v - 7, 12, 8, '#fffaf0').rect(u - 4, v - 5, 8, 1, INK).rect(u - 4, v - 2, 6, 1, INK); return p; },
     fountain(n) {
-      const p = sheet(2, 2, 56), ring = (y, rx, ry, c) => p.oval(0, y, rx, ry, c); shadow(p, 2, 6, 42, 20); ring(4, 40, 20, INK); ring(3, 39, 19, '#8f9ba3'); ring(-1, 39, 19, INK); ring(-1, 38, 18, '#eaf0f2'); ring(-1, 33, 15, INK); ring(0, 32, 14, (i, j) => (noise(i >> 2, j + n * 3, 4) > 0.72 ? '#a5e6f7' : '#3e9dd0'));
+      const p = sheet(2, 2, 56), ring = (y, rx, ry, c) => p.oval(0, y, rx, ry, c); shadow(p, 2, 6, 54, 26); ring(4, 52, 26, INK); ring(3, 51, 25, '#8f9ba3'); ring(-1, 51, 25, INK); ring(-1, 50, 24, '#eaf0f2'); ring(-1, 44, 20, INK); ring(0, 43, 19, (i, j) => (noise(i >> 2, j + n * 3, 4) > 0.72 ? '#a5e6f7' : '#3e9dd0'));
       p.rect(-5, -24, 10, 26, INK).rect(-4, -24, 8, 25, '#c8d2d6').rect(2, -24, 2, 25, '#8f9ba3'); ring(-23, 16, 7, INK); ring(-24, 15, 6, '#eaf0f2'); ring(-24, 12, 4, '#58b7e8'); p.rect(-2, -38, 4, 14, '#dff6ff'); blob(p, 0, 0, 1.8, '#ffffff');
       for (let i = 0; i < 26; i++) { const t = (noise(i, 1) + n / 3) % 1, side = i % 2 ? 1 : -1, x = side * (3 + t * (10 + noise(i, 2) * 12)), y = -38 + t * t * 36 + noise(i, 3) * 4; p.rect(x, y, 1, 3, i % 3 ? '#dff6ff' : '#8fd8f4'); } return p;
     },
@@ -74,20 +74,20 @@
   function piece(k, flip, n = 0) { const s = bake(`hall${k}${n}`, () => SHOW[k](n)); if (!flip) return s; const key = k + n; if (!flipped.has(key)) flipped.set(key, turned(s)); return flipped.get(key); }
 
   // ---- The building. One wall sprite per tile, set on the middle of that tile's edge.
-  const CREAM = '#fff3d6', SHADE = '#dcc49a', TRIM = ['#63c068', '#2f9150', '#1c6a3b'], HIGH = 1.6;
+  const CREAM = '#fff3d6', SHADE = '#dcc49a', TRIM = ['#63c068', '#2f9150', '#1c6a3b'], HIGH = 2.1;
   const wall = (side) => bake(`wall-${side}`, () => {
-    const p = new Px(60, 72, 30, 54), q = house(p);
-    if (side === 'backY') { q.left(-0.5, 0.5, 0, 0.22, HIGH, 'glass', null).left(-0.5, 0.5, 0, 0, 0.22, CREAM).left(-0.5, 0.5, 0, HIGH - 0.12, HIGH, TRIM[1]).left(-0.5, -0.42, 0, 0, HIGH, '#ffffff'); p.line(at(-0.2, 0, 1.2), at(0.1, 0, 0.5), 'gleam').line(at(-0.1, 0, 1.2), at(0.2, 0, 0.5), 'gleam'); }
-    if (side === 'backX') { q.right(0, -0.5, 0.5, 0.22, HIGH, 'glass', null).right(0, -0.5, 0.5, 0, 0.22, SHADE).right(0, -0.5, 0.5, HIGH - 0.12, HIGH, TRIM[2]).right(0, -0.5, -0.42, 0, HIGH, '#e6ecee'); p.line(at(0, 0.2, 1.2), at(0, -0.1, 0.5), 'gleam'); }
+    const p = roomy(60, 84, 30, 66), q = house(p);
+    if (side === 'backY') { q.left(-0.5, 0.5, 0, 0.22, HIGH, 'glass', null).left(-0.5, 0.5, 0, 0, 0.22, CREAM).left(-0.5, 0.5, 0, HIGH - 0.12, HIGH, TRIM[1]).left(-0.5, -0.42, 0, 0, HIGH, '#ffffff'); p.line(at(-0.2, 0, 1.7), at(0.1, 0, 0.6), 'gleam').line(at(-0.1, 0, 1.7), at(0.2, 0, 0.6), 'gleam'); }
+    if (side === 'backX') { q.right(0, -0.5, 0.5, 0.22, HIGH, 'glass', null).right(0, -0.5, 0.5, 0, 0.22, SHADE).right(0, -0.5, 0.5, HIGH - 0.12, HIGH, TRIM[2]).right(0, -0.5, -0.42, 0, HIGH, '#e6ecee'); p.line(at(0, 0.2, 1.7), at(0, -0.1, 0.6), 'gleam'); }
     if (side === 'frontY') q.left(-0.5, 0.5, 0, 0, 0.34, CREAM).top(-0.5, -0.12, 0.5, 0, 0.34, TRIM[0]).left(-0.5, 0.5, 0, 0.1, 0.14, '#ecd9b0', null);
     if (side === 'frontX') q.right(0, -0.5, 0.5, 0, 0.34, SHADE).top(-0.12, -0.5, 0, 0.5, 0.34, TRIM[0]).right(0, -0.5, 0.5, 0.1, 0.14, '#c9ae80', null);
     return p;
   });
   const mirrored = (key, make) => (turn) => { const s = make(); if (!turn) return s; if (!flipped.has(key)) flipped.set(key, turned(s)); return flipped.get(key); };
-  const gate = mirrored('gate', () => bake('gate', () => { const p = new Px(120, 90, 60, 56), q = house(p); for (const x of [-1.06, 0.94]) q.box(x, -0.12, x + 0.12, 0, 1.35, '#ffffff', '#c8d2d6'); q.box(-1.1, -0.14, 1.1, 0.02, 1.62, TRIM[1], TRIM[2], TRIM[0], 1.35); const [u, v] = at(0, 0.02, 1.5); p.rect(u - 5, v - 7, 11, 13, INK).rect(u - 4, v - 6, 9, 11, '#fffaf0').rect(u - 2, v - 4, 1, 8, INK).rect(u - 1, v - 4, 4, 3, '#e2452e'); return p; }));
+  const gate = mirrored('gate', () => bake('gate', () => { const p = roomy(140, 100, 70, 62), q = house(p); for (const x of [-1.06, 0.94]) q.box(x, -0.12, x + 0.12, 0, 1.35, '#ffffff', '#c8d2d6'); q.box(-1.1, -0.14, 1.1, 0.02, 1.62, TRIM[1], TRIM[2], TRIM[0], 1.35); const [u, v] = at(0, 0.02, 1.5); p.rect(u - 5, v - 7, 11, 13, INK).rect(u - 4, v - 6, 9, 11, '#fffaf0').rect(u - 2, v - 4, 1, 8, INK).rect(u - 1, v - 4, 4, 3, '#e2452e'); return p; }));
   // The porch where guests arrive. Its clock has stopped at a quarter to four, as it always has.
   const porch = mirrored('porch', () => bake('porch', () => {
-    const p = new Px(160, 150, 80, 104), q = house(p), column = (x, y) => { const [u, v] = at(x, y); p.rect(u - 6, v - 4, 12, 6, INK).rect(u - 5, v - 3, 10, 4, '#eaf0f2').rect(u - 5, v - 36, 10, 33, INK).rect(u - 4, v - 36, 8, 33, '#ffffff').rect(u + 1, v - 36, 3, 33, '#c8d2d6').rect(u - 1, v - 36, 1, 33, '#e6ecee').rect(u - 6, v - 39, 12, 5, INK).rect(u - 5, v - 38, 10, 3, '#eaf0f2'); };
+    const p = roomy(190, 180, 95, 126), q = house(p), column = (x, y) => { const [u, v] = at(x, y); p.rect(u - 6, v - 4, 12, 6, INK).rect(u - 5, v - 3, 10, 4, '#eaf0f2').rect(u - 5, v - 36, 10, 33, INK).rect(u - 4, v - 36, 8, 33, '#ffffff').rect(u + 1, v - 36, 3, 33, '#c8d2d6').rect(u - 1, v - 36, 1, 33, '#e6ecee').rect(u - 6, v - 39, 12, 5, INK).rect(u - 5, v - 38, 10, 3, '#eaf0f2'); };
     q.box(-0.85, -1.5, 0.95, 1.5, 0.08, '#c98a62', '#a8704a', '#e3b58b'); column(-0.6, -1.25); column(0.75, -1.25); column(-0.6, 1.25); column(0.75, 1.25);
     q.box(-0.9, -1.5, 0.95, 1.5, 1.9, CREAM, '#f4e6c4', null, 1.66).roof(-0.9, -1.5, 0.95, 1.5, 1.9, 1, TRIM, '#fff9e6'); const [u, v] = at(0.95, 0, 2.28); p.oval(u, v, 7, 8, INK).oval(u, v, 5, 6, '#fffaf0').line([u, v], [u - 3, v], INK).line([u, v], [u + 3, v - 1], INK).set(u, v, '#e2452e'); return p;
   }));
