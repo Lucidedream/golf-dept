@@ -30,9 +30,12 @@ clock so you can try things out and only pay if you keep them.
 | `crew.js` | The staff: who they are, where they walk, how tired they get |
 | `sky.js` | Weather, the forecast, what it does to play, and course records |
 | `bonds.js` | Friendships, rivalries and grudges between golfers |
+| `grounds.js` | The buildings finished projects put beside the drive, and the golfers who use them |
+| `range.js` | The practice range: its field, what each shot did, and the eight lessons |
 | `golfers.js` | The club golfers, townsfolk, staff and rivals, one letter per pixel. Edit the letters to change a face |
 | `pixel.js` | Poses, trees, flowers, buildings, signs and icons, all drawn in code |
 | `hallart.js` | Clubhouse stalls, furniture, walls, porch and floors |
+| `groundsart.js` | The grandstand, museum, golf school, guest rooms and building sites |
 | `draw.js` | Ground textures, seasons, the scene from four sides, the map and heatmaps |
 | `app.js` | Mouse, keys, panels, saving and the swing meter |
 | `test.cjs` | Rule checks that need no browser: `node test.cjs` |

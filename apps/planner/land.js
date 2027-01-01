@@ -29,7 +29,7 @@
   /** A hole that has changed is a new hole: its scores start again. The old record is kept as history. */
   function afresh(s, h) {
     if (h.record && h.played > 20) h.past = { ...h.record, yards: G.rate(s, h).yards, par: G.rate(s, h).par };
-    Object.assign(h, { best: 0, played: 0, strokes: 0, form: 0, warned: 0 }); delete h.record; delete h.lately; delete h.lies;
+    Object.assign(h, { best: 0, played: 0, strokes: 0, form: 0, warned: 0 }); h.began = s.clock || 0; delete h.record; delete h.lately; delete h.usual; delete h.lies;
   }
   const bendsOf = (h) => ({ ...(h.bend ? { bend: [...h.bend] } : {}), ...(h.bend2 ? { bend2: [...h.bend2] } : {}) });
   /** What bending a hole through this tile would lay down and cost. to = null straightens it. A par 5 can take a second bend. */

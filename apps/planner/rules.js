@@ -207,7 +207,7 @@
     const plan = planHole(s, tee, cup);
     if (!plan.ok) return plan;
     for (const [x, y, k] of plan.cells) s.grid[at(x, y)] = k;
-    s.holes.push({ id: s.nextId++, tee: [...tee], cup: [...cup], best: 0, played: 0, strokes: 0, wear: 0, name: '', rounds: 0, laid: s.month, green: plan.green, ...(plan.fair ? { fair: plan.fair } : {}) });
+    s.holes.push({ id: s.nextId++, tee: [...tee], cup: [...cup], best: 0, played: 0, strokes: 0, wear: 0, name: '', rounds: 0, laid: s.month, ...(s.clock ? { began: s.clock } : {}), green: plan.green, ...(plan.fair ? { fair: plan.fair } : {}) });
     if (!free) spend(s, 'building', plan.cost);
     touch(s);
     return plan;

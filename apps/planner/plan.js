@@ -56,6 +56,6 @@
   // ---- Where golfers go and how they feel there. Fades month by month.
   const heat = () => ({ walk: Array(N * N).fill(0), joy: Array(N * N).fill(0), land: Array(N * N).fill(0) });
   function trace(s, p, dt) { const x = Math.floor(p.x), y = Math.floor(p.y), g = s.guests[p.i]; if (G.inside(x, y)) { const i = at(x, y); s.heat.walk[i] += dt; if (p.felt !== undefined) s.heat.joy[i] += g.joy - p.felt; } p.felt = g.joy; }
-  const fade = (s) => { for (const k of ['walk', 'joy', 'land']) s.heat[k] = s.heat[k].map((n) => Math.round(n * 60) / 100); for (const h of s.holes) { h.lately = h.rounds || 0; h.rounds = 0; if (h.lies) for (const k in h.lies) h.lies[k] = Math.round(h.lies[k] * 60) / 100; } };
+  const fade = (s) => { for (const k of ['walk', 'joy', 'land']) s.heat[k] = s.heat[k].map((n) => Math.round(n * 60) / 100); const guess = s.holes.map((h) => G.plays(s, h).n); for (const [i, h] of s.holes.entries()) { const n = h.rounds || 0, part = 1 - (h.began || 0), first = h.usual === undefined; if (!first) h.usual = Math.round((h.usual * 0.65 + n * 0.35) * 10) / 10; else if (part > 0.5) h.usual = Math.round((n / part + guess[i]) * 5) / 10; delete h.began; h.lately = n; h.rounds = 0; if (h.lies) for (const k in h.lies) h.lies[k] = Math.round(h.lies[k] * 60) / 100; } };
   Object.assign(G, { box, quote, lay, copyArea, turned, placed, moveCost, relocate, reorder, bestOrder, tidy, rename, suggest, called, heat, trace, fade });
 })();

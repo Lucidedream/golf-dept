@@ -84,14 +84,29 @@
   }
   /** Holes whose line these tiles would block. */
   const blocks = (s, cells) => s.holes.filter((h) => cells.some(([x, y, k]) => { const o = G.offHole(h, x + 0.5, y + 0.5); return (KINDS[k].shop ? o.off < 1.7 : (KINDS[k].tall || 0) > 0.25 && o.off < 0.9) && o.t > 0.03 && o.t < 0.98; }));
-  /** Rounds a hole gets in a month, from the last full month or the pace of this one. */
-  const rounds = (s, h) => h.lately ?? (s.clock > 0.15 ? Math.round((h.rounds || 0) / s.clock) : Math.round(s.guests.filter((g) => g.known).length * 1.6));
+  /** Rounds a hole gets in a month. One with a history goes by its own. A new one, or one not built yet, goes by what the others get, shared out with it. */
+  function plays(s, h = null) {
+    const own = (q) => q.usual ?? q.lately, sure = !!h && own(h) !== undefined, old = s.holes.filter((q) => own(q) !== undefined), n = sure ? own(h) : (old.length ? old.reduce((m, q) => m + own(q), 0) : s.guests.filter((g) => g.known).length) / (s.holes.length + (h ? 0 : 1));
+    const low = Math.max(0, Math.round(n - Math.sqrt(n))); return { n, low, high: Math.max(low + 1, Math.round(n + Math.sqrt(n))), sure };
+  }
+  const rounds = (s, h) => Math.round(plays(s, h).n);
   /** What a hole between two tiles would cost, score and earn. Adding one spreads the same golfers over more holes. */
   function preview(s, tee, cup) {
-    const plan = G.planHole(s, tee, cup); if (!plan.ok) return plan; const t = copy(s); G.addHole(t, tee, cup, true); const h = t.holes.at(-1), n = s.holes.length, mean = s.holes.reduce((m, q) => m + rounds(s, q), 0) / n;
-    const fee = G.fee(t, h), earns = Math.round((fee * mean * n) / (n + 1) / 10) * 10; return { ...plan, fee, earns, design: design(t, h), pays: earns > 0 ? Math.ceil(plan.cost / earns) : 0 };
+    const plan = G.planHole(s, tee, cup); if (!plan.ok) return plan; const t = copy(s); G.addHole(t, tee, cup, true); const h = t.holes.at(-1), fee = G.fee(t, h), p = plays(s), round = (n) => Math.round((fee * n) / 10) * 10, [low, high] = [p.low, p.high].map(round), up = G.upkeep(t) - G.upkeep(s), months = (n) => (n * fee > up ? Math.ceil(plan.cost / (n * fee - up)) : 0);
+    return { ...plan, fee, plays: p, earns: round(p.n), low, high, design: design(t, h), pays: months(p.high) ? [months(p.high), months(p.low)] : null }; // the new hole alone: judging what it does to all the others is too slow to follow the mouse
+  }
+  /** The club in a few figures, to set one plan beside another. */
+  const appraise = (s) => ({ score: course(s).score, grade: course(s).grade, upkeep: Math.round(G.upkeep(s)), comfort: G.comfort(s), holes: s.holes.map((h) => { const d = design(s, h); return { id: h.id, name: G.called(s, h), score: d.score, grade: d.grade, fee: G.fee(s, h), plays: plays(s, h) }; }) });
+  /** What changed between two of those. fees: green fees a month from the holes that were there before. */
+  function compare(a, b) {
+    const was = new Map(a.holes.map((h) => [h.id, h])), kept = b.holes.filter((h) => was.has(h.id)), fees = Math.round(kept.reduce((n, h) => n + (h.fee - was.get(h.id).fee) * was.get(h.id).plays.n, 0));
+    const gone = a.holes.filter((h) => !b.holes.some((q) => q.id === h.id)); return { added: b.holes.filter((h) => !was.has(h.id)), gone, changed: kept.map((h) => [was.get(h.id), h]).filter(([p, q]) => p.score !== q.score || p.fee !== q.fee).sort((p, q) => Math.abs(q[1].score - q[0].score) - Math.abs(p[1].score - p[0].score)), fees: fees - Math.round(gone.reduce((n, h) => n + h.fee * h.plays.n, 0)) };
+  }
+  /** What a plan brings in a month, at worst and at best, and how many months it takes to pay for itself: [soonest, latest], where 0 is never. */
+  function returns(a, b, cost) {
+    const q = compare(a, b), up = b.upkeep - a.upkeep, more = q.added.reduce((n, h) => [n[0] + h.plays.low * h.fee, n[1] + h.plays.high * h.fee], [q.fees, q.fees]), net = more.map((n) => n - up), months = (n) => (n > 0 ? Math.ceil(cost / n) : 0); return { ...q, up, more, net, pays: net[1] > 0 ? [months(net[1]), months(net[0])] : null };
   }
   /** Scenery around each tile, for the map. */
   const scenic = (s) => G.memo(s, 'scenic', () => { const out = new Float32Array(N * N); s.grid.forEach((k, i) => { const n = KINDS[k].scenery; if (!n) return; const x = i % N, y = Math.floor(i / N); for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) if (G.inside(x + a, y + b)) out[G.at(x + a, y + b)] += n / (1 + Math.abs(a) + Math.abs(b)); }); return out; });
-  Object.assign(G, { PARTS, GRADES, atLeast, design, course, graded, blocks, whatIf, preview, rounds, scenic });
+  Object.assign(G, { PARTS, GRADES, atLeast, design, course, graded, blocks, whatIf, preview, appraise, compare, returns, plays, rounds, scenic });
 })();

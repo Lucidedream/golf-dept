@@ -39,13 +39,16 @@
   function turnPage(s) { const c = chapter(s); if (!c || !c.goals.every(G.met)) return []; const d = CHAPTERS[c.n]; s.chapters = c.n + 1; s.feast = c.n + 1; s.hearts += PRIZE.hearts; G.book(s, 'prizes', PRIZE.money); G.moment(s, d.end); snap(s, d.name); return [{ big: true, title: `Chapter ${c.n + 1} complete: ${d.name}`, text: `+${PRIZE.hearts} hearts · +${gold(PRIZE.money)} G · a plaque for the museum` }]; }
 
   // ---- What the next months should bring
+  const KEEP = 5000; // what the crew leaves in hand when it relays turf by itself
   const comes = (s, m) => G.forecast(s, m).reduce((n, k) => n + G.SKIES[k].come, 0) / G.forecast(s, m).length;
   function outlook(s, months = 6) {
-    const past = s.log.slice(-4); if (past.length < 2) return null; const mean = (f) => past.reduce((n, q) => n + f(q), 0) / past.length, base = mean((q) => q.sales) / mean((q) => comes(s, q.m)), other = mean((q) => q.other ?? Math.max(0, q.costs - G.upkeep(s) - G.payroll(s))), p = G.underWay(s), out = []; let money = s.money;
+    const past = s.log.slice(-4); if (past.length < 2) return null; const mean = (f) => past.reduce((n, q) => n + f(q), 0) / past.length, paid0 = s.turfed || 0, base = mean((q) => q.sales) / mean((q) => comes(s, q.m)), other = mean((q) => q.other ?? Math.max(0, q.costs - G.upkeep(s) - G.payroll(s))), p = G.underWay(s), out = [], mend = [...s.holes].sort((a, b) => a.laid - b.laid).map((h) => ({ id: h.id, cost: G.relayCost(s, h), when: Math.max(0, G.AGE + (s.autoRelay ? 1 : 0) - G.age(s, h)) })); let money = s.money, turf = 0;
     for (let i = 0; i < months; i++) {
       const m = s.month + i, b = s.books; let sales = base * comes(s, m), costs = G.upkeep(s) + G.payroll(s) + other + (p && i >= s.projects[p.id] ? p.up : 0);
-      if (!i) { const got = b.fees + b.shops + b.dues, paid = -(b.stock + b.repairs + b.events + b.promotion); sales = Math.max(got, got + sales * (1 - s.clock)); costs = Math.max(paid, costs); money += sales - got - (costs - paid); } else money += sales - costs;
-      const old = s.holes.filter((h) => G.AGE - G.age(s, h) === i || (!i && G.age(s, h) > G.AGE)); out.push({ m, sales: Math.round(sales), costs: Math.round(costs), money: Math.round(money), sky: [...new Set(G.forecast(s, m))], relay: old.map((h) => h.id), relayCost: old.reduce((n, h) => n + G.relayCost(s, h), 0) });
+      if (!i) { const got = b.fees + b.shops + b.dues, paid = -(b.stock + b.repairs + b.events + b.promotion) - paid0; sales = Math.max(got, got + sales * (1 - s.clock)); costs = Math.max(paid, costs); money += sales - got - (costs - paid); } else money += sales - costs;
+      // Turf: when the crew relays it, this is when the bill comes. Otherwise it's when each hole begins to tire
+      let now = 0, wait = 0; for (const q of mend) { if (q.done || q.when > i) continue; if (s.autoRelay && money - turf - now - q.cost < KEEP) { wait++; continue; } q.done = true; now += q.cost; } turf += now;
+      const old = s.holes.filter((h) => G.AGE - G.age(s, h) === i || (!i && G.age(s, h) > G.AGE)); out.push({ m, sales: Math.round(sales), costs: Math.round(costs), money: Math.round(money), sky: [...new Set(G.forecast(s, m))], turf: now, after: Math.round(money - turf), wait, relay: old.map((h) => h.id), relayCost: old.reduce((n, h) => n + G.relayCost(s, h), 0) });
     }
     return out;
   }
@@ -55,8 +58,8 @@
   // ---- Where shots finish
   const SAND = new Set(['bunker', 'heather', 'reeds']);
   function landed(s, h, shot) {
-    if (shot.club === G.PUTTER) return; const [x, y] = shot.path.at(-1), lost = shot.end !== 'rest' && shot.end !== 'holed', k = lost ? '' : G.lieAt(s, x, y), q = (h.lies ||= { n: 0, sand: 0, wood: 0, lost: 0 }), wood = !lost && !!KINDS[k]?.tall; q.n++; if (lost) q.lost++; else if (SAND.has(k)) q.sand++; else if (wood) q.wood++;
-    const a = Math.floor(x), b = Math.floor(y); if (G.inside(a, b)) s.heat.land[at(a, b)] += lost ? -1.5 : SAND.has(k) || wood ? -1 : k === 'rough' ? 0.4 : 1;
+    if (shot.club === G.PUTTER) return; const [x, y] = shot.path.at(-1), lost = shot.end !== 'rest' && shot.end !== 'holed', k = lost ? '' : G.lieAt(s, x, y), q = (h.lies ||= { n: 0, sand: 0, wood: 0, lost: 0 }), in2 = lost ? 'lost' : SAND.has(k) ? 'sand' : G.TREES.has(k) ? 'wood' : !KINDS[k]?.tall ? '' : KINDS[k].group === 'Shops' ? 'shop' : 'rock'; q.n++; if (in2) q[in2] = (q[in2] || 0) + 1;
+    const a = Math.floor(x), b = Math.floor(y); if (G.inside(a, b)) s.heat.land[at(a, b)] += lost ? -1.5 : in2 ? -1 : k === 'rough' ? 0.4 : 1;
   }
 
   // ---- The museum
@@ -70,5 +73,5 @@
     if (!Object.hasOwn(SITES, s.site || '')) s.site = 'harbour'; s.chapters = s.chapters || 0; for (const k of ['cards', 'alumni', 'fairLog']) if (!Array.isArray(s[k])) s[k] = []; s.total = Math.max(s.total || 0, s.holes.reduce((n, h) => n + h.played, 0)); s.heat.land = s.heat.land || Array(N * N).fill(0);
     if (!Array.isArray(s.album)) { s.album = []; snap(s, s.month ? 'The museum opens' : 'Opening day'); }
   }
-  Object.assign(G, { SITES, siteOf, settleSite, SISTER, sisterOff, foundSister, CHAPTERS, PRIZE, chapter, turnPage, slam, finished, outlook, relayDue, landed, picture, snap, keepCard, adoptCareer });
+  Object.assign(G, { SITES, siteOf, settleSite, SISTER, sisterOff, foundSister, CHAPTERS, PRIZE, chapter, turnPage, slam, finished, KEEP, outlook, relayDue, landed, picture, snap, keepCard, adoptCareer });
 })();

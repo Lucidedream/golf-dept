@@ -13,7 +13,7 @@
   }
   /** Cheapest walk between two points, around buildings and furniture and, when it can, around water. */
   function route(s, from, to) {
-    const at = (x, y) => (y + DEEP) * N + x, { full } = G.floor(s), shut = (x, y) => (y < 0 ? G.inHall(s, x, y) && full[(y + DEEP) * G.WIDE + x] === 1 : G.building(kind(s, x, y)));
+    const at = (x, y) => (y + DEEP) * N + x, { full } = G.floor(s), shut = (x, y) => (y < 0 ? G.lotAt(s, x, y) || G.inHall(s, x, y) && full[(y + DEEP) * G.WIDE + x] === 1 : G.building(kind(s, x, y)));
     const a = at(Math.floor(from[0]), Math.floor(from[1])), b = at(Math.floor(to[0]), Math.floor(to[1]));
     if (a === b) return [to];
     const cost = new Float64Array(N * ROWS).fill(Infinity), back = new Int16Array(N * ROWS).fill(-1), heap = [[0, a]];
@@ -83,7 +83,7 @@
   /** Everything a guest does in the clubhouse, one errand at a time. */
   function indoors(w, p) {
     const s = w.s, g = s.guests[p.i], items = s.hall.items; p.inside = true; p.item = null; p.seat = null;
-    const leave = () => { if (!p.after) return toHole(w, p, 0); g.joy = Math.min(100, g.joy + G.comfort(s) / 70); go(w, p, G.porch(s), 'home'); };
+    const leave = () => { if (!p.after) return toHole(w, p, 0); g.joy = Math.min(100, g.joy + G.comfort(s) / 70); p.outing = G.outings(w, p); p.leg = 0; G.outing(w, p); };
     while (p.errands-- > 0) {
       const wants = Object.entries(p.need).filter(([k, n]) => n > (k === 'rest' ? 16 : 28)).sort((a, b) => b[1] - a[1]).map(([n]) => n);
       if (!wants.length || random(s) < 0.3) wants.unshift(random(s) < 0.45 ? 'practice' : 'gear');
@@ -152,8 +152,10 @@
     if (shop) { p.shop = shop; return go(w, p, [shop.x + 0.5, shop.y + 0.5], 'shop'); }
     toHole(w, p, s.holes.findIndex((h) => h.id === p.done) + 1);
   }
+  /** Gone for now. Happy golfers are back sooner. */
+  function away(w, p) { const s = w.s, g = s.guests[p.i]; g.visits++; g.away = (5 + random(s) * 7) * (1.3 - g.joy / 130) * (s.buzz ? 0.5 : 1); p.gone = true; }
   function arrive(w, p) {
-    const s = w.s, h = holeOf(w, p);
+    const s = w.s, h = holeOf(w, p); if (p.outing) return G.outing(w, p);
     if (p.then === 'inside') return indoors(w, p);
     if (p.then === 'counter') return serve(w, p);
     if (p.then === 'sit') {
@@ -161,10 +163,8 @@
       if (p.want === 'rest') serve(w, p); else { s.guests[p.i].joy = Math.min(100, s.guests[p.i].joy + 1); const tip = Math.round(4 * G.prestige(s)); G.book(s, 'shops', tip); p.spent += tip; say(p, 'What a day', true); }
       p.mode = 'sit'; p.left = 4.5; return;
     }
-    if (p.then === 'home') {
-      const g = s.guests[p.i];
-      g.visits++; g.away = (5 + random(s) * 7) * (1.3 - g.joy / 130) * (s.buzz ? 0.5 : 1); p.gone = true;
-    } else if (p.then === 'shop') {
+    if (p.then === 'home') away(w, p);
+    else if (p.then === 'shop') {
       const { x, y, k, want } = p.shop, price = Math.round(KINDS[k].price * G.boost(s, x, y) * G.prestige(s) * (GUESTS[p.i].talent === 'spender' ? 1.3 : 1)), shop = KINDS[k].shop;
       if (shop && kind(s, x, y) === k && busy(w, p, (q) => q.shop && q.shop.x === x && q.shop.y === y)) return;
       if (shop && kind(s, x, y) === k && G.stockOf(s, p.shop) < 1) soldOut(w, p, KINDS[k]);
@@ -191,7 +191,7 @@
     if (!p.way.length) arrive(w, p);
   }
   function play(w, p, dt) {
-    const s = w.s, h = holeOf(w, p);
+    const s = w.s, h = holeOf(w, p); if (p.outing && p.mode !== 'walk') { p.left -= dt; return p.left > 0 ? undefined : G.outing(w, p); }
     if (!p.inside && p.mode !== 'walk' && p.mode !== 'cheer' && p.mode !== 'browse' && p.mode !== 'line' && !h) return toHole(w, p, 0);
     if (p.mode === 'walk') return walk(w, p, dt);
     if (p.mode === 'queue') {
@@ -228,7 +228,7 @@
       if (g.away > 0) return;
       const town = G.isTown(i), line = w.on.filter((p) => !p.after && !!p.loop === town && (p.inside || (p.hole === s.holes[0].id && (p.mode === 'queue' || p.then === 'queue')))).length;
       if (line >= (town ? 4 : 5) || (town && w.on.length >= Math.min(CROWDED, 6 + s.holes.length * 1.5))) { g.away = 1 + random(s); return; } // wait for room at the first tee
-      const p = { i, x: G.porch(s)[0], y: G.porch(s)[1], errands: random(s) < 0.4 ? 1 : 0, inside: true, need: { drink: random(s) * 25, food: random(s) * 20, rest: random(s) * 15 }, spent: 0, total: 0, stride: 0, say: null, loop: G.loop(w, i) };
+      const [px, py] = G.wake(w, i), p = { i, x: px, y: py, errands: random(s) < 0.4 ? 1 : 0, inside: true, need: { drink: random(s) * 25, food: random(s) * 20, rest: random(s) * 15 }, spent: 0, total: 0, stride: 0, say: null, loop: G.loop(w, i) };
       if (GUESTS[i].talent === 'charmer') w.on.forEach((q) => { const o = s.guests[q.i]; o.joy = Math.min(100, o.joy + 0.7); });
       w.on.push(p); G.fetch(s, i); go(w, p, [G.hallSize(s)[0] - 1.5, -2.5], 'inside');
     });
@@ -240,5 +240,5 @@
     if (w.time - w.checked > 0.5) { w.checked = w.time; w.news.push(...G.review(s)); }
     if (s.clock >= 1) { s.clock -= 1; w.news.push(...G.endMonth(s)); w.monthEnded = true; }
   }
-  Object.assign(G, { MONTH, world, tick, route, riding });
+  Object.assign(G, { MONTH, world, tick, route, riding, go, say, away });
 })();
