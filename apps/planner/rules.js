@@ -90,12 +90,12 @@
   ];
 
   const CONTESTS = [
-    { id: 'F', name: 'Meadow Cup', holes: 3, entry: 200, prize: 1200, hearts: 6, skill: 30 },
-    { id: 'E', name: 'Heather Plate', holes: 3, entry: 400, prize: 2500, hearts: 8, skill: 42 },
-    { id: 'D', name: 'Pines Trophy', holes: 5, entry: 800, prize: 5000, hearts: 10, skill: 54 },
-    { id: 'C', name: 'Harbour Open', holes: 5, entry: 1200, prize: 8000, hearts: 12, skill: 66 },
-    { id: 'B', name: 'Bellwick Classic', holes: 7, entry: 2000, prize: 14000, hearts: 16, skill: 77 },
-    { id: 'A', name: 'Forest Championship', holes: 9, entry: 3000, prize: 25000, hearts: 25, skill: 88 },
+    { id: 'F', name: 'Meadow Cup', holes: 3, entry: 200, prize: 1200, hearts: 6, skill: 30, stars: 0 },
+    { id: 'E', name: 'Heather Plate', holes: 3, entry: 400, prize: 2500, hearts: 8, skill: 42, stars: 0 },
+    { id: 'D', name: 'Pines Trophy', holes: 5, entry: 800, prize: 5000, hearts: 10, skill: 54, stars: 1 },
+    { id: 'C', name: 'Harbour Open', holes: 5, entry: 1200, prize: 8000, hearts: 12, skill: 66, stars: 2 },
+    { id: 'B', name: 'Bellwick Classic', holes: 7, entry: 2000, prize: 14000, hearts: 16, skill: 77, stars: 3 },
+    { id: 'A', name: 'Forest Championship', holes: 9, entry: 3000, prize: 25000, hearts: 25, skill: 88, stars: 4 },
   ];
   // edge: what each is best at.
   const RIVALS = [['Marlow', 'control', 'Never misses a fairway'], ['Fenwick', 'putting', 'Putts with eyes shut'], ['Odell', 'carry', 'Hits it out of sight'], ['Pryce', 'control', 'Counts every pace'], ['Tamsin', 'putting', 'Smiles when it matters']].map(([name, edge, about], n) => ({ name, edge, about, art: `rival${n}` }));
@@ -107,12 +107,15 @@
   ];
 
   const RANKS = [
-    { sales: 8000, holes: 3, shops: 4, campaigns: 2, unlock: ['proshop'], money: 1500 },
-    { sales: 25000, holes: 5, shops: 8, contests: 3, graded: [1, 'B'], unlock: ['restaurant'], money: 4000 },
-    { sales: 45000, holes: 7, campaigns: 8, graded: [3, 'B'], win: 'F', unlock: ['lodge'], money: 8000 },
-    { sales: 55000, holes: 9, shops: 16, graded: [2, 'A'], win: 'D', unlock: [], money: 15000 },
-    { sales: 68000, holes: 12, contests: 20, graded: [6, 'A'], win: 'A', unlock: [], money: 30000 },
+    // crowd: a club this popular needs no sales target
+    { sales: 8000, crowd: 9, holes: 3, shops: 4, campaigns: 2, unlock: ['proshop'], money: 1500 },
+    { sales: 22000, crowd: 16, holes: 5, shops: 8, members: 4, graded: [1, 'B'], win: 'F', unlock: ['restaurant'], money: 3000 },
+    { sales: 46000, crowd: 23, holes: 9, graded: [3, 'B'], win: 'D', happy: [70, 3], unlock: ['lodge'], money: 5000 },
+    { sales: 80000, crowd: 30, holes: 12, graded: [4, 'A'], win: 'C', winners: 2, life: 4, unlock: [], money: 8000 },
+    { sales: 110000, crowd: 37, holes: 18, course: 'A', graded: [6, 'S'], winners: 3, happy: [80, 6], place: 3, life: 8, unlock: [], money: 15000 },
   ];
+  // What the club is known as, and how many golfers have heard of it, at each star
+  const TITLES = ['Brand new club', 'Local golf club', 'Neighbourhood favourite', 'Regional destination', 'Championship venue', 'Legendary golf resort'], FAME = [8, 10, 12, 14, 14, 14];
   const CLUBS = [['Royal Fernhill', 92], ['Saltmarsh Links', 80], ['Copperbeech', 69], ['Old Quarry', 58], ['Larkspur Downs', 47], ['Millrace', 36], ['Foxglove', 26], ['Dunmarrow', 17], ['Puddle Lane', 9]];
 
   const at = (x, y) => y * N + x;
@@ -327,14 +330,27 @@
   // ---- Progress
   function goals(s) {
     const r = RANKS[s.rank];
-    if (!r) return [];
-    const list = [{ text: 'Sales this year', have: Math.round(s.yearSales), need: r.sales }, { text: 'Holes', have: s.holes.length, need: r.holes }];
+    if (!r) return legend(s);
+    const list = [{ text: 'Sales this year', have: Math.round(s.yearSales), need: r.sales, or: { text: 'Customers', have: G.people(s), need: r.crowd } }, { text: 'Holes', have: s.holes.length, need: r.holes }];
     if (r.shops) list.push({ text: 'Shops', have: shops(s), need: r.shops });
     if (r.campaigns) list.push({ text: 'Campaigns run', have: s.campaigns, need: r.campaigns });
-    if (r.contests) list.push({ text: 'Contests entered', have: s.contests, need: r.contests });
+    if (r.members) list.push({ text: 'Members', have: G.members(s), need: r.members });
+    if (r.course) list.push({ text: `Whole course graded ${r.course}`, have: G.atLeast(G.course(s).grade, r.course) ? 1 : 0, need: 1 });
     if (r.graded) list.push({ text: `Holes graded ${r.graded[1]} or better`, have: G.graded(s, r.graded[1]), need: r.graded[0] });
     if (r.win) list.push({ text: `Win the ${CONTESTS.find((c) => c.id === r.win).name}`, have: s.won[r.win] ? 1 : 0, need: 1 });
+    if (r.winners) list.push({ text: 'Golfers who have won a cup', have: s.guests.filter((g) => g.cups).length, need: r.winners });
+    if (r.happy) list.push({ text: `Months in a row at ${r.happy[0]} joy`, have: streak(s, r.happy[0]), need: r.happy[1] });
+    if (r.life) list.push({ text: 'Members for life', have: s.guests.filter((g) => g.life).length, need: r.life });
+    if (r.place) list.push({ text: `End a year in the top ${r.place}`, have: s.place && s.place <= r.place ? 1 : 0, need: 1 });
     return list;
+  }
+  const met = (g) => g.have >= g.need || (!!g.or && g.or.have >= g.or.need);
+  /** Months in a row, up to now, that golfers' average joy has been this high. */
+  const streak = (s, least) => { let n = 0; while (n < s.moods.length && s.moods[s.moods.length - 1 - n] >= least) n++; return n; };
+  /** After five stars: a laurel for each great year, each harder than the last. */
+  function legend(s) {
+    const year = Math.floor(s.month / 12), n = s.laurels.length; if (s.laurels.at(-1) === year) return [];
+    return [{ text: 'Sales this year', have: Math.round(s.yearSales), need: 120000 + n * 10000 }, { text: 'Win the Forest Championship this year', have: s.honours.some((h) => h.ours && h.contest === 'Forest Championship' && Math.floor(h.month / 12) === year) ? 1 : 0, need: 1 }, { text: 'Course design', have: G.course(s).score, need: Math.min(94, 84 + n * 2) }, { text: 'Months in a row at 85 joy', have: streak(s, 85), need: 6 }];
   }
   /** Hands out everything newly earned and returns the news. */
   function review(s) {
@@ -362,36 +378,39 @@
       const q = G.wish(s, i), name = GUESTS[i].name; if (!q) return;
       if (g.request === 0 && g.joy >= G.OPENS[g.chapter]) { g.request = 1; news.push({ title: `${name} has a request`, text: q.text }); }
       if (g.request === 1 && q.done(s, g)) {
-        g.request = 0; g.chapter++; G.note(s, i, `Wish granted: “${q.text}”`); if (q.life) { g.life = 1; g.joy = Math.max(70, g.joy); G.note(s, i, 'Became a life member'); } s.hearts += q.hearts; g.joy = Math.min(100, g.joy + 10);
+        g.request = 0; g.chapter++; G.note(s, i, `Wish granted: “${q.text}”`); if (q.friend) { const [pal] = G.gather(s, 1, `Came along with ${name}`, GUESTS[i].group); if (pal) news.push({ title: `${name} brought ${pal} along`, text: 'A promise kept.' }); } if (q.life) { g.life = 1; g.joy = Math.max(70, g.joy); G.note(s, i, 'Became a life member'); } s.hearts += q.hearts; g.joy = Math.min(100, g.joy + 10);
         if (q.money) book(s, 'prizes', q.money);
         if (q.unlock && !s.open.includes(q.unlock)) s.open.push(q.unlock);
         news.push({ title: `${name}’s wish came true`, text: [`+${q.hearts} hearts`, q.money && `+${q.money} G`, q.unlock && `${KINDS[q.unlock].name} unlocked`, q.life && 'A member for life'].filter(Boolean).join(' · ') });
       }
     });
     const list = goals(s);
-    if (list.length && list.every((g) => g.have >= g.need)) {
-      const r = RANKS[s.rank++]; touch(s);
+    if (list.length && list.every(met)) {
+      if (!RANKS[s.rank]) { s.laurels.push(Math.floor(s.month / 12)); s.hearts += 25; news.push({ big: true, title: `Laurel ${s.laurels.length} for Bellwick`, text: 'A year they’ll talk about · +25 hearts' }); return news; }
+      const r = RANKS[s.rank++]; touch(s); s.tale.push([s.month, `${'★'.repeat(s.rank)} ${TITLES[s.rank]}`]); s.party = s.rank;
       book(s, 'prizes', r.money); s.hearts += 10;
       for (const k of r.unlock) if (!s.open.includes(k)) s.open.push(k);
-      news.push({ big: true, title: `${'★'.repeat(s.rank)} ${s.rank}-star club`, text: [`+${r.money} G`, '+10 hearts', ...r.unlock.map((k) => `${KINDS[k].name} unlocked`)].join(' · ') });
+      news.push({ big: true, title: `${'★'.repeat(s.rank)} ${s.rank}-star club`, text: [TITLES[s.rank], `+${r.money} G`, '+10 hearts', CONTESTS.filter((c) => c.stars === s.rank).map((c) => `${c.name} opens`)[0], FAME[s.rank] > FAME[s.rank - 1] && 'more golfers have heard of you', ...r.unlock.map((k) => `${KINDS[k].name} unlocked`)].filter(Boolean).join(' · ') });
     }
     return news;
   }
   function campaign(s, id) {
     const c = CAMPAIGNS.find((q) => q.id === id);
     if (s.rank < (c.rank || 0)) return no(`Needs ${c.rank} star${c.rank > 1 ? 's' : ''}`);
+    if (s.adMonth === s.month && !s.sandbox) return no('One campaign a month');
     if (!afford(s, c.cost)) return no(`This needs ${c.cost} G`);
     if (!s.sandbox && s.hearts < c.hearts) return no(`This needs ${c.hearts} hearts`);
     spend(s, 'promotion', c.cost); if (!s.sandbox) s.hearts -= c.hearts;
-    s.campaigns++; s.buzz = Math.max(s.buzz, c.months);
+    s.campaigns++; s.adMonth = s.month; let room = (s.sandbox ? G.CLUB : FAME[s.rank]) - s.guests.slice(0, G.CLUB).filter((g) => g.known).length; s.buzz = Math.max(s.buzz, c.months);
     const met = [];
-    s.guests.forEach((g, i) => { if (!g.known && met.length < c.brings) { g.known = true; g.away = 2 + met.length * 2; met.push(GUESTS[i].name); G.note(s, i, 'Heard about Bellwick'); } });
-    return { ok: true, met };
+    s.guests.slice(0, G.CLUB).forEach((g, i) => { if (!g.known && met.length < c.brings && room-- > 0) { g.known = true; g.since = s.month; g.away = 2 + met.length * 2; met.push(GUESTS[i].name); G.note(s, i, 'Heard about Bellwick'); } });
+    return { ok: true, met: [...met, ...G.gather(s, c.brings, `Saw the ${c.id === 'flyer' ? 'flyers' : c.id === 'radio' ? 'radio spot advertised' : 'film'}`.replace('Saw the radio spot advertised', 'Heard the radio spot'))] };
   }
   /** Why a contest cannot be entered now, or an empty string. */
   function barred(s, c) {
     if (s.shut) return 'A tour has the course';
     const i = CONTESTS.indexOf(c);
+    if (s.rank < c.stars && !s.won[c.id] && !s.sandbox) return `Opens at ${'★'.repeat(c.stars)}`;
     if (s.holes.length < c.holes) return `Needs ${c.holes} holes`;
     if (i && !s.won[CONTESTS[i - 1].id] && !s.sandbox) return `Win the ${CONTESTS[i - 1].name} first`;
     if (s.contestMonth === s.month && !s.sandbox) return 'One contest a month';
@@ -402,12 +421,12 @@
     const why = barred(s, c);
     if (why) return no(why);
     spend(s, 'promotion', c.entry); s.contests++; s.contestMonth = s.month;
-    const holes = s.holes.slice(0, c.holes);
-    const field = RIVALS.map(({ name, edge, art }, i) => {
+    const holes = s.holes.slice(0, c.holes), winds = holes.map(() => G.gust(s));
+    const field = RIVALS.map(({ name, edge, art, about }, i) => {
       const k = Math.min(108, c.skill + i * 2 - 4 + (s.won[c.id] || 0) * 3), g = { carry: k - 3, control: k - 3, putting: k - 3 }; g[edge] = k + 6;
-      return { name, art, skill: g, scores: holes.map((h) => G.simHole(s, h, g).score) };
+      return { name, art, about, skill: g, scores: holes.map((h, n) => G.simHole(s, h, g, winds[n]).score) };
     });
-    return { ok: true, contest: c, holes, field };
+    return { ok: true, contest: c, holes, field, winds };
   }
   function settleContest(s, entry, name, scores) {
     const sum = (q) => q.scores.reduce((a, b) => a + b, 0);
@@ -419,26 +438,28 @@
     if (place === 1) s.won[c.id] = (s.won[c.id] || 0) + 1;
     for (const q of table) if (!q.ours) { const r = (s.rivals[q.name] = s.rivals[q.name] || { played: 0, wins: 0, beat: 0 }); r.played++; if (table[0] === q) r.wins++; if (table.indexOf(q) < place - 1) r.beat++; }
     s.honours.push({ month: s.month, contest: c.name, who: table[0].name, ours: place === 1, total: table[0].total }); if (s.honours.length > 40) s.honours.shift();
-    return { table, place, prize, hearts };
+    const fresh = [], best = s.records[c.id]; entry.holes.forEach((h, n) => { for (const q of table) if (G.record(s, h, q.scores[n], q.name) && h.played > 20) fresh.push(`${q.name} sets a record at ${G.called(s, h)}: ${q.scores[n]}`); });
+    if (!best || table[0].total < best.total) { s.records[c.id] = { total: table[0].total, who: table[0].name, month: s.month }; if (best) fresh.push(`${table[0].total} is the lowest score ever at the ${c.name}`); }
+    return { table, place, prize, hearts, fresh };
   }
   /** Rivals level with us at the top, who must be beaten in a playoff. */
   function level(entry, scores) { const sum = (q) => q.reduce((a, b) => a + b, 0), us = sum(scores), low = Math.min(...entry.field.map((q) => sum(q.scores))); return us === low ? entry.field.filter((q) => sum(q.scores) === low) : []; }
   /** One extra hole. Returns null while still level, or who won: true for us. */
   function sudden(s, entry, ours) {
-    const h = entry.holes.at(-1); entry.duel = entry.duel || level(entry, entry.ours); const got = entry.duel.map((q) => [q, G.simHole(s, h, q.skill).score]), low = Math.min(...got.map((q) => q[1])); entry.extra = (entry.extra || 0) + 1; entry.last = got.map(([q, n]) => [q.name, n]);
+    const h = entry.holes.at(-1); entry.duel = entry.duel || level(entry, entry.ours); const got = entry.duel.map((q) => [q, G.simHole(s, h, q.skill, entry.winds.at(-1)).score]), low = Math.min(...got.map((q) => q[1])); entry.extra = (entry.extra || 0) + 1; entry.last = got.map(([q, n]) => [q.name, n]);
     if (ours < low) return true; if (ours > low || entry.extra > 5) { if (ours > low) { entry.lost = got.find((q) => q[1] === low)[0].name; return false; } return true; }
     entry.duel = got.filter((q) => q[1] === low).map((q) => q[0]); return null;
   }
   function standing(s) {
-    const avg = (key) => s.holes.reduce((n, h) => n + rate(s, h)[key], 0) / Math.max(1, s.holes.length);
-    return Math.round(Math.min(100, G.course(s).score * 0.4 + s.holes.length * 2 + s.rank * 5 + Math.min(15, s.yearSales / 6000)));
+    return Math.round(Math.min(100, G.course(s).score * 0.5 + Math.min(18, s.holes.length) * 0.9 + s.rank * 3 + Math.min(14, s.yearSales / 6000) + Object.keys(s.won).length));
   }
-  const ranking = (s) => [...CLUBS.map(([name, score]) => ({ name, score })), { name: 'Bellwick', score: standing(s), ours: true }].sort((a, b) => b.score - a.score);
+  const ranking = (s) => [...CLUBS.map(([name, score]) => ({ name, score: Math.min(97, score + Math.min(5, Math.floor(s.month / 12))) })), { name: 'Bellwick', score: standing(s), ours: true }].sort((a, b) => b.score - a.score);
   function endMonth(s) {
     book(s, 'upkeep', -upkeep(s));
-    const members = s.guests.filter((g) => g.joy >= 70).length;
-    if (members) book(s, 'dues', Math.round(members * 75 * prestige(s)));
+    const dues = s.guests.reduce((n, g, i) => n + (g.known && g.joy >= 70 ? (G.isTown(i) ? 30 : 75) : 0), 0);
+    if (dues) book(s, 'dues', Math.round(dues * prestige(s)));
     const extra = G.runMonth(s); G.fade(s); s.last = { ...s.books, month: s.month }; s.books = blank();
+    s.moods.push(G.mood(s)); if (s.moods.length > 24) s.moods.shift();
     s.month++; s.buzz = Math.max(0, s.buzz - 1); breeze(s);
     const news = [...extra];
     if (s.month % 12 === 0) {
@@ -461,7 +482,7 @@
 
   Object.assign(G, {
     N, PLOT, YARDS, TREES, memo, spend, KINDS, COMBOS, GUESTS, REQUESTS, CONTESTS, CAMPAIGNS, RANKS, at, inside, owned, plotOf, kind, kindAt, random, fresh, book,
-    planHole, addHole, removeHole, moveHole, paint, plotPrice, buyPlot, rate, spots, prestige, shops, upkeep, boost, goals, review, campaign,
-    RIVALS, alike, level, sudden, barred, enterContest, settleContest, ranking, standing, endMonth, shopTiles, restore, mid, span, offLine, pinned, building,
+    planHole, addHole, removeHole, moveHole, paint, plotPrice, buyPlot, rate, spots, prestige, shops, upkeep, boost, goals, met, review, campaign,
+    TITLES, FAME, streak, RIVALS, alike, level, sudden, barred, enterContest, settleContest, ranking, standing, endMonth, shopTiles, restore, mid, span, offLine, pinned, building,
   });
 })();

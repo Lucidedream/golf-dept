@@ -67,19 +67,19 @@
 
   /** A golfer as the ball physics sees them: skills with talent, and tiredness, worked in shot by shot. */
   function player(s, i, contest = false) {
-    const g = s.guests[i], form = TALENTS[GUESTS[i].talent][2], tired = contest && s.month < (g.rest || 0) ? 14 : 0;
+    const g = s.guests[i], form = TALENTS[GUESTS[i].talent][2], tired = (contest && s.month < (g.rest || 0) ? 14 : 0) - (contest && G.likes(s, i) ? 5 : 0);
     const make = (at) => { const q = { carry: g.carry - tired, control: g.control - tired, putting: g.putting - tired }; form?.(q, { ...at, contest }); return q; };
     const mean = (at) => { const q = make(at); return (q.carry + q.control + q.putting) / 3; };
-    return { carry: g.carry, control: g.control, putting: g.putting, make, rating: Math.round((mean({ lie: 'tee', gap: 350, yards: 350 }) + mean({ lie: 'rough', gap: 100, yards: 350 }) + mean({ lie: 'green', gap: 5, yards: 350 })) / 3), tired: !!tired };
+    return { carry: g.carry, control: g.control, putting: g.putting, make, rating: Math.round((mean({ lie: 'tee', gap: 350, yards: 350 }) + mean({ lie: 'rough', gap: 100, yards: 350 }) + mean({ lie: 'green', gap: 5, yards: 350 })) / 3), tired: contest && s.month < (g.rest || 0), keen: contest && G.likes(s, i) };
   }
   /** How much one golfer enjoyed one hole, 0 to 100. */
   function enjoy(s, h, i, score, { waited = 0, company = 0 } = {}) {
     const r = G.rate(s, h), g = s.guests[i], who = GUESTS[i], able = (g.carry + g.control + g.putting) / 3, t = who.taste;
     const [views, test, fear] = { views: [0.5, 0.02, 0.35], test: [0.15, 0.5, 0.15], shops: [0.25, 0.08, 0.7] }[t] || [0.3, 0.14, 0.5];
-    const result = score <= r.par - 1 ? 14 : score === r.par ? 7 : score >= r.par + 3 ? -14 : score >= r.par + 2 ? -6 : 0;
+    const hoped = Math.max(-0.5, (74 - able) * 0.03), result = Math.max(-14, Math.min(14, 3 + (hoped - (score - r.par)) * 7)); // a beginner is glad of a bogey
     const extra = t === 'company' ? Math.min(14, company * 2) - 4 : t === 'short' ? (r.par === 3 ? 12 : r.par === 5 ? -8 : 0) : t === 'long' ? (r.par === 5 ? 14 : r.par === 3 ? -8 : 0) : 0;
     const dull = t === 'test' ? Math.max(0, 35 - r.challenge) * 0.5 : 0;
-    return Math.max(0, Math.min(100, Math.round(42 + r.scenery * views + Math.min(r.challenge, able) * test + result + extra - dull - Math.max(0, r.challenge - able) * fear - (who.talent === 'patient' ? 0 : Math.min(15, waited)) - (h.wear || 0) * 0.28 - r.same * 7 + G.design(s, h).joy - s.rank * 2.5)));
+    return Math.max(0, Math.min(100, Math.round(45 + r.scenery * views + Math.min(r.challenge, able) * test + result + extra - dull - Math.max(0, r.challenge - able) * fear - (who.talent === 'patient' ? 0 : Math.min(15, waited)) - (h.wear || 0) * 0.28 - r.same * 7 + G.design(s, h).joy + G.suits(s, h, i) + (s.rank ? 0 : 4) - s.rank * 2.5)));
   }
   /** Hearts for the next four points, and what is stopping it. */
   function coached(s, stat) { const c = s.crew.find((q) => q.job === 'coach'); if (!c) return 1; const best = G.person(c).best; return !best ? 0.65 : best === stat ? 0.5 : 0.8; }
@@ -96,21 +96,24 @@
   // What a member for life does for the club, month after month.
   const ROLES = [
     ['host', 'Club captain', 'Greets everyone. Joy drifts up each month'], ['putting', 'Putting tutor', 'Teaches the weakest putter a little each month'], ['control', 'Sand tutor', 'Teaches the wildest golfer a little each month'], ['sponsor', 'Face of the club', 'Brings in a sponsor’s cheque each month'],
-    ['control', 'Short-game tutor', 'Teaches the wildest golfer a little each month'], ['turf', 'Volunteer greenkeeper', 'Repairs divots on every hole'], ['carry', 'Driving tutor', 'Teaches the shortest hitter a little each month'], ['carry', 'Speed tutor', 'Teaches the shortest hitter a little each month'],
-    ['turf', 'Course surveyor', 'Spots worn turf early on every hole'], ['sponsor', 'Generous patron', 'Gives the club money each month'], ['sponsor', 'Cap merchant', 'Shares the profits of a cap stall each month'], ['hearts', 'Travel writer', 'Wins the club a heart or two each month'], ['host', 'Peacemaker', 'Settles squabbles. Joy drifts up each month'], ['hearts', 'Party planner', 'Wins the club a heart or two each month'],
+    ['control', 'Short-game tutor', 'Teaches the wildest golfer a little each month'], ['turf', 'Volunteer greenkeeper', 'Spends a morning each month on your most worn hole'], ['carry', 'Driving tutor', 'Teaches the shortest hitter a little each month'], ['carry', 'Speed tutor', 'Teaches the shortest hitter a little each month'],
+    ['scout', 'Course surveyor', 'Shows the greenkeepers where to start. They mow a fifth faster'], ['sponsor', 'Generous patron', 'Gives the club money each month'], ['sponsor', 'Cap merchant', 'Shares the profits of a cap stall each month'], ['hearts', 'Travel writer', 'Wins the club a heart or two each month'], ['host', 'Peacemaker', 'Settles squabbles. Joy drifts up each month'], ['hearts', 'Party planner', 'Wins the club a heart or two each month'],
   ];
   function roles(s) {
     const news = []; s.guests.forEach((g, i) => { if (!g.life || g.out) return; const [kind] = ROLES[i];
-      if (kind === 'host') s.guests.forEach((q) => { if (q.known) q.joy = Math.min(100, q.joy + 1); }); else if (kind === 'turf') s.holes.forEach((h) => { h.wear = Math.max(0, h.wear - 4); }); else if (kind === 'hearts') s.hearts += 1; else if (kind === 'sponsor') G.book(s, 'prizes', Math.round(120 * G.prestige(s)));
-      else { const j = s.guests.map((q, n) => n).filter((n) => n !== i && s.guests[n].known && s.guests[n][kind] < Math.min(75, GUESTS[n].caps[kind])).sort((a, b) => s.guests[a][kind] - s.guests[b][kind])[0]; if (j !== undefined) { const q = s.guests[j], was = q[kind]; q[kind] = Math.min(GUESTS[j].caps[kind], Math.round((was + 1) * 10) / 10); if (Math.floor(q[kind] / 5) > Math.floor(was / 5)) { G.note(s, j, `Took ${kind} lessons from ${GUESTS[i].name}`); news.push({ title: `${GUESTS[i].name} is teaching ${GUESTS[j].name}`, text: `${GUESTS[j].name}’s ${kind} is up to ${Math.floor(q[kind])}.` }); } } }
+      if (kind === 'host') s.guests.forEach((q) => { if (q.known) q.joy = Math.min(100, q.joy + 1); }); else if (kind === 'turf') { const h = s.holes.reduce((p, q) => (q.wear > p.wear ? q : p)); h.wear = Math.max(0, h.wear - 15); } else if (kind === 'scout') return; else if (kind === 'hearts') s.hearts += 1; else if (kind === 'sponsor') G.book(s, 'prizes', Math.round(120 * G.prestige(s)));
+      else { const j = s.guests.map((q, n) => n).filter((n) => n !== i && !G.isTown(n) && s.guests[n].known && s.guests[n][kind] < Math.min(75, GUESTS[n].caps[kind])).sort((a, b) => s.guests[a][kind] - s.guests[b][kind])[0]; if (j !== undefined) { const q = s.guests[j], was = q[kind]; q[kind] = Math.min(GUESTS[j].caps[kind], Math.round((was + 1) * 10) / 10); if (Math.floor(q[kind] / 5) > Math.floor(was / 5)) { G.note(s, j, `Took ${kind} lessons from ${GUESTS[i].name}`); news.push({ title: `${GUESTS[i].name} is teaching ${GUESTS[j].name}`, text: `${GUESTS[j].name}’s ${kind} is up to ${Math.floor(q[kind])}.` }); } } }
     }); return news;
   }
   const note = (s, i, text) => { const g = s.guests[i]; g.story.push([s.month, text]); if (g.story.length > 14) g.story.splice(1, 1); };
+  /** The first win of each cup is in the paper, and people who read it come to see the place. */
+  function cupCrowd(s, c) { s.tale.push([s.month, `Won the ${c.name} for the first time`]); const met = G.gather(s, 2, `Read about the ${c.name}`); return met.length ? [`${met.join(' and ')} read about it, and will come and see the course`] : []; }
   /** After a contest: the golfer needs a rest, and remembers how it went. */
   function playedFor(s, i, c, r, byYou = false) {
-    const g = s.guests[i], who = GUESTS[i]; g.played = (g.played || 0) + 1; if (!byYou) g.rest = s.month + (who.talent === 'workhorse' ? 1 : 3);
+    const says = [...(r.place === 1 && s.won[c.id] === 1 ? cupCrowd(s, c) : []), ...G.aftermath(s, i, c, r)], g = s.guests[i], who = GUESTS[i]; g.played = (g.played || 0) + 1; if (!byYou) g.rest = s.month + (who.talent === 'workhorse' ? 1 : 3);
     if (r.place === 1) { g.cups = (g.cups || 0) + 1; g.won = { ...g.won, [c.id]: 1 }; note(s, i, `Won the ${c.name}`); } else note(s, i, `Finished ${r.place}${['', 'st', 'nd', 'rd'][r.place] || 'th'} in the ${c.name}`);
-    g.joy = Math.min(100, g.joy + (r.place === 1 ? 12 : 3));
+    g.joy = Math.min(100, g.joy + (r.place === 1 ? 12 : 3)); return says;
   }
-  Object.assign(G, { TALENTS, TASTES, WISHES, OPENS, wish, ROLES, roles, player, enjoy, lesson, train, note, playedFor });
+  const scouted = (s) => (ROLES.some(([k], i) => k === 'scout' && s.guests[i].life && !s.guests[i].out) ? 1.2 : 1);
+  Object.assign(G, { scouted, TALENTS, TASTES, WISHES, OPENS, wish, ROLES, roles, player, enjoy, lesson, train, note, playedFor });
 })();

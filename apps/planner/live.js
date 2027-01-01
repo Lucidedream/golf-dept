@@ -1,7 +1,7 @@
 // Guests walking the course in real time. Nothing here is saved: after a reload everyone simply arrives again.
 (() => {
   const G = globalThis.G, { N, DEEP, KINDS, GUESTS, kind, kindAt, mid, span, random } = G;
-  const MONTH = 45, PACE = 3.2, ROWS = N + DEEP;
+  const MONTH = 45, CROWDED = 30, PACE = 3.2, ROWS = N + DEEP;
   const STEP = { pond: 14, pine: 5, maple: 5, birch: 5, ginkgo: 5, hedge: 6, lantern: 6, reeds: 3, bridge: 0.65, rock: 6, bunker: 2.5, heather: 1.8, flowers: 1.8, path: 0.65 };
 
   const world = (s) => ({ s, time: 0, on: [], tee: {}, pops: [], news: [], checked: 0 });
@@ -54,7 +54,8 @@
   const holeOf = (w, p) => w.s.holes.find((h) => h.id === p.hole);
 
   function toHole(w, p, i) {
-    const s = w.s, h = s.holes[i];
+    const s = w.s, t0 = p.loop; if (t0) { if (!t0.on) { t0.on = true; i = t0.from; } else if (p.holes >= t0.n) i = s.holes.length; }
+    const h = s.holes[i];
     if (!h) { p.hole = 0; p.ball = null; p.after = true; p.errands = 1 + (random(s) < 0.65) + (random(s) < 0.4); return indoors(w, p); }
     p.inside = false; p.hole = h.id; p.strokes = 0; p.waited = 0; p.wet = 0; p.ball = mid(h.tee);
     // Wait in line behind the tee, away from the flag.
@@ -64,15 +65,19 @@
   }
   function finish(w, p, h, holed) {
     const s = w.s, g = s.guests[p.i], r = G.rate(s, h), score = holed ? p.strokes : G.limit(s, h);
-    const joy = G.enjoy(s, h, p.i, score, { waited: p.waited, company: w.on.length - 1 }), fee = G.fee(s, h), who = GUESTS[p.i]; h.wear = Math.min(100, h.wear + 0.55); p.holes = (p.holes || 0) + 1;
-    h.form = h.played ? h.form * 0.92 + score * 0.08 : score; h.played++; h.rounds++; h.strokes += score; p.total += score - r.par;
+    const joy = G.enjoy(s, h, p.i, score, { waited: p.waited, company: w.on.length - 1 }) + G.weathered(s, p.i) + G.company(w, p.i), fee = Math.round(G.fee(s, h) * (p.loop ? 0.6 : 1)), who = GUESTS[p.i]; // day visitors pay less than club golfers
+     h.wear = Math.min(100, h.wear + 0.55 * G.sky(s).mud); p.holes = (p.holes || 0) + 1;
+    h.played++; h.form = h.played > 1 ? h.form + (score - h.form) * Math.max(0.06, 1 / h.played) : score; // a true average at first, then the recent trend
+     h.rounds++; h.strokes += score; if (G.record(s, h, score, who.name) && h.played > 30) w.news.push({ title: `Course record at ${G.called(s, h)}`, text: `${who.name} goes round it in ${score}.` }); p.total += score - r.par;
     G.book(s, 'fees', fee); p.spent += fee; if (!g.low || score - r.par < g.low) { if (score - r.par <= -2) G.note(s, p.i, `Made ${score === 1 ? 'a hole in one' : 'an eagle'} on hole ${s.holes.indexOf(h) + 1}`); g.low = Math.min(g.low || 9, score - r.par); }
-    g.joy = Math.max(g.life ? 70 : 0, Math.min(100, g.joy + Math.max(-2.5, Math.min(2, (joy - 40 - g.joy * 0.25) / 12))));
+    // Golfers expect more of a famous club
+    g.joy = Math.max(g.life ? 70 : 0, Math.min(100, g.joy + Math.max(-2.5, Math.min(2, (joy - 40 - s.rank * 4 - g.joy * 0.25) / 12))));
     const moan = h.wear > 45 && random(s) < 0.4 ? 'Bare patches' : r.same > 0 && random(s) < 0.3 ? 'Again?' : '';
     say(p, moan || (holed ? G.scoreName(score, r.par) : 'Picked up'), !moan && score <= r.par);
     w.pops.push({ x: p.x, y: p.y, text: `+${fee} G`, age: 0 });
-    if (joy >= 66 && (p.loved || 0) < 1 + Math.floor(p.holes / 9) && random(s) < 0.3) { p.loved = (p.loved || 0) + 1; s.hearts++; w.pops.push({ x: p.x, y: p.y, text: '♥', heart: true, age: -0.4 }); }
+    if (joy >= 66 && (p.loved || 0) < 1 + Math.floor(p.holes / 9) && random(s) < (p.loop ? 0.12 : 0.3)) { p.loved = (p.loved || 0) + 1; s.hearts++; w.pops.push({ x: p.x, y: p.y, text: '♥', heart: true, age: -0.4 }); }
     for (const [need, n] of [['drink', 24], ['food', 15], ['rest', 13]]) p.need[need] += n * (0.7 + random(s) * 0.6) * (who.talent === 'workhorse' ? 0.5 : 1);
+    if (G.sky(s).dry) p.need.drink += 16; if (G.sky(s).wet) p.need.rest += 10;
     p.done = h.id; p.ball = null; p.mode = 'cheer'; p.left = 1.1;
   }
   /** Everything a guest does in the clubhouse, one errand at a time. */
@@ -213,21 +218,23 @@
     else toHole(w, p, s.holes.findIndex((q) => q.id === p.done) + 1);
   }
   function tick(w, dt) {
-    const s = w.s;
+    const s = w.s, come = G.sky(s).come;
     w.time += dt; s.clock += dt / MONTH; G.tend(s, dt); G.work(w, dt);
     s.guests.forEach((g, i) => {
       if (!g.known || g.out || s.shut || w.on.some((p) => p.i === i)) return;
-      g.away -= dt;
+      g.away -= dt * come;
       if (g.away > 0) return;
-      if (w.on.filter((p) => !p.after && (p.inside || (p.hole === s.holes[0].id && (p.mode === 'queue' || p.then === 'queue')))).length >= 5) { g.away = 1 + random(s); return; } // wait for room at the first tee
-      const p = { i, x: G.porch(s)[0], y: G.porch(s)[1], errands: random(s) < 0.4 ? 1 : 0, inside: true, need: { drink: random(s) * 25, food: random(s) * 20, rest: random(s) * 15 }, spent: 0, total: 0, stride: 0, say: null };
+      const town = G.isTown(i), line = w.on.filter((p) => !p.after && !!p.loop === town && (p.inside || (p.hole === s.holes[0].id && (p.mode === 'queue' || p.then === 'queue')))).length;
+      if (line >= (town ? 4 : 5) || (town && w.on.length >= Math.min(CROWDED, 6 + s.holes.length * 1.5))) { g.away = 1 + random(s); return; } // wait for room at the first tee
+      const p = { i, x: G.porch(s)[0], y: G.porch(s)[1], errands: random(s) < 0.4 ? 1 : 0, inside: true, need: { drink: random(s) * 25, food: random(s) * 20, rest: random(s) * 15 }, spent: 0, total: 0, stride: 0, say: null, loop: G.loop(w, i) };
       if (GUESTS[i].talent === 'charmer') w.on.forEach((q) => { const o = s.guests[q.i]; o.joy = Math.min(100, o.joy + 0.7); });
-      w.on.push(p); go(w, p, [G.hallSize(s)[0] - 1.5, -2.5], 'inside');
+      w.on.push(p); G.fetch(s, i); go(w, p, [G.hallSize(s)[0] - 1.5, -2.5], 'inside');
     });
     for (const p of w.on) { if (p.say && (p.say.left -= dt) <= 0) p.say = null; play(w, p, dt); G.trace(s, p, dt); }
     w.on = w.on.filter((p) => !p.gone);
     for (const q of w.pops) q.age += dt;
     w.pops = w.pops.filter((q) => q.age < 1.4);
+    if (w.time - (w.met || 0) > 1) { w.met = w.time; G.mingle(w); }
     if (w.time - w.checked > 0.5) { w.checked = w.time; w.news.push(...G.review(s)); }
     if (s.clock >= 1) { s.clock -= 1; w.news.push(...G.endMonth(s)); w.monthEnded = true; }
   }

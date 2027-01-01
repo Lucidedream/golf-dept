@@ -13,6 +13,7 @@
 <header id="bar">
   <canvas id="season"></canvas>
   <div><b id="date"></b><i id="month"><i></i></i></div>
+  <div id="sky"><canvas></canvas><span><b></b><small></small></span></div>
   <nav id="speed" aria-label="Speed">
     <button data-speed="0" title="Pause (Space)">II</button><button data-speed="1" title="Normal (1)">1x</button><button data-speed="3" title="Fast (2)">3x</button><button data-speed="8" title="Fastest (3)">8x</button>
   </nav>
@@ -20,12 +21,12 @@
 <div id="purse">
   <div class="wide" title="Money"><canvas data-badge="coin"></canvas><b id="money"></b></div>
   <div title="Hearts"><canvas data-badge="heart"></canvas><b id="hearts"></b></div>
-  <div title="Golfers on the course"><canvas data-badge="cap"></canvas><b id="guests"></b></div>
+  <div title="On the course now, and everyone who comes here"><canvas data-badge="cap"></canvas><b id="guests"></b></div>
   <p id="stars"></p>
 </div>
 
 <nav id="tabs" aria-label="Club office">
-  <button data-tab="goals">Goals</button><button data-tab="club">Clubhouse</button><button data-tab="staff">Staff</button><button data-tab="holes">Holes</button><button data-tab="members">Members</button>
+  <button data-tab="goals">Goals</button><button data-tab="club">Clubhouse</button><button data-tab="staff">Staff</button><button data-tab="holes">Holes</button><button data-tab="members">Customers</button>
   <button data-tab="promote">Promote</button><button data-tab="contests">Contests</button><button data-tab="combos">Combos</button>
   <button data-tab="books">Books</button><button data-tab="menu">Menu</button>
 </nav>
@@ -69,6 +70,9 @@
 <script src="ball.js"></script>
 <script src="live.js"></script>
 <script src="crew.js"></script>
+<script src="sky.js"></script>
+<script src="bonds.js"></script>
+<script src="town.js"></script>
 <script src="golfers.js"></script>
 <script src="pixel.js"></script>
 <script src="hallart.js"></script>

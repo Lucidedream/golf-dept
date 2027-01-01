@@ -15,13 +15,16 @@ Turning it off keeps the land and unlocks, so start a new course to go back to n
 | `rules.js` | Tile prices, combos, wishes, contests, stars, fees. Most tuning happens here |
 | `design.js` | Hole grades from D to S, advice, and what-if previews |
 | `plan.js` | Area painting, copies, moving buildings, hole names and order, heatmap data |
-| `people.js` | The 14 golfers: talents, limits, tastes, wishes, training |
+| `town.js` | The customer base: six groups of townsfolk, hole styles, invitations and word of mouth |
+| `people.js` | The 14 club golfers: talents, limits, tastes, wishes, training |
 | `manage.js` | Staff, wages, worn turf, shop stock and events |
 | `hall.js` | The clubhouse: furniture, prices, sizes, doors and combos |
 | `ball.js` | Clubs, lies, ball flight, putting and the computer golfers |
 | `live.js` | Guests walking, playing and shopping; length of a month |
 | `crew.js` | The staff: who they are, where they walk, how tired they get |
-| `golfers.js` | The 14 golfers, the staff and the rivals, one letter per pixel. Edit the letters to change a face |
+| `sky.js` | Weather, the forecast, what it does to play, and course records |
+| `bonds.js` | Friendships, rivalries and grudges between golfers |
+| `golfers.js` | The club golfers, townsfolk, staff and rivals, one letter per pixel. Edit the letters to change a face |
 | `pixel.js` | Poses, trees, flowers, buildings, signs and icons, all drawn in code |
 | `hallart.js` | Clubhouse stalls, furniture, walls, porch and floors |
 | `draw.js` | Ground textures, seasons, the scene from four sides, the map and heatmaps |

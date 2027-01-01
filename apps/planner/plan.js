@@ -31,6 +31,19 @@
   }
   /** Plays a hole earlier or later in the round. */
   function reorder(s, id, by) { const i = s.holes.findIndex((h) => h.id === id), j = i + by; if (i < 0 || j < 0 || j >= s.holes.length) return no('It’s already at the end'); [s.holes[i], s.holes[j]] = [s.holes[j], s.holes[i]]; s.rev++; return { ok: true }; }
+  /** The best order to play the holes in: short walks, a change of par and direction, and a finish by the clubhouse. */
+  const bestOrder = (s) => G.memo(s, 'order', () => {
+    const n = s.holes.length, par = s.holes.map((h) => G.rate(s, h).par), way = s.holes.map((h) => Math.atan2(h.cup[1] - h.tee[1], h.cup[0] - h.tee[0])), tee = s.holes.map((h) => G.mid(h.tee)), cup = s.holes.map((h) => G.mid(h.cup));
+    const step = s.holes.map((_, i) => s.holes.map((_, j) => Math.max(0, 100 - Math.max(0, G.span(cup[i], tee[j]) - 4) * 6) - (par[i] === par[j] ? 22 : 0) - (Math.cos(way[i] - way[j]) > 0.88 ? 18 : 0))), home = cup.map((c) => Math.max(0, 100 - Math.max(0, G.span(c, [3.5, 0]) - 9) * 3.5));
+    const worth = (q) => { let t = home[q[n - 1]]; for (let i = 1; i < n; i++) t += step[q[i - 1]][q[i]]; return t; }, now = s.holes.map((_, i) => i); let best = now, top = worth(now);
+    for (let a = -1; a < n; a++) {
+      let q = now; if (a >= 0) { const left = new Set(now); left.delete(a); q = [a]; while (left.size) { const p = q[q.length - 1], j = [...left].reduce((x, y) => (step[p][y] > step[p][x] ? y : x)); left.delete(j); q.push(j); } }
+      let v = worth(q), better = true; while (better) { better = false; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { if (i === j) continue; const t = [...q]; t.splice(j, 0, ...t.splice(i, 1)); const u = worth(t); if (u > v + 0.01) { q = t; v = u; better = true; } } }
+      if (v > top + 0.01) { top = v; best = q; }
+    }
+    const t = { ...s, holes: best.map((i) => s.holes[i]) }, was = G.course(s).score, score = G.course(t).score; return { ids: t.holes.map((h) => h.id), was, score, gain: score - was, s: G.graded(t, 'S') - G.graded(s, 'S') };
+  });
+  function tidy(s) { const q = bestOrder(s); if (q.gain < 1) return no('This order is already the best I can find'); s.holes = q.ids.map((id) => s.holes.find((h) => h.id === id)); s.rev++; return { ok: true, ...q }; }
   function rename(s, id, text) { const h = s.holes.find((q) => q.id === id); h.name = String(text || '').replace(/[<>&"]/g, '').replace(/\s+/g, ' ').trim().slice(0, 22); return { ok: true }; }
   /** A name drawn from what is actually there. */
   function suggest(s, h) {
@@ -44,5 +57,5 @@
   const heat = () => ({ walk: Array(N * N).fill(0), joy: Array(N * N).fill(0) });
   function trace(s, p, dt) { const x = Math.floor(p.x), y = Math.floor(p.y), g = s.guests[p.i]; if (G.inside(x, y)) { const i = at(x, y); s.heat.walk[i] += dt; if (p.felt !== undefined) s.heat.joy[i] += g.joy - p.felt; } p.felt = g.joy; }
   const fade = (s) => { for (const k of ['walk', 'joy']) s.heat[k] = s.heat[k].map((n) => Math.round(n * 60) / 100); for (const h of s.holes) { h.lately = h.rounds || 0; h.rounds = 0; } };
-  Object.assign(G, { box, quote, lay, copyArea, turned, placed, moveCost, relocate, reorder, rename, suggest, called, heat, trace, fade });
+  Object.assign(G, { box, quote, lay, copyArea, turned, placed, moveCost, relocate, reorder, bestOrder, tidy, rename, suggest, called, heat, trace, fade });
 })();

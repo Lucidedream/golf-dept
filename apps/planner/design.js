@@ -22,15 +22,18 @@
     const next = s.holes[i + 1], prev = s.holes[i - 1];
     // Routing: the walk to the next tee, or home to the clubhouse from the last green
     const walk = span(b, next ? mid(next.tee) : [3.5, 0]);
-    if (next) set('routing', 100 - Math.max(0, walk - 4) * 6, `It’s a ${yards(walk)}-yard walk to hole ${i + 2}. Start that hole nearer this flag, or change the order.`);
+    const order = s.holes.length > 3 ? 'let the Holes tab suggest an order' : 'change the order'; if (next) set('routing', 100 - Math.max(0, walk - 4) * 6, `It’s a ${yards(walk)}-yard walk to hole ${i + 2}. Start that hole nearer this flag, or ${order}.`);
     else set('routing', 100 - Math.max(0, walk - 9) * 3.5, `The last flag is ${yards(walk)} yards from the clubhouse. Finish nearer the door.`);
     // Variety: length, par and direction
     const pars = s.holes.map((q) => G.rate(s, q).par), lacks = [3, 4, 5].filter((p) => !pars.includes(p)), common = pars.filter((p) => p === r.par).length > s.holes.length / 2, before = prev && G.rate(s, prev);
     const angle = (q) => Math.atan2(q.cup[1] - q.tee[1], q.cup[0] - q.tee[0]), alike = prev && Math.cos(angle(prev) - angle(h)) > 0.88, twin = before && before.par === r.par, missing = s.holes.length >= 3 && lacks.length && common;
-    set('variety', 100 - r.same * 30 - (twin ? 22 : 0) - (alike ? 18 : 0) - (missing ? 20 : 0), r.same ? `${few(r.same, 'earlier hole looks', 'earlier holes look')} much like this. Change its length, direction or hazards.` : missing ? `Too many par ${r.par}s. The course has no par ${lacks.join(' or ')}.` : twin ? `Hole ${i} is a par ${r.par} too. Put a different par between them.` : `It runs the same way as hole ${i}. Turn it so the wind plays differently.`);
+    // The first two holes in any style are fresh. After that golfers have seen it
+    const style = G.styleOf(s, h), worn = style.id ? Math.max(0, s.holes.slice(0, i).filter((q) => G.styleOf(s, q).id === style.id).length - 1 - Math.floor(s.holes.length / 7)) : 0, unused = Object.entries(G.STYLES).filter(([k]) => !G.styled(s, k)).map(([, q]) => q.name.toLowerCase());
+    set('variety', 100 - r.same * 30 - (twin ? 22 : 0) - (alike ? 18 : 0) - (missing ? 20 : 0) - Math.min(36, worn * 12), worn * 12 > r.same * 30 ? `Golfers have seen ${few(worn + 1, 'earlier hole', 'earlier holes')} in the ${style.name.toLowerCase()} style. Try ${unused.length ? unused.slice(0, 2).join(' or ') : 'a different look'} here.` : r.same ? `${few(r.same, 'earlier hole looks', 'earlier holes look')} much like this. Change its length, direction or hazards.` : missing ? `Too many par ${r.par}s. The course has no par ${lacks.join(' or ')}.` : twin ? `Hole ${i} is a par ${r.par} too. Put a different par between them.` : `It runs the same way as hole ${i}. Turn it so the wind plays differently.`);
     // Beauty: how much, and how many kinds
     const pretty = Object.keys(r.near).filter((k) => KINDS[k].scenery).length;
-    set('beauty', r.scenery * 0.72 + Math.min(5, pretty) * 6.5, pretty < 4 ? `Only ${few(pretty, 'kind')} of scenery here. Mix in ${['flowers', 'pond', 'heather', 'birch', 'rock', 'maple'].filter((k) => !r.near[k] && s.open.includes(k)).slice(0, 2).map((k) => ({ pond: 'water', birch: 'birches', maple: 'maples' })[k] || KINDS[k].name.toLowerCase()).join(' and ') || 'something new'}.` : 'Plant more within three tiles of the line. A combo helps most.');
+    const look = style.id ? 1 : style.top >= 7 ? 0.35 : 0.15, lean = G.STYLES[style.lean];
+    set('beauty', r.scenery * 0.66 + Math.min(4, pretty) * 5 + look * 20, look < 1 && r.scenery > 30 && pretty > 1 ? `A bit of everything, and no look of its own. Let one thing lead: add ${lean ? lean.add : 'ponds and reeds, or pines'}.` : pretty < 4 ? `Only ${few(pretty, 'kind')} of scenery here. Mix in ${['flowers', 'pond', 'heather', 'birch', 'rock', 'maple'].filter((k) => !r.near[k] && s.open.includes(k)).slice(0, 2).map((k) => ({ pond: 'water', birch: 'birches', maple: 'maples' })[k] || KINDS[k].name.toLowerCase()).join(' and ') || 'something new'}.` : 'Plant more within three tiles of the line. A combo helps most.');
     // What lies where
     const lands = (r.par === 3 ? [] : r.par === 4 ? [Math.min(6.3, long - 2.4)] : [6.3, Math.min(12.4, long - 2.4)]).map((d) => along(a, b, d / long)), sector = Array(8).fill(0);
     let greens = 0, guard = 0, risk = 0, side = 0; const wide = lands.map(() => 0);
@@ -56,9 +59,11 @@
     const over = [], close = []; s.holes.forEach((q, n) => { if (q === h) return; const c = mid(q.tee), d = mid(q.cup); if (cross(a, b, c, d)) over.push(n + 1); else if ([0.2, 0.35, 0.5, 0.65, 0.8].some((t) => { const p = along(a, b, t), o = offLine(...p, c, d); return o.off < 2.3 && o.t > 0.15 && o.t < 0.85; })) close.push(n + 1); });
     const shop = G.shopTiles(s).map((q) => ({ ...q, ...offLine(q.x + 0.5, q.y + 0.5, a, b) })).filter((q) => q.off < 1.7 && q.t > 0.05);
     set('safety', 100 - over.length * 45 - close.length * 20 - shop.length * 15, over.length ? `It crosses hole ${over.join(' and ')}. Move a tee or flag so they don’t meet.` : close.length ? `Hole ${close[0]} runs right beside it. Keep three tiles between them.` : shop.length ? `The ${KINDS[shop[0].k].name.toLowerCase()} is in the line of fire. Move it two tiles away.` : '');
-    const score = clip(Object.entries(PARTS).reduce((n, [k, q]) => n + parts[k].score * q[1], 0)), g = gradeOf(score), up = GRADES[GRADES.indexOf(g) - 1];
-    const tips = Object.keys(PARTS).filter((k) => parts[k].score < 96).map((k) => ({ part: k, text: parts[k].tip, gain: Math.round((100 - parts[k].score) * PARTS[k][1]) })).filter((t) => t.gain > 0).sort((p, q) => q.gain - p.gain).slice(0, 3);
-    return { score, grade: g.id, pays: g.pays, joy: g.joy, parts, tips, next: up && { id: up.id, need: up.from - score } };
+    // A dangerous hole can't be a great one, however pretty it is
+    const raw = clip(Object.entries(PARTS).reduce((n, [k, q]) => n + parts[k].score * q[1], 0)), held = parts.safety.score <= 60 && raw > 79, score = held ? 79 : raw, g = gradeOf(score), up = GRADES[GRADES.indexOf(g) - 1];
+    const tips = Object.keys(PARTS).filter((k) => parts[k].score < 96).map((k) => ({ part: k, text: parts[k].tip, gain: Math.round((100 - parts[k].score) * PARTS[k][1]) })).filter((t) => t.gain > 0).sort((p, q) => q.gain - p.gain);
+    if (held) { const n = tips.findIndex((t) => t.part === 'safety'), [t] = tips.splice(n, 1); tips.unshift({ ...t, gain: Math.max(t.gain, raw - 79 + t.gain), text: `Held at B until it’s safe. ${t.text}` }); } tips.splice(3);
+    return { score, grade: g.id, pays: g.pays, joy: g.joy, parts, tips, held, next: up && { id: up.id, need: up.from - score } };
   });
   /** The whole course: the average hole, category by category. */
   const course = (s) => {
