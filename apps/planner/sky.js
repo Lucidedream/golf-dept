@@ -8,12 +8,12 @@
     storm: { name: 'Storm', come: 0.25, soil: 0.45, gust: 2.2, joy: -12, turf: 0.6, mud: 2.2, wet: true }, heat: { name: 'Hot', come: 0.9, soil: 1.25, gust: 0.5, joy: -3, turf: 2, mud: 1, dry: true }, frost: { name: 'Frost', come: 0.75, soil: 1.3, gust: 0.9, joy: -4, turf: 0.4, mud: 1.3 },
   };
   const ODDS = { spring: 'sun sun cloud cloud wind rain rain', summer: 'sun sun sun cloud heat heat rain storm', autumn: 'sun cloud cloud wind wind rain rain storm', winter: 'sun cloud cloud wind rain frost frost frost' };
-  const YEAR = Object.values(ODDS).map((q) => q.split(' ')), SPELLS = 3;
+  const split = (q) => Object.values(q).map((z) => z.split(' ')), YEAR = split(ODDS), SPELLS = 3, years = {}, yearOf = (s) => { const q = G.siteOf(s); return q.odds ? (years[s.site] ||= split(q.odds)) : YEAR; };
   /** The golfers' favourite weather, in GUESTS order. It lifts their mood, and their game in a contest. */
   const LIKES = ['sun', 'cloud', 'heat', 'sun', 'cloud', 'rain', 'wind', 'frost', 'wind', 'rain', 'cloud', 'storm', 'heat', 'sun'];
   const mix = (a, b) => { let t = Math.imul((a ^ Math.imul(b + 1, 0x9e3779b1)) >>> 0, 0x85ebca6b); t ^= t >>> 13; t = Math.imul(t, 0xc2b2ae35); return ((t ^ (t >>> 16)) >>> 0) / 4294967296; };
   /** Three spells for any month. The first month is kind to newcomers. */
-  const forecast = (s, month = s.month) => Array.from({ length: SPELLS }, (_, i) => { if (!month) return i === 1 ? 'cloud' : 'sun'; const list = YEAR[Math.floor((month % 12) / 3)]; return list[Math.floor(mix(s.climate || 1, month * SPELLS + i) * list.length)]; });
+  const forecast = (s, month = s.month) => Array.from({ length: SPELLS }, (_, i) => { if (!month) return i === 1 ? 'cloud' : 'sun'; const list = yearOf(s)[Math.floor((month % 12) / 3)]; return list[Math.floor(mix(s.climate || 1, month * SPELLS + i) * list.length)]; });
   const spell = (s) => Math.min(SPELLS - 1, Math.floor((s.clock || 0) * SPELLS)), skyId = (s) => forecast(s)[spell(s)], sky = (s) => SKIES[skyId(s)];
   const upNext = (s) => (spell(s) < SPELLS - 1 ? forecast(s)[spell(s) + 1] : forecast(s, s.month + 1)[0]);
   const likes = (s, i) => LIKES[i] === skyId(s) || (LIKES[i] === 'storm' && skyId(s) === 'rain') || (LIKES[i] === 'rain' && skyId(s) === 'storm');

@@ -27,7 +27,7 @@
   const NEEDS = [0, 20, 40, 60, 80], CROWD = [10, 17, 24, 31, 38, 44]; // interest each of the five asks for; how many people a club with this many stars can draw
   /** How much a group likes the course, 0 to 100. */
   const interest = (s, n) => G.memo(s, `like${n}`, () => {
-    const q = GROUPS[n]; if (q.style) return Math.min(100, styled(s, q.style) * 24 + Math.round(Math.min(30, s.grid.reduce((t, k) => t + (STYLES[q.style].of[k] || 0), 0) * 0.3)));
+    const q = GROUPS[n], here = G.siteOf(s).likes[q.id] || 0; if (q.style) return Math.min(100, here + styled(s, q.style) * 24 + Math.round(Math.min(30, s.grid.reduce((t, k) => t + (STYLES[q.style].of[k] || 0), 0) * 0.3)));
     return Math.min(100, s.holes.filter((h) => { const r = G.rate(s, h); return r.par === 3 && r.same < 2; }).length * 15 + (s.hall.items.some((i) => i.k === 'cone') ? 15 : 0) + (s.hall.items.some((i) => i.k === 'mat') ? 10 : 0));
   });
 

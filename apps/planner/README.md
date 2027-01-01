@@ -10,6 +10,8 @@ every hole you build. It needs no install or build step.
 `index.html#sandbox`, or use Menu → Free build, to have everything unlocked and free.
 Turning it off keeps the land and unlocks, so start a new course to go back to normal play.
 The Menu keeps three courses side by side, and can save one as a file to share.
+A new course can be at the Harbour, in the Highlands or on the Dunes. **Sketch** stops the
+clock so you can try things out and only pay if you keep them.
 
 | File | What it holds |
 | --- | --- |
@@ -17,6 +19,7 @@ The Menu keeps three courses side by side, and can save one as a file to share.
 | `design.js` | Hole grades from D to S, advice, and what-if previews |
 | `land.js` | Curved holes, hills, the smooth edges of the ground, and the classic outlines of greens and fairways |
 | `club.js` | Projects, festivals, ageing turf, monthly history, the story and shared files |
+| `career.js` | The three places, sister clubs, the five chapters after five stars, the forecast and the museum |
 | `plan.js` | Area painting, copies, moving buildings, hole names and order, heatmap data |
 | `town.js` | The customer base: six groups of townsfolk, hole styles, invitations and word of mouth |
 | `people.js` | The 14 club golfers: talents, limits, tastes, wishes, training |

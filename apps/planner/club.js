@@ -7,11 +7,11 @@
   /** Remembers a moment for the story of the club. With a key, only the first of its kind. */
   function moment(s, text, key = '') { s.firsts = s.firsts || {}; if (key && s.firsts[key]) return false; if (key) s.firsts[key] = 1; s.tale.push([s.month, text]); if (s.tale.length > 120) s.tale.splice(1, 1); return true; }
   /** One line a month, for the charts. */
-  function jot(s) { const b = s.books, sum = (...k) => Math.round(k.reduce((n, q) => n + (b[q] || 0), 0)); s.log.push({ m: s.month, sales: sum('fees', 'shops', 'dues'), costs: -sum('upkeep', 'wages', 'stock', 'repairs', 'events', 'promotion'), money: Math.round(s.money), joy: G.mood(s), people: G.people(s), members: G.members(s), course: G.course(s).score }); if (s.log.length > 120) s.log.shift(); }
+  function jot(s) { const b = s.books, sum = (...k) => Math.round(k.reduce((n, q) => n + (b[q] || 0), 0)); s.log.push({ m: s.month, sales: sum('fees', 'shops', 'dues'), costs: -sum('upkeep', 'wages', 'stock', 'repairs', 'events', 'promotion'), other: -sum('stock', 'repairs', 'events', 'promotion'), money: Math.round(s.money), joy: G.mood(s), people: G.people(s), members: G.members(s), course: G.course(s).score }); if (s.log.length > 120) s.log.shift(); }
   /** What this save's story is made of, beyond its dates. */
   function annals(s) {
     const played = s.holes.filter((h) => h.played > 9).map((h) => [h, h.form - G.rate(s, h).par]).sort((a, b) => a[1] - b[1]), sold = Object.entries(s.sold || {}).filter(([k]) => KINDS[k]).sort((a, b) => b[1] - a[1])[0], tops = s.guests.map((g, i) => i).filter((i) => s.guests[i].known).sort((a, b) => s.guests[b].visits - s.guests[a].visits);
-    return { rounds: s.guests.reduce((n, g) => n + g.visits, 0), holes: s.holes.reduce((n, h) => n + h.played, 0), easy: played[0], hard: played.length > 1 ? played.at(-1) : null, shop: sold && { k: sold[0], n: sold[1] }, regular: tops[0] };
+    return { rounds: s.guests.reduce((n, g) => n + g.visits, 0), holes: s.total, easy: played[0], hard: played.length > 1 ? played.at(-1) : null, shop: sold && { k: sold[0], n: sold[1] }, regular: tops[0] };
   }
 
   // ---- Projects: one at a time, paid at the start, finished some months later. They last for good.
@@ -52,24 +52,30 @@
   /** The last day of a festival: its own little competition, over the holes that group likes best. */
   function closeFair(s) {
     const { n } = s.fair, f = FAIRS[n], q = G.GROUPS[n], who = crowd(s, n), liked = s.holes.filter((h) => q.style && G.styleOf(s, h).id === q.style), holes = [...new Set([...liked, ...s.holes])].slice(0, 3); s.fair = null; if (!who.length) return [];
-    const table = who.map((i) => [i, holes.reduce((t, h) => t + G.simHole(s, h, G.player(s, i)).score, 0)]).sort((a, b) => a[1] - b[1]), [win, low] = table[0], g = s.guests[win], name = GUESTS[win].name, news = [];
+    const cards = who.map((i) => { const r = holes.map((h) => G.simHole(s, h, G.player(s, i))), scores = r.map((q) => q.score); return { i, scores, low: scores.reduce((a, b) => a + b, 0), last: r.at(-1) }; }).sort((a, b) => a.low - b.low), table = cards.map((q) => [q.i, q.low]), [win, low] = table[0], end = cards[0].last.shots.at(-1), feet = Math.round(Math.hypot(end.path[0][0] - holes.at(-1).cup[0] - 0.5, end.path[0][1] - holes.at(-1).cup[1] - 0.5) * 90), g = s.guests[win], name = GUESTS[win].name, news = [];
     g.fairs = (g.fairs || 0) + 1; g.joy = Math.min(100, g.joy + 12); G.note(s, win, `Won the ${f.name} with ${low}`); for (const i of who) if (i !== win) G.note(s, i, `Played in the ${f.name}`); s.guests.forEach((z) => { if (z.known) z.joy = Math.min(100, z.joy + 3); });
+    s.fairLog.push({ m: s.month, id: f.id, win, low, holes: holes.map((h) => G.called(s, h)), pars: holes.map((h) => G.rate(s, h).par), table: cards.slice(0, 5).map((q) => [q.i, q.scores]), say: cards[0].last.holed && feet > 2 ? `${name} holed ${feet < 90 ? `a ${feet}-foot putt` : `out from ${Math.round(feet / 3)} yards`} at ${G.called(s, holes.at(-1))} to ${table[1] && table[1][1] - low < 2 ? 'win by a whisker' : 'finish in style'}.` : `${name} was never in doubt.` }); if (s.fairLog.length > 30) s.fairLog.shift(); s.fairEnd = s.fairLog.length;
     s.hearts += 6; const first = !gift(s, f.id); if (first) { s.gifts[f.id] = 1; s.rev++; moment(s, `The first ${f.name}, won by ${name}`); }
-    news.push({ big: true, title: `${name} wins the ${f.name}`, text: `${low} over ${holes.length} hole${holes.length > 1 ? 's' : ''}, ahead of ${table[1] ? GUESTS[table[1][0]].name : 'nobody'} · +6 hearts${first ? ` · ${f.gift}: ${f.does}` : ''}` }); return news;
+    s.fairLog.at(-1).first = first ? 1 : 0; news.push({ big: true, title: `${name} wins the ${f.name}`, text: `${low} over ${holes.length} hole${holes.length > 1 ? 's' : ''}, ahead of ${table[1] ? GUESTS[table[1][0]].name : 'nobody'} · +6 hearts${first ? ` · ${f.gift}: ${f.does}` : ''}` }); return news;
   }
 
-  // ---- Greens age. After two years a hole earns less and wears faster, until it is relaid.
-  const age = (s, h) => s.month - (h.laid ?? s.month), tired = (s, h) => Math.max(0, Math.min(1, (age(s, h) - 24) / 24)), relayCost = (s, h) => Math.round((260 * G.rate(s, h).par * scale(s)) / 50) * 50;
+  /** Course milestones, noted the moment they count, so the story of a star always has them. */
+  const milestones = (s) => { for (const n of [9, 18]) if (s.holes.length >= n) moment(s, n === 9 ? 'Nine holes open: half a proper course' : 'The eighteenth hole opens', `holes${n}`); };
+  /** Sales less running costs over the last twelve months. Building and prizes don’t count. */
+  const thrift = (s) => s.log.slice(-12).reduce((n, q) => n + q.sales - q.costs, 0);
+
+  // ---- Greens age. After fifteen months a hole earns less and wears faster, until it is relaid.
+  const AGE = 15, age = (s, h) => s.month - (h.laid ?? s.month), tired = (s, h) => Math.max(0, Math.min(1, (age(s, h) - AGE) / 24)), relayCost = (s, h) => Math.round((260 * G.rate(s, h).par * scale(s)) / 50) * 50;
   function relay(s, id) { const h = s.holes.find((q) => q.id === id), cost = relayCost(s, h); if (age(s, h) < 12) return no('This turf is still young'); if (!s.sandbox && s.money < cost) return no(`This needs ${gold(cost)} G`); if (!s.sandbox) G.book(s, 'repairs', -cost); h.laid = s.month; h.wear = 0; return { ok: true }; }
 
   /** The month's news from all of this. Runs before the calendar turns. */
   function clubMonth(s) {
-    const news = [], p = building(s); jot(s);
+    const news = [], p = building(s);
     if (p && !--s.projects[p.id]) { s.rev++; moment(s, `${p.name} finished`); news.push({ big: true, title: `${p.name}: finished`, text: `${p.does}.` }); }
     if (done(s, 'school')) { const list = s.guests.map((g, i) => i).filter((i) => s.guests[i].known && !s.guests[i].out); for (let n = 0; n < 2 && list.length; n++) { const i = list.splice(Math.floor(G.random(s) * list.length), 1)[0], g = s.guests[i], k = ['carry', 'control', 'putting'].filter((q) => g[q] < GUESTS[i].caps[q]).sort((a, b) => g[a] - g[b])[0]; if (k) g[k] = Math.min(GUESTS[i].caps[k], g[k] + 1); } }
     if (s.fair) news.push(...closeFair(s));
-    for (const n of [9, 18]) if (s.holes.length >= n) moment(s, n === 9 ? 'Nine holes open: half a proper course' : 'The eighteenth hole opens', `holes${n}`);
-    const old = s.holes.filter((h) => age(s, h) === 24); if (old.length) news.push({ title: old.length > 1 ? `${old.length} holes are two years old` : `${G.called(s, old[0])} is two years old`, text: 'The turf is getting tired. Relay it from its page before the fee slips.' });
+    milestones(s); if (s.autoRelay) { const r = G.relayDue(s, 5000); if (r.ok) news.push({ title: `${r.count} hole${r.count > 1 ? 's' : ''} relaid`, text: `Fresh turf for ${gold(r.cost)} G, as you asked.` }); }
+    jot(s); const old = s.autoRelay ? [] : s.holes.filter((h) => age(s, h) === AGE); if (old.length) news.push({ title: old.length > 1 ? `${old.length} holes are getting old` : `${G.called(s, old[0])} is getting old`, text: 'The turf begins to tire after fifteen months. Relay it from its page or from Books before the fee slips.' });
     return news;
   }
   /** Said when a season opens that somebody has been waiting for. */
@@ -78,6 +84,9 @@
     s.projects = s.projects || {}; s.fairs = s.fairs || {}; s.gifts = s.gifts || {}; s.fair = s.fair || null; s.log = s.log || []; s.sold = s.sold || {};
     // What an older save did before anyone was keeping count is not news
     if (!s.firsts) { s.firsts = {}; for (const n of [9, 18]) if (s.holes.length >= n) s.firsts[`holes${n}`] = 1; if (s.plots.every(Boolean)) s.firsts.land = 1; if (Object.values(s.bonds || {}).some((n) => n >= 50)) s.firsts.friends = 1; }
+    // The chart used to miss the last day of each month, and a first cup won in a playoff was written down twice
+    for (let n = 1; n <= Math.min(s.log.length, (s.moods || []).length); n++) s.log.at(-n).joy = s.moods.at(-n);
+    for (const q of [...s.tale]) { const t = / wins? the (.+) in a playoff$/.exec(q[1]), one = t && s.tale.find((z) => z[0] === q[0] && z[1].endsWith(` the ${t[1]}, our first`)); if (one) { one[1] = one[1].replace(', our first', ' in a playoff, our first'); s.tale.splice(s.tale.indexOf(q), 1); } }
     for (const h of s.holes) if (h.laid === undefined) h.laid = s.month; for (const k of ['raise', 'lower']) if (!s.open.includes(k)) s.open.push(k);
     if (s.guests.some((g) => g.life)) s.firsts.life = 1;
   }
@@ -85,5 +94,5 @@
   // ---- Sharing. A file from somebody else is only ever plain data: anything that could be markup is taken out.
   const clean = (q) => (typeof q === 'string' ? q.replace(/[<>&"`]/g, '') : Array.isArray(q) ? q.map(clean) : q && typeof q === 'object' ? Object.fromEntries(Object.entries(q).map(([k, v]) => [clean(k), clean(v)])) : q);
   const receive = (text) => { try { return G.restore(JSON.stringify(clean(JSON.parse(text)))); } catch { return null; } };
-  Object.assign(G, { hearts, moment, annals, PROJECTS, done, underWay: building, projectOff, startProject, projectUpkeep, FAIRS, FAIR_HEARTS, fairCost, fairOff, holdFair, fairNews, gift, age, tired, relayCost, relay, clubMonth, adoptClub, receive });
+  Object.assign(G, { AGE, milestones, thrift, hearts, moment, annals, PROJECTS, done, underWay: building, projectOff, startProject, projectUpkeep, FAIRS, FAIR_HEARTS, fairCost, fairOff, holdFair, fairNews, gift, age, tired, relayCost, relay, clubMonth, adoptClub, receive });
 })();

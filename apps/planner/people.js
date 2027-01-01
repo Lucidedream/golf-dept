@@ -109,10 +109,10 @@
   }
   const note = (s, i, text) => { const g = s.guests[i]; g.story.push([s.month, text]); if (g.story.length > 14) g.story.splice(1, 1); };
   /** The first win of each cup is in the paper, and people who read it come to see the place. */
-  function cupCrowd(s, c, who) { G.moment(s, `${who} wins the ${c.name}, our first`); const met = G.gather(s, 2, `Read about the ${c.name}`); return met.length ? [`${met.join(' and ')} read about it, and will come and see the course`] : []; }
+  function cupCrowd(s, c, who, extra) { G.moment(s, `${who} wins the ${c.name}${extra ? ' in a playoff' : ''}, our first`); if (extra) s.firsts[`playoff${c.id}`] = 1; const met = G.gather(s, 2, `Read about the ${c.name}`); return met.length ? [`${met.join(' and ')} read about it, and will come and see the course`] : []; }
   /** After a contest: the golfer needs a rest, and remembers how it went. */
   function playedFor(s, i, c, r, byYou = false) {
-    const says = [...(r.place === 1 && s.won[c.id] === 1 ? cupCrowd(s, c, byYou ? 'Our own player' : GUESTS[i].name) : []), ...G.aftermath(s, i, c, r)], g = s.guests[i], who = GUESTS[i]; g.played = (g.played || 0) + 1; if (!byYou) g.rest = s.month + (who.talent === 'workhorse' ? 1 : 3);
+    const says = [...(r.place === 1 && s.won[c.id] === 1 ? cupCrowd(s, c, byYou ? 'Our own player' : GUESTS[i].name, r.extra) : []), ...G.aftermath(s, i, c, r)], g = s.guests[i], who = GUESTS[i]; g.played = (g.played || 0) + 1; if (!byYou) g.rest = s.month + (who.talent === 'workhorse' ? 1 : 3);
     if (r.place === 1) { g.cups = (g.cups || 0) + 1; g.won = { ...g.won, [c.id]: 1 }; note(s, i, `Won the ${c.name}`); } else note(s, i, `Finished ${r.place}${['', 'st', 'nd', 'rd'][r.place] || 'th'} in the ${c.name}`);
     g.joy = Math.min(100, g.joy + (r.place === 1 ? 12 : 3)); return says;
   }

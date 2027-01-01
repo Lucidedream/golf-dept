@@ -5,9 +5,11 @@
   // ---- The line of a hole. A bend is one tile the curve passes through.
   const lines = new WeakMap(), few = (n) => Math.round(n);
   function line(h) {
-    const key = `${h.tee}|${h.bend || ''}|${h.cup}`, was = lines.get(h); if (was && was.key === key) return was;
+    const key = `${h.tee}|${h.bend || ''}|${h.bend2 || ''}|${h.cup}`, was = lines.get(h); if (was && was.key === key) return was;
     const a = mid(h.tee), b = mid(h.cup), pts = [a];
-    if (h.bend) { const c = mid(h.bend), q = [2 * c[0] - (a[0] + b[0]) / 2, 2 * c[1] - (a[1] + b[1]) / 2]; for (let i = 1; i < 16; i++) { const t = i / 16, u = 1 - t; pts.push([0, 1].map((k) => u * u * a[k] + 2 * u * t * q[k] + t * t * b[k])); } }
+    if (h.bend && h.bend2) { // two bends: a smooth curve through both
+      const p = [a, mid(h.bend), mid(h.bend2), b]; for (let n = 0; n < 3; n++) { const [o, c, d, e] = [-1, 0, 1, 2].map((k) => p[Math.max(0, Math.min(3, n + k))]); for (let i = n ? 0 : 1; i < 10; i++) { const t = i / 10; pts.push([0, 1].map((k) => 0.5 * (2 * c[k] + (d[k] - o[k]) * t + (2 * o[k] - 5 * c[k] + 4 * d[k] - e[k]) * t * t + (3 * c[k] - o[k] - 3 * d[k] + e[k]) * t ** 3))); } }
+    } else if (h.bend) { const c = mid(h.bend), q = [2 * c[0] - (a[0] + b[0]) / 2, 2 * c[1] - (a[1] + b[1]) / 2]; for (let i = 1; i < 16; i++) { const t = i / 16, u = 1 - t; pts.push([0, 1].map((k) => u * u * a[k] + 2 * u * t * q[k] + t * t * b[k])); } }
     pts.push(b); const sum = [0]; for (let i = 1; i < pts.length; i++) sum.push(sum[i - 1] + span(pts[i - 1], pts[i]));
     const made = { key, pts, sum, len: sum.at(-1) }; lines.set(h, made); return made;
   }
@@ -27,23 +29,24 @@
   /** A hole that has changed is a new hole: its scores start again. The old record is kept as history. */
   function afresh(s, h) {
     if (h.record && h.played > 20) h.past = { ...h.record, yards: G.rate(s, h).yards, par: G.rate(s, h).par };
-    Object.assign(h, { best: 0, played: 0, strokes: 0, form: 0, warned: 0 }); delete h.record; delete h.lately;
+    Object.assign(h, { best: 0, played: 0, strokes: 0, form: 0, warned: 0 }); delete h.record; delete h.lately; delete h.lies;
   }
-  /** What bending a hole through this tile would lay down and cost. to = null straightens it. */
-  function planBend(s, h, to) {
-    const next = { tee: h.tee, cup: h.cup, ...(to ? { bend: to } : {}) }, a = mid(h.tee), b = mid(h.cup), straight = span(a, b), yards = Math.round(line(next).len * YARDS), cells = [];
+  const bendsOf = (h) => ({ ...(h.bend ? { bend: [...h.bend] } : {}), ...(h.bend2 ? { bend2: [...h.bend2] } : {}) });
+  /** What bending a hole through this tile would lay down and cost. to = null straightens it. A par 5 can take a second bend. */
+  function planBend(s, h, to, second = false) {
+    const a = mid(h.tee), b = mid(h.cup), along = (q) => offLine(...mid(q), a, b).t, two = to && second && h.bend ? [h.bend, to].sort((p, q) => along(p) - along(q)) : null, next = { tee: h.tee, cup: h.cup, ...(two ? { bend: two[0], bend2: two[1] } : to ? { bend: to } : {}) }, straight = span(a, b), yards = Math.round(line(next).len * YARDS), cells = [];
     if (to) {
       const c = mid(to), o = offLine(...c, a, b); if (!inside(...to) || !owned(s, ...to)) return no('Bend it over land you own');
-      if (o.t < 0.25 || o.t > 0.75) return no('Put the bend nearer the middle of the hole'); if (o.off < 1) return no('Pull it further to one side'); if (o.off > straight * 0.42) return no('That bend is too sharp');
+      if (two && Math.abs(along(two[0]) - along(two[1])) < 0.2) return no('Put the bends further apart'); if (two && yards <= 420) return no('Only par 5s have room for two bends'); if (o.t < (two ? 0.15 : 0.25) || o.t > (two ? 0.85 : 0.75)) return no('Put the bend nearer the middle of the hole'); if (o.off < 1) return no('Pull it further to one side'); if (o.off > straight * 0.42) return no('That bend is too sharp');
       if (yards <= 240) return no('Only par 4s and 5s can bend'); if (yards > 620) return no('Too long: 620 yards is the limit');
       if (line(next).pts.some(([x, y]) => !owned(s, Math.floor(x), Math.floor(y)))) return no('The hole would leave your land');
     } else if (!h.bend) return no('It’s already straight');
     const old = h.fair || outlines(0, h).fair, mown = planFairway({ ...s, sandbox: true }, h, old.k, old.flip, next), cost = 200 + mown.cost; cells.push(...mown.cells);
-    return !s.sandbox && s.money < cost ? { ...no(`This needs ${cost} G`), cells, yards, cost } : { ok: true, cells, yards, cost, fair: mown.next, par: yards <= 420 ? 4 : 5 };
+    return !s.sandbox && s.money < cost ? { ...no(`This needs ${cost} G`), cells, yards, cost } : { ok: true, cells, yards, cost, fair: mown.next, bends: bendsOf(next), par: yards <= 420 ? 4 : 5 };
   }
-  function bendHole(s, id, to) {
-    const h = s.holes.find((q) => q.id === id), plan = planBend(s, h, to); if (!plan.ok) return plan;
-    afresh(s, h); for (const [x, y, k] of plan.cells) s.grid[at(x, y)] = k; if (to) h.bend = [...to]; else delete h.bend; h.fair = plan.fair; G.spend(s, 'building', plan.cost); s.rev++; return plan;
+  function bendHole(s, id, to, second = false) {
+    const h = s.holes.find((q) => q.id === id), plan = planBend(s, h, to, second); if (!plan.ok) return plan;
+    afresh(s, h); for (const [x, y, k] of plan.cells) s.grid[at(x, y)] = k; delete h.bend; delete h.bend2; Object.assign(h, plan.bends); h.fair = plan.fair; G.spend(s, 'building', plan.cost); s.rev++; return plan;
   }
 
   // ---- Hills. Each tile has a height from 0 to TOP, and neighbours never differ by more than one.
@@ -101,11 +104,12 @@
     split: { name: 'Split', does: 'Two ways round an island of rough', cut: (d, l) => [1.3 + 1.05 * bump(d, l, 2.5), 0, 0.72 * (1 - ((d - l) / 1.9) ** 2)] },
     ribbon: { name: 'Ribbon', does: 'Narrow and plain, as on old links', cut: (d) => [0.95, 0.22 * Math.sin(d * 0.8)] },
   };
+  const WIDE = [0.76, 1, 1.28];
   const TURNS = ['bowl', 'kidney', 'redan', 'pear', 'biarritz', 'plateau', 'kidney'], WAYS = ['hourglass', 'classic', 'snake', 'cape', 'classic', 'split'];
   /** The outline a new hole gets: no two in a row alike. */
   function outlines(n, h) {
     const a = mid(h.tee), l = line(h), from = pointOn(h, h.bend ? 0.8 : 0), c = mid(h.cup), yards = l.len * YARDS;
-    return { green: { k: TURNS[n % TURNS.length], at: [...h.cup], turn: Math.round(Math.atan2(c[1] - from[1], c[0] - from[0]) * 1000) / 1000, flip: Math.floor(n / 2) % 2 }, fair: yards > 240 && a ? { k: WAYS[n % WAYS.length], tee: [...h.tee], cup: [...h.cup], ...(h.bend ? { bend: [...h.bend] } : {}), flip: Math.floor(n / 3) % 2 } : undefined };
+    return { green: { k: TURNS[n % TURNS.length], at: [...h.cup], turn: Math.round(Math.atan2(c[1] - from[1], c[0] - from[0]) * 1000) / 1000, flip: Math.floor(n / 2) % 2 }, fair: yards > 240 && a ? { k: WAYS[n % WAYS.length], tee: [...h.tee], cup: [...h.cup], ...bendsOf(h), flip: Math.floor(n / 3) % 2 } : undefined };
   }
 
   const Q = 10, FAR = -3, ring = new Map(); // ten samples a tile
@@ -120,7 +124,7 @@
   }
   function inFairway(f) {
     const n = line(f).len, { cut } = FAIRWAYS[f.k], l = Math.min(6.4, n - 3.2), start = 2.3, end = n - 0.6, side = f.flip ? -1 : 1, round = (q) => Math.sqrt(Math.max(0, 1 - Math.max(0, 1 - q) ** 2));
-    return (x, y) => { const o = offHole(f, x, y), d = o.t * n, q = -o.side * o.off * side; if (o.off > 3.6) return FAR; let [w, c, island] = cut(d, l, n); if (n > 15) { const z = cut(d, 12.4, n); if (Math.abs(d - 12.4) < Math.abs(d - l)) [w, c, island] = z; } w *= round((d - start) / 1.3); const edge = Math.min(w - Math.abs(q - c), d - start, end - d); return island > 0 ? Math.min(edge, Math.abs(q - c) - island) : edge; };
+    return (x, y) => { const o = offHole(f, x, y), d = o.t * n, q = -o.side * o.off * side; if (o.off > 3.6) return FAR; let [w, c, island] = cut(d, l, n); if (n > 15) { const z = cut(d, 12.4, n); if (Math.abs(d - 12.4) < Math.abs(d - l)) [w, c, island] = z; } w *= round((d - start) / 1.3) * WIDE[(f.wide || 0) + 1]; const edge = Math.min(w - Math.abs(q - c), d - start, end - d); return island > 0 ? Math.min(edge, Math.abs(q - c) - island) : edge; };
   }
   /** The signed distance to an outline, sampled over the part of the map it covers. Above zero is inside. */
   function patchOf(o, green) {
@@ -197,26 +201,26 @@
     if (h.green && patchOf(h.green, true).key === patchOf(next, true).key && !cells.length) return { ...no('Cut this way now'), ...plan, now: true }; if (want.length < 7) return { ...no('Too much in the way around the flag'), ...plan }; if (!s.sandbox && s.money < cost) return { ...no(`This needs ${cost} G`), ...plan }; return { ok: true, ...plan };
   }
   /** Mows a fairway to another outline, and lets the old one grow over. */
-  function planFairway(s, h, k, flip = 0, line = h) {
-    const next = { k, tee: [...line.tee], cup: [...line.cup], ...(line.bend ? { bend: [...line.bend] } : {}), flip: flip ? 1 : 0 }, want = cover(next), keep = set(want), others = set(s.holes.filter((q) => q !== h).flatMap((q) => cover(q.fair))), cells = []; if (par3(line)) return { ...no('Par 3s have no fairway'), cells, cost: 0 };
+  function planFairway(s, h, k, flip = 0, line = h, wide = h.fair?.wide || 0) {
+    const next = { k, tee: [...line.tee], cup: [...line.cup], ...bendsOf(line), flip: flip ? 1 : 0, ...(wide ? { wide: Math.sign(wide) } : {}) }, want = cover(next), keep = set(want), others = set(s.holes.filter((q) => q !== h).flatMap((q) => cover(q.fair))), cells = []; if (par3(line)) return { ...no('Par 3s have no fairway'), cells, cost: 0 };
     for (const [x, y] of want) { const q = kind(s, x, y); if (owned(s, x, y) && !pinned(s, x, y) && !building(q) && (k === h.fair?.k ? q === 'rough' : q === 'rough' || KINDS[q].tall || q === 'heather')) cells.push([x, y, 'fairway']); }
     const old = set(cover(h.fair)); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { if (kind(s, x, y) !== 'fairway' || keep.has(`${x},${y}`) || others.has(`${x},${y}`)) continue; if (old.has(`${x},${y}`) || (!h.fair && offHole(h, x + 0.5, y + 0.5).off <= 1.3 && !s.holes.some((q) => q !== h && !q.fair && offHole(q, x + 0.5, y + 0.5).off < 1.3))) cells.push([x, y, 'rough']); }
     const cost = cells.reduce((n, [, , q]) => n + KINDS[q].cost, 0), plan = { cells, cost, next }; if (h.fair && patchOf(h.fair).key === patchOf(next).key && !cells.length) return { ...no('Mown this way now'), ...plan, now: true }; if (!s.sandbox && s.money < cost) return { ...no(`This needs ${cost} G`), ...plan }; return { ok: true, ...plan };
   }
-  function cut(s, id, part, k, flip) {
-    const h = s.holes.find((q) => q.id === id); if (!h || !(part === 'green' ? GREENS : FAIRWAYS)[k]) return no('Choose a shape'); const p = part === 'green' ? planGreen(s, h, k, flip) : planFairway(s, h, k, flip); if (!p.ok) return p;
+  function cut(s, id, part, k, flip, wide) {
+    const h = s.holes.find((q) => q.id === id); if (!h || !(part === 'green' ? GREENS : FAIRWAYS)[k]) return no('Choose a shape'); const p = part === 'green' ? planGreen(s, h, k, flip) : planFairway(s, h, k, flip, h, wide); if (!p.ok) return p;
     for (const [x, y, q] of p.cells) s.grid[at(x, y)] = q; h[part === 'green' ? 'green' : 'fair'] = p.next; G.spend(s, 'building', p.cost); s.rev++; return p;
   }
   /** Holes from before there were outlines, and what giving them one would cost. */
   const unshaped = (s) => G.memo(s, 'unshaped', () => s.holes.map((h, i) => { if (h.green && (h.fair || par3(h))) return null; const o = outlines(i, h), g = !h.green && planGreen(s, h, o.green.k, o.green.flip), f = !h.fair && o.fair && planFairway(s, h, o.fair.k, o.fair.flip), fits = g && g.count >= 7; return fits || f ? { id: h.id, green: fits && o.green, fair: f && o.fair, cost: (fits ? g.cost : 0) + (f ? f.cost : 0) } : null; }).filter(Boolean));
   function shapeAll(s) { const list = unshaped(s), cost = list.reduce((n, q) => n + q.cost, 0), was = s.money; if (!list.length) return no('Every hole has its shape'); if (!s.sandbox && s.money < cost) return no(`This needs ${cost} G`); const done = new Set(); for (let n = 0; n < 3; n++) for (const q of unshaped(s)) { const a = q.green && cut(s, q.id, 'green', q.green.k, q.green.flip).ok, b = q.fair && cut(s, q.id, 'fair', q.fair.k, q.fair.flip).ok; if (a || b) done.add(q.id); } return { ok: true, count: done.size, cost: Math.round(was - s.money) }; }
   /** Drops any outline in a save that makes no sense. */
-  function soundShapes(s) { const spot = (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isInteger) && inside(...p); for (const h of s.holes) { const { green: g, fair: f } = h; if (g && !(Object.hasOwn(GREENS, g.k) && spot(g.at) && Number.isFinite(g.turn))) delete h.green; if (f && !(Object.hasOwn(FAIRWAYS, f.k) && spot(f.tee) && spot(f.cup) && (!f.bend || spot(f.bend)))) delete h.fair; } return true; }
+  function soundShapes(s) { const spot = (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isInteger) && inside(...p); for (const h of s.holes) { if (h.bend2 && !(h.bend && spot(h.bend2))) delete h.bend2; const { green: g, fair: f } = h; if (g && !(Object.hasOwn(GREENS, g.k) && spot(g.at) && Number.isFinite(g.turn))) delete h.green; if (f && !(Object.hasOwn(FAIRWAYS, f.k) && spot(f.tee) && spot(f.cup) && (!f.bend || spot(f.bend)) && (!f.bend2 || (f.bend && spot(f.bend2))) && [undefined, -1, 1].includes(f.wide))) delete h.fair; } return true; }
 
   /** Which tiles of a dragged-out area belong to it: all of them, a rounded patch, or a patch with a wandering edge. */
   function patch(cells, form) {
     const xs = cells.map((c) => c[0]), ys = cells.map((c) => c[1]), x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0 + 1, h = Math.max(...ys) - y0 + 1; if (form === 'square' || !form || w < 3 || h < 3) return cells;
     return cells.filter(([x, y]) => { const u = (x + 0.5 - x0) / w * 2 - 1, v = (y + 0.5 - y0) / h * 2 - 1, a = Math.atan2(v, u); return Math.hypot(u, v) <= (form === 'round' ? 1.02 : 0.93 + 0.16 * Math.sin(a * 2 + x0 * 1.7 + y0) + 0.13 * Math.sin(a * 3 + y0 * 2.3)); });
   }
-  Object.assign(G, { soil, lieAt, GREENS, FAIRWAYS, outlines, greenEdge, cover, looks, greenOf, planGreen, planFairway, cut, unshaped, shapeAll, soundShapes, patch, line, offHole, pointOn, aimAt, afresh, planBend, bendHole, TOP, STEP, high, hilly, lift, grade, steep, mould, shape, climb, relief });
+  Object.assign(G, { high, soil, lieAt, GREENS, FAIRWAYS, outlines, greenEdge, cover, looks, greenOf, planGreen, planFairway, cut, unshaped, shapeAll, soundShapes, patch, line, offHole, pointOn, aimAt, afresh, planBend, bendHole, TOP, STEP, high, hilly, lift, grade, steep, mould, shape, climb, relief });
 })();

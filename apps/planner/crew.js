@@ -21,7 +21,7 @@
     const pay = wageOf(s, job, n); if (!s.sandbox && s.money < pay) return no(`Keep a month’s pay in hand: ${pay} G`);
     s.crew.push({ job, n: +n, since: s.month, load: 0.5, busy: 0, mood: 70, skill: POOL[job][n].start || 1 }); count(s); return { ok: true };
   }
-  function dismiss(s, job, n) { const i = n === undefined ? s.crew.findLastIndex((c) => c.job === job) : s.crew.findIndex((c) => c.job === job && c.n === +n); if (i < 0) return no('Nobody to let go'); s.crew.splice(i, 1); count(s); return { ok: true }; }
+  function dismiss(s, job, n) { const i = n === undefined ? s.crew.findLastIndex((c) => c.job === job) : s.crew.findIndex((c) => c.job === job && c.n === +n); if (i < 0) return no('Nobody to let go'); const [c] = s.crew.splice(i, 1); (s.alumni ||= []).push({ job, n: c.n, since: c.since, left: s.month }); if (s.alumni.length > 20) s.alumni.shift(); count(s); return { ok: true }; }
   /** Once a month: overworked people lose heart and leave; apprentices learn. */
   function review(s) {
     const news = [];

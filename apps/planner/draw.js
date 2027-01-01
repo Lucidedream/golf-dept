@@ -12,6 +12,11 @@
   const LAND = {
     Spring: ['#63bd45', '#57b03d', '#479c36', '#8ad65a'], Summer: ['#52ad3c', '#479f36', '#38892f', '#77c94b'], Autumn: ['#a5a843', '#95993b', '#7d8232', '#c9c55c'], Winter: ['#dfeef0', '#cfe3e8', '#b3cfd8', '#ffffff'],
   };
+  // The same seasons in other places
+  const LANDS = {
+    highland: { Spring: ['#74a95a', '#669a50', '#4f8044', '#9ccb74'], Summer: ['#639c55', '#568d4b', '#43743d', '#88b866'], Autumn: ['#a88f52', '#987f46', '#7b6538', '#c4aa64'] },
+    dunes: { Spring: ['#c4bd72', '#b6b065', '#989152', '#ddd68f'], Summer: ['#d2be7a', '#c4b06b', '#a59253', '#e8d697'], Autumn: ['#c6a869', '#b79a5b', '#987c46', '#dec284'], Winter: ['#b9b27c', '#aaa46e', '#8d8657', '#d0ca98'] },
+  }, SEA = { highland: '#2c6d9c', dunes: '#25a5c4' }, landOf = (s) => LANDS[s.site]?.[season(s)] || LAND[season(s)], dress = (s) => (s.site === 'dunes' && season(s) === 'Winter' ? 'Autumn' : season(s)), turfOf = (s) => TURF[s.site === 'dunes' && season(s) === 'Winter' ? 'Spring' : season(s)];
   const TURF = { Spring: ['#9be04f', '#8ad445', '#6fbe3a'], Summer: ['#8fd848', '#7dca3e', '#63b134'], Autumn: ['#c3d052', '#b3c247', '#96a53b'], Winter: ['#a6d99a', '#95cb8c', '#7bb277'] };
 
   // ---- Ground: painted once, then only where tiles change.
@@ -75,7 +80,7 @@
     for (const i of s.hall.items) { const f = KINDS[i.k].floor, [a, b] = G.sizeOf(i); if (f) for (let y = i.y; y < i.y + b; y++) for (let x = i.x; x < i.x + a; x++) set.set(`${x},${y}`, f); } return set;
   }
   function region(s, x0, y0, w, h) {
-    const soil = LAND[season(s)], set = carpet(s), turf = TURF[season(s)], im = bc.createImageData(w, h), d = new Uint32Array(im.data.buffer); survey(s);
+    const soil = landOf(s), set = carpet(s), turf = turfOf(s), im = bc.createImageData(w, h), d = new Uint32Array(im.data.buffer); survey(s);
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
       const px = x0 + i - OX, py = y0 + j - OY, fu = (px + 0.5) / TW, fv = (py + 0.5) / TH, tile = seenAt(Math.floor((fu + fv) / 2), Math.floor((fv - fu) / 2)); if (!tile.land) continue; let c = pixel(s, px, py, soil, turf, set);
       if (!c) continue;
@@ -85,7 +90,7 @@
     bc.putImageData(im, x0, y0);
   }
   function ground(s) {
-    const key = `${season(s)}|${s.plots.join('')}|${s.hall.level}|${R}`, box = [GW, GH, 0, 0]; let rim = false;
+    const key = `${s.site}|${season(s)}|${s.plots.join('')}|${s.hall.level}|${R}`, box = [GW, GH, 0, 0]; let rim = false;
     const was = drawn, high = s.high || null, moved = []; hills = G.hilly(s);
     if (!drawn || key !== drawnKey) { region(s, 0, 0, GW, GH); cliff(); } else if (drawn.rev !== s.rev || drawn.from !== s.grid) { for (let i = 0; i < s.grid.length; i++) if (s.grid[i] !== drawn.grid[i]) { moved.push(i); const [x, y] = VT(i % N, Math.floor(i / N)), [u, v] = isoV(x, y); box[0] = Math.min(box[0], u + OX - TW * 4); box[1] = Math.min(box[1], v + OY - TH * 3); box[2] = Math.max(box[2], u + OX + TW * 4); box[3] = Math.max(box[3], v + OY + TH * 5); rim = rim || x > N - 5 || y > N - 5; }
       const now2 = new Map(G.looks(s).map((p) => [p.key, p])); for (const [a, b] of [[now2, drawn.looks], [drawn.looks, now2]]) for (const [key, p] of a) if (!b.has(key)) for (const [x, y] of [[p.x0, p.y0], [p.x1 - 1, p.y0], [p.x0, p.y1 - 1], [p.x1 - 1, p.y1 - 1]]) { const q = VT(x, y), [u, v] = isoV(...q); moved.push(y * N + x); box[0] = Math.min(box[0], u + OX - TW * 4); box[1] = Math.min(box[1], v + OY - TH * 3); box[2] = Math.max(box[2], u + OX + TW * 4); box[3] = Math.max(box[3], v + OY + TH * 5); rim = rim || q[0] > N - 5 || q[1] > N - 5; }
@@ -158,15 +163,15 @@
 
   /** cam = { x, y, z } with z the size of one pixel on screen; extra = what the app wants drawn on top. */
   function scene(out, size, cam, w, extra) {
-    const s = w.s, [ww, hh, dpr] = size, big = Math.max(1, Math.round(cam.z * dpr)), time = extra.time || 0, when = season(s); now = s; ground(s);
+    const s = w.s, [ww, hh, dpr] = size, big = Math.max(1, Math.round(cam.z * dpr)), time = extra.time || 0, when = dress(s); now = s; ground(s);
     const lw = Math.ceil((ww * dpr) / big), lh = Math.ceil((hh * dpr) / big); if (lo.width !== lw || lo.height !== lh) { lo.width = lw; lo.height = lh; }
     sx = Math.round((ww * dpr) / 2 / big - cam.x); sy = Math.round((hh * dpr) / 2 / big - cam.y);
     // Sea
-    c.fillStyle = '#2b8fd0'; c.fillRect(0, 0, lw, lh); const beat = Math.floor(time * 2);
+    c.fillStyle = SEA[s.site] || '#2b8fd0'; c.fillRect(0, 0, lw, lh); const beat = Math.floor(time * 2);
     for (let y = -((((-sy) % 20) + 20) % 20); y < lh; y += 10) for (let x = -40; x < lw + 40; x += 34) { const a = Math.floor((x - sx) / 34), b = Math.floor((y - sy) / 10), r = noise(a, b, 4); if (r < 0.45) continue; const q = a * 34 + sx + Math.floor(r * 30), k = (beat + Math.floor(r * 8)) % 4; c.fillStyle = r > 0.8 ? '#7fd0f5' : '#4aa9e2'; c.fillRect(q + k, y, 9 - k, 1); c.fillRect(q + 3 + k, y + 1, 5 - k, 1); }
     c.drawImage(hills ? raised : base, sx - OX, sy - OY);
     const wash = Math.floor(time * 1.5) % 2, foam = (a, b) => dots([a, b], '#d8f4ff', 7, 4); { const q = 21 + wash, L = atV(N - LEFT, N), B = atV(N, N), E = atV(N, LEFT - N - (R & 1 ? DEEP : 0) - (R & 1 ? 0 : DEEP)); foam([L[0], L[1] + q], [B[0], B[1] + q]); foam([B[0], B[1] + q], [E[0], E[1] + q]); }
-    if (extra.heat) { heatmap(s, extra.heat); c.globalAlpha = 0.62; c.drawImage(warm, sx - OX, sy - OY); c.globalAlpha = 1; }
+    if (extra.heat) { heatmap(s, extra.heat); c.globalAlpha = extra.heat === 'height' ? 1 : 0.62; c.drawImage(warm, sx - OX, sy - OY); c.globalAlpha = 1; }
     // Worn turf: bare patches between tee and flag, more of them the longer it is left
     for (const h of s.holes) for (let i = 0; i < ((h.wear || 0) - 12) / 1.6; i++) { const t = noise(i, h.id, 21), o = (noise(i, h.id, 22) - 0.5) * 2.6, a = G.pointOn(h, t - 0.02), b = G.pointOn(h, t + 0.02), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, x = (a[0] + b[0]) / 2 - ((b[1] - a[1]) / l) * o, y = (a[1] + b[1]) / 2 + ((b[0] - a[0]) / l) * o, k = G.kindAt(s, x, y); if (k !== 'fairway' && k !== 'green') continue; const [u, v] = at(x, y); c.fillStyle = '#a8914a'; c.fillRect(u - 3, v - 1, 7, 2); c.fillRect(u - 1, v - 2, 4, 4); c.fillStyle = '#8a6f38'; c.fillRect(u - 1, v, 3, 1); }
     // Glints on the ponds
@@ -185,7 +190,7 @@
     // Fish: now and then one jumps, somewhere on the water
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (s.grid[y * N + x] === 'pond' && noise(x, y, 44) > 0.7) { const t = (time + noise(x, y, 45) * 17) % 17; if (t > 1.3) continue; const [u, v] = at(x + 0.5, y + 0.6); if (u < -20 || v < -20 || u > lw + 20 || v > lh + 20) continue; if (t < 0.7) { const k = t / 0.7, a = Math.round(u - 6 + k * 12), b = Math.round(v - Math.sin(k * Math.PI) * 12); c.fillStyle = INK; c.fillRect(a - 3, b - 1, 7, 4); c.fillStyle = '#ff9d3a'; c.fillRect(a - 2, b, 5, 2); c.fillStyle = '#ffe0a0'; c.fillRect(a + (k < 0.5 ? 1 : -2), b, 2, 1); } const q = Math.round(3 + t * 6); c.fillStyle = '#c9f1ff'; c.fillRect(u - q, v + 2, 3, 1); c.fillRect(u + q - 3, v + 2, 3, 1); c.fillRect(u - 3, v + 2 + Math.round(q / 2), 6, 1); }
     const weather = extra.night ? 'sun' : G.skyId(s), wet = G.sky(s).wet && !extra.night;
-    const all = things.slice(); if (s.fair && !extra.stage) { const [hw] = G.hallSize(s); for (let i = 0; i < 9; i++) all.push({ d: deep(hw + 3.2 + i * 2, i % 2 ? -4.6 : -1.5), art: G.bunting(i % 3), x: hw + 3.2 + i * 2, y: i % 2 ? -4.6 : -1.5 }); const t = s.holes[0].tee; for (const [a, b] of [[-1.2, -1.2], [1.9, -1.2], [-1.2, 1.9]]) all.push({ d: deep(t[0] + a + 0.5, t[1] + b + 0.5), art: G.bunting(1), x: t[0] + a + 0.5, y: t[1] + b + 0.5 }); }
+    const all = things.slice(), fest = extra.fair === null ? undefined : extra.fair ?? s.fair?.n; if (s.fair && !extra.stage) { for (const [x, y] of dressing(s)) all.push({ d: deep(x, y), art: G.festive(fest), x, y }); const [hw] = G.hallSize(s); for (let i = 0; i < 9; i++) all.push({ d: deep(hw + 3.2 + i * 2, i % 2 ? -4.6 : -1.5), art: G.bunting(i % 3), x: hw + 3.2 + i * 2, y: i % 2 ? -4.6 : -1.5 }); const t = s.holes[0].tee; for (const [a, b] of [[-1.2, -1.2], [1.9, -1.2], [-1.2, 1.9]]) all.push({ d: deep(t[0] + a + 0.5, t[1] + b + 0.5), art: G.bunting(1), x: t[0] + a + 0.5, y: t[1] + b + 0.5 }); }
     const play = !!extra.people, team = extra.people || [...w.on, ...(w.crew || [])];
     s.holes.forEach((h, i) => { all.push({ d: deep(...mid(h.cup)) + 0.02, flag: h }); all.push({ d: deep(...mid(h.tee)) - 0.05, sign: h, n: i + 1 }); });
     for (const p of team) { const i = p.mode === 'sit' && p.seat?.item, m = i && G.middle(i); const o = m && deep(p.x, p.y) - deep(...m), st = swing(p) ? stance(p) : p; all.push({ d: m ? deep(...m) + (Math.abs(o) > 0.35 ? Math.sign(o) * 0.01 : p.seat.front ? 0.01 : -0.01) : deep(st.x, st.y), p, px: st.x, py: st.y }); }
@@ -207,7 +212,7 @@
       else if (q.board) { const [u, v] = at(...q.board); put(G.forSale(), u, v); }
       else if (q.b) { const [u, v] = at(q.b[0], q.b[1]), b = at(...q.b); c.fillStyle = '#1c2b2b80'; c.fillRect(u - 2, v, 4, 2); put(G.ball(), b[0], b[1]); }
       else if (q.p.mode === 'sit') { const p = q.p, [u, v] = at(p.x, p.y, 0.28), g = G.golfer(art(p.i), 'idle', facing(p)), h = g.oy - 4; c.drawImage(g.im, 0, 0, g.w, h, u - g.ox, v - h + 2, g.w, h); }
-      else { const p = q.p, [u, v] = at(q.px, q.py); c.fillStyle = '#1c2b2b50'; c.fillRect(u - 8, v - 2, 16, 4); c.fillRect(u - 6, v - 3, 12, 6); if (p.step) { put(G.podium(p.step), u, v); } const up = p.step ? [16, 10, 6][p.step - 1] : 0, l = facing(p); put(G.golfer(art(p.i), pose(p, s), l), u, v + 1 - up); if (wet && !p.inside && p.y > 0 && !p.pose && (p.mode === 'walk' || p.mode === 'queue' || p.mode === 'browse' || p.mode === 'line')) put(G.umbrella((typeof p.i === 'number' ? p.i : p.i.length + p.i.charCodeAt(p.i.length - 1)) % 4), u + 1, v - 17); else if (wet && p.pose === 'idle' && extra.noFlag === undefined && p.n !== undefined) put(G.umbrella(p.n % 4), u + 1, v - 17); if (G.riding(s, p)) put(G.cart(l), u, v + 2); if (p.mode === 'mow') put(G.mower(l), u + (l ? -12 : 12), v + 2); else if (p.crew && p.load > 0 && p.mode !== 'rest') put(G.crate(), u + (l ? -4 : 4), v - 6); if (p.cup !== undefined) put(G.cup(p.cup), u, v - up - 25 - (p.pose === 'cheer2' ? 2 : 0)); }
+      else { const p = q.p, [u, v] = at(q.px, q.py); c.fillStyle = '#1c2b2b50'; c.fillRect(u - 8, v - 2, 16, 4); c.fillRect(u - 6, v - 3, 12, 6); if (p.step) { put(G.podium(p.step), u, v); } const up = p.step ? [16, 10, 6][p.step - 1] : 0, l = facing(p); put(G.golfer(art(p.i), pose(p, s), l), u, v + 1 - up); if (wet && !p.inside && p.y > 0 && !p.pose && (p.mode === 'walk' || p.mode === 'queue' || p.mode === 'browse' || p.mode === 'line')) put(G.umbrella((typeof p.i === 'number' ? p.i : p.i.length + p.i.charCodeAt(p.i.length - 1)) % 4), u + 1, v - 17); else if (wet && p.pose === 'idle' && extra.noFlag === undefined && p.n !== undefined) put(G.umbrella(p.n % 4), u + 1, v - 17); if (fest !== undefined && !wet && p.mode !== 'aim' && p.mode !== 'fly' && p.cup === undefined && G.GUESTS[p.i]?.group === fest && (!swing(p))) put(G.held(fest), u + (l ? -7 : 7), v - up - 8); if (G.riding(s, p)) put(G.cart(l), u, v + 2); if (p.mode === 'mow') put(G.mower(l), u + (l ? -12 : 12), v + 2); else if (p.crew && p.load > 0 && p.mode !== 'rest') put(G.crate(), u + (l ? -4 : 4), v - 6); if (p.cup !== undefined) put(G.cup(p.cup), u, v - up - 25 - (p.pose === 'cheer2' ? 2 : 0)); }
     }
     if (extra.confetti !== undefined) for (let i = 0; i < 130; i++) { const t = extra.confetti - noise(i, 1, 31) * 2.5; if (t < 0) continue; const x = noise(i, 2, 31) * lw + Math.sin(t * 3 + i) * 6, y = (t * (26 + (i % 5) * 7)) % (lh + 20) - 10; c.fillStyle = ['#e2452e', '#ffd84a', '#3e9dd0', '#63c068', '#ffffff', '#ff8fb8'][i % 6]; c.fillRect(Math.round(x), Math.round(y), (i + Math.floor(t * 6)) % 3 ? 2 : 1, 2); }
     // Weather, then the time of day. A day lasts two and a half minutes whatever the game speed, so nothing flickers.
@@ -219,7 +224,7 @@
     const hour = ((time + 30) % 150) / 150, ramp = (a, b) => Math.max(0, Math.min(1, (hour - a) / (b - a))), sunset = Math.min(ramp(0.56, 0.66), 1 - ramp(0.72, 0.8)), sunrise = Math.min(ramp(0.9, 0.94), 1 - ramp(0.95, 1)), night = extra.night ? 1 : play ? 0 : Math.min(ramp(0.7, 0.78), 1 - ramp(0.9, 0.96)), tint = (to, k) => '#' + to.map((n) => Math.round(255 - (255 - n) * k).toString(16).padStart(2, '0')).join('');
     if (sunset > 0) veil(tint([255, 196, 150], sunset * (play ? 0.6 : 1))); if (sunrise > 0) veil(tint([255, 214, 200], sunrise)); if (night > 0) {
       veil(tint([104, 122, 184], night)); c.globalCompositeOperation = 'lighter'; const glow = (u, v, r) => { for (const [k, a] of [[1, 0.035], [0.88, 0.04], [0.76, 0.045], [0.64, 0.05], [0.52, 0.055], [0.4, 0.06], [0.28, 0.06]]) { c.fillStyle = `rgba(255,176,74,${a * night})`; const h = Math.round(r * k * 0.55); for (let j = -h; j <= h; j++) { const w = Math.round(r * k * Math.sqrt(1 - (j / (h + 0.5)) ** 2)); c.fillRect(u - w, v + j, w * 2, 1); } } };
-      for (const q of things) if (q.k === 'lantern' || KINDS[q.k]?.shop) { const [u, v] = at(q.x + 0.5, q.y + 0.5); if (u > -60 && v > -40 && u < lw + 60 && v < lh + 60) glow(u, v - 6, q.k === 'lantern' ? 44 : 34); } const [a, b] = G.hallSize(s); { const [u, v] = at(a / 2, -b / 2); glow(u, v, Math.round((a + b) * 9)); } if (extra.night && extra.stage) { const [u, v] = at(...extra.stage); glow(u, v - 8, 170); } c.globalCompositeOperation = 'source-over';
+      if (fest === 3) for (const q of all) if (q.art === G.festive(3)) { const [u, v] = at(q.x, q.y); if (u > -60 && v > -40 && u < lw + 60 && v < lh + 60) glow(u, v - 26, 40); } for (const q of things) if (q.k === 'lantern' || KINDS[q.k]?.shop) { const [u, v] = at(q.x + 0.5, q.y + 0.5); if (u > -60 && v > -40 && u < lw + 60 && v < lh + 60) glow(u, v - 6, q.k === 'lantern' ? 44 : 34); } const [a, b] = G.hallSize(s); { const [u, v] = at(a / 2, -b / 2); glow(u, v, Math.round((a + b) * 9)); } if (extra.night && extra.stage) { const [u, v] = at(...extra.stage); glow(u, v - 8, 170); } c.globalCompositeOperation = 'source-over';
     }
     // Fireworks: three rockets a second, each bursting into a ring that falls and fades
     if (extra.fireworks !== undefined) for (let k = Math.floor(extra.fireworks / 0.32), n = Math.max(0, k - 8); n <= k; n++) {
@@ -242,9 +247,27 @@
   // ---- Colouring the land by what happens there
   const warm = document.createElement('canvas'); warm.width = GW; warm.height = GH; const wc = warm.getContext('2d'); let warmKey = '';
   function heatmap(s, kind) {
-    const key = `${kind}|${R}|${s.rev}|${Math.floor(s.clock * 40)}|${s.month}`; if (key === warmKey) return; warmKey = key; wc.clearRect(0, 0, GW, GH);
-    const data = kind === 'beauty' ? G.scenic(s) : s.heat[kind], top = [...data].map(Math.abs).filter((n) => n > 0.01).sort((a, b) => a - b), most = top[Math.floor(top.length * 0.95)] || 1, ramp = kind === 'joy' ? (t) => (t > 0 ? ['#d8f5a0', '#8be05a', '#3fbf4a', '#1f8f3f'] : ['#ffd9a0', '#ff9d5a', '#ef5a3a', '#b02a22'])[Math.min(3, Math.floor(Math.abs(t) * 4))] : kind === 'beauty' ? (t) => ['#dff2ff', '#a8d4ff', '#a78bf0', '#e05ad0'][Math.min(3, Math.floor(t * 4))] : (t) => ['#fff2a8', '#ffd23a', '#ff8f2a', '#e0341f'][Math.min(3, Math.floor(t * 4))];
+    const key = `${kind}|${R}|${s.rev}|${kind === 'height' ? '' : `${Math.floor(s.clock * 40)}|${s.month}`}`; if (key === warmKey) return; warmKey = key; wc.clearRect(0, 0, GW, GH);
+    if (kind === 'height') return contours(s); const data = kind === 'beauty' ? G.scenic(s) : s.heat[kind], top = [...data].map(Math.abs).filter((n) => n > 0.01).sort((a, b) => a - b), most = top[Math.floor(top.length * 0.95)] || 1, ramp = kind === 'joy' || kind === 'land' ? (t) => (t > 0 ? ['#d8f5a0', '#8be05a', '#3fbf4a', '#1f8f3f'] : ['#ffd9a0', '#ff9d5a', '#ef5a3a', '#b02a22'])[Math.min(3, Math.floor(Math.abs(t) * 4))] : kind === 'beauty' ? (t) => ['#dff2ff', '#a8d4ff', '#a78bf0', '#e05ad0'][Math.min(3, Math.floor(t * 4))] : (t) => ['#fff2a8', '#ffd23a', '#ff8f2a', '#e0341f'][Math.min(3, Math.floor(t * 4))];
     for (let i = 0; i < data.length; i++) { const n = data[i] / most; if (Math.abs(n) < 0.03) continue; const [a, b] = VT(i % N, Math.floor(i / N)), [u, v] = isoV(a, b); wc.fillStyle = ramp(Math.max(-0.99, Math.min(0.99, n))); for (let j = 0; j < 24; j++) { const w = j < 12 ? (j + 1) * 2 : (24 - j) * 2; wc.fillRect(u + OX - w, v + OY + j, w * 2, 1); } }
+  }
+  /** Height as a surveyor draws it: a line for every step, and deeper colour the higher the land. */
+  function contours(s) {
+    const P = (x, y) => { const [u, v] = iso(x, y); return [u + OX, v + OY - (hills ? G.lift(s, x, y) * RISE : 0)]; }, tone = ['', '#fff2a866', '#ffd23a66', '#ff9d3a73', '#e8602a7a', '#b0302a80'];
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const n = G.high(s, x, y); if (!n) continue; wc.fillStyle = tone[n]; wc.beginPath(); [[x, y], [x + 1, y], [x + 1, y + 1], [x, y + 1]].forEach(([a, b], i) => wc[i ? 'lineTo' : 'moveTo'](...P(a, b))); wc.fill(); }
+    const e = 0.5, line = new Path2D(); for (let y = 0; y < N; y += e) for (let x = 0; x < N; x += e) { const c4 = [[x, y], [x + e, y], [x + e, y + e], [x, y + e]], h = c4.map(([a, b]) => G.lift(s, a, b)), top = Math.max(...h); for (let l = Math.max(0.5, Math.ceil(Math.min(...h) - 0.5) + 0.5); l <= top; l++) { const cut = []; for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; if (h[i] >= l !== h[j] >= l) { const t = (l - h[i]) / (h[j] - h[i]); cut.push(P(c4[i][0] + (c4[j][0] - c4[i][0]) * t, c4[i][1] + (c4[j][1] - c4[i][1]) * t)); } } for (let i = 0; i + 1 < cut.length; i += 2) { line.moveTo(...cut[i]); line.lineTo(...cut[i + 1]); } } }
+    wc.lineWidth = 2; wc.strokeStyle = '#5b2a1a'; wc.stroke(line);
+  }
+  /** Where a festival puts its decorations: on the water for the harbour, beside greens and tees for everyone else. */
+  const dressing = (s) => G.memo(s, `fest${s.fair.n}`, () => {
+    if (s.fair.n === 0) { const wet = s.grid.flatMap((k, i) => (k === 'pond' ? [[i % N, Math.floor(i / N)]] : [])).filter(([x, y]) => noise(x, y, 46) > 0.55); if (wet.length > 2) return wet.slice(0, 40).map(([x, y]) => [x + 0.5, y + 0.6]); }
+    const out = []; for (const h of s.holes) for (const [p, list] of [[h.cup, [[2.6, -1.6], [-2.4, 2.2], [-2.7, -1.4], [2.2, 2.6]]], [h.tee, [[1.6, 0.4], [-0.4, 1.7]]]]) { let n = 0; for (const [a, b] of list) { const x = p[0] + 0.5 + a, y = p[1] + 0.5 + b, k = G.kindAt(s, x, y); if (n < 2 && G.inside(Math.floor(x), Math.floor(y)) && ['rough', 'fairway', 'path', 'heather'].includes(k)) { out.push([x, y]); n++; } } } return out;
+  });
+  const INKS = { '.': 0, f: '#8fd848', g: '#c2ec74', b: '#f0d79a', p: '#349fe2', a: '#d9a77c', e: '#79d6c6', l: '#ff8fb8', h: '#a05cae', r: '#9aa6ad', d: '#4f9a3c', t: '#1f6b30', s: '#e2452e', o: '#8a70cf' };
+  /** A course from the museum's album, painted from one letter a tile. */
+  function miniature(canvas, p, site) {
+    canvas.width = N * 6; canvas.height = N * 3; const q = canvas.getContext('2d'), im = q.createImageData(N * 6, N * 3), d = new Uint32Array(im.data.buffer), land = (LANDS[site] || LAND).Summer, back = ink(SEA[site] || '#2b8fd0'); for (let j = 0; j < N * 3; j++) for (let i = 0; i < N * 6; i++) { const u = (i + 0.5 - N * 3) / 3, v = (j + 0.5) / 1.5, x = Math.floor((u + v) / 2), y = Math.floor((v - u) / 2), k = x < 0 || y < 0 || x >= N || y >= N ? '' : p.g[y * N + x]; d[j * N * 6 + i] = !k ? back : k === '.' ? ink(land[(x + y) & 1]) : ink(INKS[k] || land[0]); } q.putImageData(im, 0, 0);
+    const at2 = ([x, y]) => [(x - y) * 3 + N * 3, (x + y) * 1.5]; q.lineWidth = 1.5; for (const [tee, cup, bend, bend2] of p.holes) { q.strokeStyle = '#ffffff'; q.beginPath(); G.line({ tee, cup, ...(bend ? { bend } : {}), ...(bend2 ? { bend2 } : {}) }).pts.forEach((z, i) => q[i ? 'lineTo' : 'moveTo'](...at2(z))); q.stroke(); const [a, b] = at2(mid(cup)); q.fillStyle = '#e2452e'; q.fillRect(a - 2, b - 2, 4, 4); }
   }
   /** The whole club, small. Returns how to turn a point on it back into the camera's position. */
   function chart(canvas, w, cam, size, lens) {
@@ -271,9 +294,9 @@
   const THUMB = { pine: 9, maple: 7, birch: 9, ginkgo: 9, hedge: 1, reeds: 1, lantern: 5, bell: 7, vending: 2, restroom: 5, cafe: 4, proshop: 6, restaurant: 6, lodge: 12, bench: 0, flowers: 0, heather: 0, rock: 0 };
   const swatches = new Map();
   function swatch(k, s) {
-    const key = `${k}|${season(s)}`; if (swatches.has(key)) return swatches.get(key); const g = { ...s, still: true, holes: [], grid: Array(N * N).fill('rough'), plots: Array(9).fill(1) }; if (!SHOPS(k)) g.grid[5 * N + 5] = k; const im = document.createElement('canvas'); im.width = 48; im.height = 24; const q = im.getContext('2d'), d = (survey(g), q.createImageData(48, 24)), o = new Uint32Array(d.data.buffer);
+    const key = `${s.site}|${k}|${season(s)}`; if (swatches.has(key)) return swatches.get(key); const g = { ...s, still: true, holes: [], grid: Array(N * N).fill('rough'), plots: Array(9).fill(1) }; if (!SHOPS(k)) g.grid[5 * N + 5] = k; const im = document.createElement('canvas'); im.width = 48; im.height = 24; const q = im.getContext('2d'), d = (survey(g), q.createImageData(48, 24)), o = new Uint32Array(d.data.buffer);
     for (let j = 0; j < 24; j++) for (let i = 0; i < 48; i++) { const px = i - 24, py = j + 120, [x, y] = unIso(px + 0.5, py + 0.5); // the tile at 5, 5
-      if (Math.floor(x) === 5 && Math.floor(y) === 5) o[j * 48 + i] = ink(pixel(g, px, py, LAND[season(s)], TURF[season(s)])); } q.putImageData(d, 0, 0); swatches.set(key, im); return im;
+      if (Math.floor(x) === 5 && Math.floor(y) === 5) o[j * 48 + i] = ink(pixel(g, px, py, landOf(s), turfOf(s))); } q.putImageData(d, 0, 0); swatches.set(key, im); return im;
   }
   function face(canvas, i) { canvas.width = 24; canvas.height = 24; const sp = G.golfer(art(i), typeof i === 'string' && !i.startsWith('rival') ? 'idle' : 'stand', true), b = G.BODIES[art(i)], w = b.art.trim().split('\n'); canvas.getContext('2d').drawImage(sp.im, 12 - sp.ox + b.legs - Math.round(w[0].length / 2), 3 - (sp.oy - 5 - w.length)); }
   function badge(canvas, k) { canvas.width = canvas.height = 10; canvas.getContext('2d').drawImage(G.badge(k).im, 0, 0); }
@@ -287,5 +310,5 @@
     if (part === 'green') { q.translate(19, 15); q.scale(4.6, 4.6); const pts = G.greenEdge({ k, at: [0, 0], turn: -Math.PI / 2, flip: side < 0 }).map(([x, y]) => [x - 0.5, y - 0.5]), path = () => { q.beginPath(); pts.forEach((p, i) => q[i ? 'lineTo' : 'moveTo'](...p)); q.closePath(); }; q.fillStyle = q.strokeStyle = '#7cc23f'; q.lineWidth = 0.7; q.lineJoin = 'round'; path(); q.stroke(); q.fillStyle = '#c2ec74'; path(); q.fill(); q.setTransform(1, 0, 0, 1, 0, 0); q.fillStyle = INK; q.fillRect(19, 9, 1, 7); q.fillStyle = '#e2452e'; q.fillRect(20, 9, 4, 3); return; }
     const n = 13, p = G.FAIRWAYS[k].cut; for (let x = 0; x < 30; x++) for (let y = 0; y < 38; y++) { const d = (x / 30) * n, v = ((y - 19) / 3.6) * side; if (d < 1.9) continue; const [w, c, island] = p(d, 6.4, n); if (d < n - 1.6 && Math.abs(v - c) < w * Math.sqrt(Math.min(1, (d - 1.9) / 1)) && !(island > 0 && Math.abs(v - c) < island)) { q.fillStyle = (x >> 2) & 1 ? '#8ed34f' : '#9fdd5c'; q.fillRect(y, 29 - x, 1, 1); } } q.fillStyle = '#d2ee8f'; q.beginPath(); q.arc(19, 4, 4, 0, 7); q.fill(); q.fillStyle = '#e2452e'; q.fillRect(20, 1, 3, 2); q.fillStyle = INK; q.fillRect(19, 1, 1, 4); q.fillStyle = '#ffffff'; q.fillRect(17, 27, 5, 2);
   }
-  Object.assign(G, { outline, drawSky, iso, unIso, rise, pickAt, heading, toView: V, fromView: U, chart, face4, facing: () => R, scene, icon, face, drawBadge: badge, season });
+  Object.assign(G, { outline, miniature, drawSky, iso, unIso, rise, pickAt, heading, toView: V, fromView: U, chart, face4, facing: () => R, scene, icon, face, drawBadge: badge, season });
 })();

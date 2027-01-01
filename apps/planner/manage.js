@@ -26,7 +26,7 @@
   function sell(s, q) { s.stock[key(q)] = stockOf(s, q) - 1; const k = q.k || G.kind(s, q.x, q.y); s.sold[k] = (s.sold[k] || 0) + 1; }
   function restock(s, q) { const need = SHELF - stockOf(s, q), cost = Math.round(need * unit(s, q.k)); if (need < 1) return no('The shelves are full'); if (!s.sandbox && s.money < cost) return no(`This needs ${cost} G`); if (!s.sandbox) G.book(s, 'stock', -cost); delete s.stock[key(q)]; return { ok: true }; }
   /** Drains and volunteers both slow the wear. */
-  const hardy = (s) => (G.done(s, 'drains') ? 0.67 : 1) * (G.gift(s, 'walker') ? 0.85 : 1);
+  const hardy = (s) => (G.done(s, 'drains') ? 0.67 : 1) * (G.gift(s, 'walker') ? 0.85 : 1) * G.siteOf(s).turf;
   /** Turf grows tired even when nobody plays. dt is in seconds of play. */
   function tend(s, dt) {
     const m = dt / MONTH; for (const h of s.holes) h.wear = Math.min(100, (h.wear || 0) + 3 * m * G.sky(s).turf * hardy(s) * (1 + G.tired(s, h)));
@@ -86,7 +86,7 @@
     for (const g of s.guests) for (const q of g.story || []) q[1] = q[1].replace(/ lessons from (.+)$/, (t, n) => ` lessons from ${WAS[n] || n}`);
     for (const h of s.holes) { h.wear = h.wear || 0; h.name = h.name || ''; h.rounds = h.rounds || 0; if (!(h.form > 0) || h.played < 25) h.form = h.played ? h.strokes / h.played : 0; }
     s.climate = s.climate || (s.rng >>> 0) || 1; s.bonds = s.bonds || {}; s.moods = s.moods || []; s.records = s.records || {}; s.laurels = s.laurels || [];
-    s.tale = s.tale || []; G.adoptClub(s); s.heat = s.heat || G.heat(); s.awards = s.awards || []; for (const k of ['birch', 'hedge', 'reeds']) if (!s.open.includes(k)) s.open.push(k);
+    s.tale = s.tale || []; G.adoptClub(s); s.heat = s.heat || G.heat(); s.awards = s.awards || []; G.adoptCareer(s); for (const k of ['birch', 'hedge', 'reeds']) if (!s.open.includes(k)) s.open.push(k);
     for (const g of s.guests) if (!g.story) { g.story = []; g.chapter = 0; if (g.request === 2) { g.request = 0; g.chapter = 1; } }
     for (const b of [s.books, s.year, s.last]) if (b) for (const k of ['wages', 'stock', 'repairs', 'events']) b[k] = b[k] || 0;
     // A running club already has people doing this work, so it starts with enough of them.

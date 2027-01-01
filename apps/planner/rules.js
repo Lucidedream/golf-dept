@@ -117,8 +117,8 @@
     { sales: 8000, crowd: 9, holes: 3, shops: 4, campaigns: 2, unlock: ['proshop'], money: 1500 },
     { sales: 22000, crowd: 16, holes: 5, shops: 8, members: 4, graded: [1, 'B'], win: 'F', unlock: ['restaurant'], money: 3000 },
     { sales: 46000, crowd: 23, holes: 9, graded: [3, 'B'], win: 'D', happy: [70, 3], unlock: ['lodge'], money: 5000 },
-    { sales: 80000, crowd: 30, holes: 12, graded: [4, 'A'], win: 'C', winners: 2, life: 4, unlock: [], money: 8000 },
-    { sales: 110000, crowd: 37, holes: 18, course: 'A', graded: [6, 'S'], winners: 3, happy: [80, 6], place: 3, life: 8, unlock: [], money: 15000 },
+    { sales: 80000, crowd: 30, holes: 12, graded: [4, 'A'], win: 'C', winners: 2, life: 4, projects: 1, unlock: [], money: 8000 },
+    { sales: 110000, crowd: 37, holes: 18, course: 'A', graded: [6, 'S'], winners: 3, happy: [80, 6], place: 3, life: 8, projects: 3, profit: 30000, unlock: [], money: 15000 },
   ];
   // What the club is known as, and how many golfers have heard of it, at each star
   const TITLES = ['Brand new club', 'Local golf club', 'Neighbourhood favourite', 'Regional destination', 'Championship venue', 'Legendary golf resort'], FAME = [8, 10, 12, 14, 14, 14];
@@ -140,7 +140,7 @@
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   }
 
-  function fresh(seed = Date.now()) {
+  function fresh(seed = Date.now(), site = 'harbour') {
     const s = {
       v: 1, rng: seed >>> 0, rev: 0, grid: Array(N * N).fill('rough'), plots: [1, 1, 0, 1, 1, 0, 0, 0, 0],
       holes: [], nextId: 1, money: 4000, hearts: 6, month: 0, clock: 0, sandbox: false, you: 0,
@@ -150,7 +150,7 @@
     };
     addHole(s, [6, 6], [17, 7], true);
     for (const [x, y] of [[9, 9], [11, 10], [13, 10], [10, 4], [14, 4], [13, 2], [14, 1], [1, 5], [2, 5], [20, 12], [3, 14], [7, 18], [21, 3], [22, 4], [12, 20]]) s.grid[at(x, y)] = 'pine';
-    breeze(s);
+    G.settleSite(s, site); breeze(s);
     return G.adopt(s);
   }
   function blank() { return { fees: 0, shops: 0, dues: 0, prizes: 0, upkeep: 0, wages: 0, stock: 0, repairs: 0, events: 0, building: 0, promotion: 0 }; }
@@ -226,7 +226,7 @@
     if (!h || !owned(s, x, y) || pinned(s, x, y) || building(k)) return no('Choose clear land you own');
     if (part === 'cup' && k !== 'green') return no('The flag must stand on a green');
     if (part === 'tee' && (KINDS[k].tall || k === 'pond' || k === 'green')) return no('The tee needs open ground');
-    const yards = G.line({ tee: part === 'tee' ? to : h.tee, cup: part === 'cup' ? to : h.cup, bend: h.bend }).len * YARDS;
+    const yards = G.line({ tee: part === 'tee' ? to : h.tee, cup: part === 'cup' ? to : h.cup, bend: h.bend, bend2: h.bend2 }).len * YARDS;
     if (yards < 100 || yards > 620) return no('Holes run from 100 to 620 yards');
     if (!afford(s, 40)) return no('This needs 40 G');
     if (part === 'tee') { s.grid[at(...h.tee)] = 'rough'; s.grid[at(x, y)] = 'tee'; }
@@ -350,6 +350,8 @@
     if (r.win) list.push({ text: `Win the ${CONTESTS.find((c) => c.id === r.win).name}`, have: s.won[r.win] ? 1 : 0, need: 1 });
     if (r.winners) list.push({ text: 'Golfers who have won a cup', have: s.guests.filter((g) => g.cups).length, need: r.winners });
     if (r.happy) list.push({ text: `Months in a row at ${r.happy[0]} joy`, have: streak(s, r.happy[0]), need: r.happy[1], joy: r.happy[0] });
+    if (r.projects) list.push({ text: `Project${r.projects > 1 ? 's' : ''} finished`, have: G.finished(s), need: r.projects });
+    if (r.profit) list.push({ text: 'Profit over the last twelve months', have: Math.max(0, G.thrift(s)), need: r.profit });
     if (r.life) list.push({ text: 'Members for life', have: s.guests.filter((g) => g.life).length, need: r.life });
     if (r.place) list.push({ text: `End a year in the top ${r.place}`, have: s.place && s.place <= r.place ? 1 : 0, need: 1 });
     return list;
@@ -394,10 +396,10 @@
         news.push({ title: `${name}’s wish came true`, text: [`+${G.hearts(q.hearts)}`, q.money && `+${q.money} G`, q.unlock && `${KINDS[q.unlock].name} unlocked`, q.life && 'A member for life'].filter(Boolean).join(' · ') });
       }
     });
-    const list = goals(s);
+    G.milestones(s); news.push(...G.turnPage(s)); const list = goals(s);
     if (list.length && list.every(met)) {
       if (!RANKS[s.rank]) { s.laurels.push(Math.floor(s.month / 12)); s.hearts += 25; news.push({ big: true, title: `Laurel ${s.laurels.length} for Bellwick`, text: 'A year they’ll talk about · +25 hearts' }); return news; }
-      const r = RANKS[s.rank++]; touch(s); s.tale.push([s.month, `${'★'.repeat(s.rank)} ${TITLES[s.rank]}`]); s.party = s.rank;
+      const r = RANKS[s.rank++]; touch(s); s.tale.push([s.month, `${'★'.repeat(s.rank)} ${TITLES[s.rank]}`]); s.party = s.rank; G.snap(s, `${s.rank} star${s.rank > 1 ? 's' : ''}`);
       book(s, 'prizes', r.money); s.hearts += 10;
       for (const k of r.unlock) if (!s.open.includes(k)) s.open.push(k);
       news.push({ big: true, title: `${'★'.repeat(s.rank)} ${s.rank}-star club`, text: [TITLES[s.rank], `+${r.money} G`, '+10 hearts', CONTESTS.filter((c) => c.stars === s.rank).map((c) => `${c.name} opens`)[0], FAME[s.rank] > FAME[s.rank - 1] && 'more golfers have heard of you', ...r.unlock.map((k) => `${KINDS[k].name} unlocked`)].filter(Boolean).join(' · ') });
@@ -445,12 +447,12 @@
     const prize = Math.round(c.prize * share * (G.done(s, 'stand') ? 1.4 : 1)), hearts = Math.round(c.hearts * share);
     if (prize) book(s, 'prizes', prize);
     s.hearts += hearts;
-    if (place === 1) { s.won[c.id] = (s.won[c.id] || 0) + 1; if (entry.extra) G.moment(s, `${name === 'You' ? 'We win' : `${name} wins`} the ${c.name} in a playoff`, `playoff${c.id}`); }
+    if (place === 1) { s.won[c.id] = (s.won[c.id] || 0) + 1; G.keepCard(s, entry, name, scores); if (entry.extra && s.won[c.id] > 1) G.moment(s, `${name === 'You' ? 'We win' : `${name} wins`} the ${c.name} in a playoff`, `playoff${c.id}`); }
     for (const q of table) if (!q.ours) { const r = (s.rivals[q.name] = s.rivals[q.name] || { played: 0, wins: 0, beat: 0 }); r.played++; if (table[0] === q) r.wins++; if (table.indexOf(q) < place - 1) r.beat++; }
     s.honours.push({ month: s.month, contest: c.name, who: table[0].name, ours: place === 1, total: table[0].total }); if (s.honours.length > 40) s.honours.shift();
     const fresh = [], best = s.records[c.id]; entry.holes.forEach((h, n) => { for (const q of table) if (G.record(s, h, q.scores[n], q.name) && h.played > 20) fresh.push(`${q.name} sets a record at ${G.called(s, h)}: ${q.scores[n]}`); });
     if (!best || table[0].total < best.total) { s.records[c.id] = { total: table[0].total, who: table[0].name, month: s.month }; if (best) fresh.push(`${table[0].total} is the lowest score ever at the ${c.name}`); }
-    return { table, place, prize, hearts, fresh };
+    return { table, place, prize, hearts, fresh, extra: entry.extra || 0 };
   }
   /** Rivals level with us at the top, who must be beaten in a playoff. */
   function level(entry, scores) { const sum = (q) => q.reduce((a, b) => a + b, 0), us = sum(scores), low = Math.min(...entry.field.map((q) => sum(q.scores))); return us === low ? entry.field.filter((q) => sum(q.scores) === low) : []; }
@@ -478,7 +480,7 @@
       const hearts = Math.max(2, 12 - s.place);
       s.hearts += hearts;
       news.push({ big: true, title: `Year ${s.month / 12}: ranked ${s.place} of ${table.length}`, text: `Sales ${Math.round(s.yearSales).toLocaleString('en-US')} G · +${G.hearts(hearts)}` });
-      s.year = blank(); s.yearSales = 0;
+      s.year = blank(); s.yearSales = 0; G.snap(s, `End of year ${s.month / 12}`);
     }
     return news;
   }
