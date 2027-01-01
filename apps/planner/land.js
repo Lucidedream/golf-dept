@@ -1,6 +1,8 @@
 // The lie of the land: the line each hole is played along, straight or curved, and hills. No drawing here.
 (() => {
-  const G = globalThis.G, { N, YARDS, KINDS, at, inside, owned, kind, mid, span, offLine, pinned, building } = G, no = (why) => ({ ok: false, why });
+  const G = globalThis.G, { YARDS, KINDS, at, inside, owned, kind, mid, span, offLine, pinned, building } = G, no = (why) => ({ ok: false, why });
+
+  let N = G.N; G.follow((n) => { N = n; });
 
   // ---- The line of a hole. A bend is one tile the curve passes through.
   const lines = new WeakMap(), few = (n) => Math.round(n);
@@ -14,8 +16,9 @@
     const made = { key, pts, sum, len: sum.at(-1) }; lines.set(h, made); return made;
   }
   /** How far a point is from the line, how far along it is from 0 to 1, and which side it is on. */
-  function offHole(h, x, y) {
-    const l = line(h); if (l.pts.length === 2) return offLine(x, y, l.pts[0], l.pts[1]);
+  const offHole = (h, x, y) => offPath(line(h), x, y);
+  function offPath(l, x, y) {
+    if (l.pts.length === 2) return offLine(x, y, l.pts[0], l.pts[1]);
     let best = null; for (let i = 1; i < l.pts.length; i++) { const o = offLine(x, y, l.pts[i - 1], l.pts[i]); if (!best || o.off < best.off) best = { off: o.off, side: o.side, t: (l.sum[i - 1] + o.t * (l.sum[i] - l.sum[i - 1])) / (l.len || 1) }; }
     return best;
   }
@@ -55,7 +58,7 @@
   function lift(s, x, y) {
     if (s.away && s.high) { x = Math.max(0, Math.min(N - 0.01, x)); y = Math.max(0, Math.min(N - 0.01, y)); } // out there the land carries on past the edge
     if (!s.high || x < 0 || y < 0 || x >= N || y >= N) return 0; const k = s.grid[at(Math.floor(x), Math.floor(y))]; if (k === 'pond' || k === 'bridge') return s.away ? high(s, Math.floor(x), Math.floor(y)) : 0;
-    const a = Math.floor(x - 0.5), b = Math.floor(y - 0.5), f = x - 0.5 - a, g = y - 0.5 - b; return (high(s, a, b) * (1 - f) + high(s, a + 1, b) * f) * (1 - g) + (high(s, a, b + 1) * (1 - f) + high(s, a + 1, b + 1) * f) * g;
+    const a = Math.floor(x - 0.5), b = Math.floor(y - 0.5), f = x - 0.5 - a, g = y - 0.5 - b; if (a >= 0 && b >= 0 && a < N - 1 && b < N - 1) { const z = s.high, i = b * N + a; return (z[i] * (1 - f) + z[i + 1] * f) * (1 - g) + (z[i + N] * (1 - f) + z[i + N + 1] * f) * g; } return (high(s, a, b) * (1 - f) + high(s, a + 1, b) * f) * (1 - g) + (high(s, a, b + 1) * (1 - f) + high(s, a + 1, b + 1) * f) * g;
   }
   const grade = (s, x, y) => (s.high ? [lift(s, x + 0.3, y) - lift(s, x - 0.3, y), lift(s, x, y + 0.3) - lift(s, x, y - 0.3)].map((n) => n / 0.6) : [0, 0]);
   const fixed = (s, x, y) => (!inside(x, y) || !owned(s, x, y) ? 'You need to own the land around it' : x === 0 || y === 0 || x === N - 1 || y === N - 1 ? 'The shore and the clubhouse lawn stay level' : ['pond', 'bridge'].includes(kind(s, x, y)) ? 'Water needs level ground' : building(kind(s, x, y)) ? 'Move the building first' : '');
@@ -124,14 +127,14 @@
     return (x, y) => { let best = 99, odd = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [a, b] = pts[i], [c, d] = pts[j], u = c - a, v = d - b, t = Math.max(0, Math.min(1, ((x - a) * u + (y - b) * v) / (u * u + v * v || 1))), p = a + u * t - x, q = b + v * t - y, m = p * p + q * q; if (m < best) best = m; if (b > y !== d > y && x < ((c - a) * (y - b)) / (d - b) + a) odd = !odd; } return odd ? Math.sqrt(best) : -Math.sqrt(best); };
   }
   function inFairway(f) {
-    const n = line(f).len, { cut } = FAIRWAYS[f.k], l = Math.min(6.4, n - 3.2), start = 2.3, end = n - 0.6, side = f.flip ? -1 : 1, round = (q) => Math.sqrt(Math.max(0, 1 - Math.max(0, 1 - q) ** 2));
-    return (x, y) => { const o = offHole(f, x, y), d = o.t * n, q = -o.side * o.off * side; if (o.off > 3.6) return FAR; let [w, c, island] = cut(d, l, n); if (n > 15) { const z = cut(d, 12.4, n); if (Math.abs(d - 12.4) < Math.abs(d - l)) [w, c, island] = z; } w *= round((d - start) / 1.3) * WIDE[(f.wide || 0) + 1]; const edge = Math.min(w - Math.abs(q - c), d - start, end - d); return island > 0 ? Math.min(edge, Math.abs(q - c) - island) : edge; };
+    const path = line(f), n = path.len, { cut } = FAIRWAYS[f.k], l = Math.min(6.4, n - 3.2), start = 2.3, end = n - 0.6, side = f.flip ? -1 : 1, round = (q) => Math.sqrt(Math.max(0, 1 - Math.max(0, 1 - q) ** 2));
+    return (x, y) => { const o = offPath(path, x, y), d = o.t * n, q = -o.side * o.off * side; if (o.off > 3.6) return FAR; let [w, c, island] = cut(d, l, n); if (n > 15) { const z = cut(d, 12.4, n); if (Math.abs(d - 12.4) < Math.abs(d - l)) [w, c, island] = z; } w *= round((d - start) / 1.3) * WIDE[(f.wide || 0) + 1]; const edge = Math.min(w - Math.abs(q - c), d - start, end - d); return island > 0 ? Math.min(edge, Math.abs(q - c) - island) : edge; };
   }
   /** The signed distance to an outline, sampled over the part of the map it covers. Above zero is inside. */
   function patchOf(o, green) {
-    const key = JSON.stringify(o), was = ring.get(key); if (was) return was;
+    const key = N + JSON.stringify(o), was = ring.get(key); if (was) return was;
     const pts = green ? greenEdge(o) : line(o).pts, pad = green ? 0.8 : 3, xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]), x0 = Math.max(0, Math.floor(Math.min(...xs) - pad)), y0 = Math.max(0, Math.floor(Math.min(...ys) - pad)), x1 = Math.min(N, Math.ceil(Math.max(...xs) + pad)), y1 = Math.min(N, Math.ceil(Math.max(...ys) + pad)), w = (x1 - x0) * Q, h = (y1 - y0) * Q, v = new Float32Array(w * h), f = green ? inGreen(pts) : inFairway(o), tiles = [];
-    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) v[j * w + i] = f(x0 + (i + 0.5) / Q, y0 + (j + 0.5) / Q);
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const idle = !green && offHole(o, x + 0.5, y + 0.5).off > 4.4, c = (x - x0) * Q, r = (y - y0) * Q; for (let j = r; j < r + Q; j++) for (let i = c; i < c + Q; i++) v[j * w + i] = idle ? FAR : f(x0 + (i + 0.5) / Q, y0 + (j + 0.5) / Q); } // idle: a tile too far from the line to hold any of it
     for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (f(x + 0.5, y + 0.5) > 0) tiles.push([x, y]);
     const made = { x0, y0, x1, y1, w, h, v, tiles, key }; if (ring.size > 400) ring.clear(); ring.set(key, made); return made;
   }

@@ -1,7 +1,13 @@
 // The course, its holes and the club's money. No drawing and no timers live here.
 (() => {
   const G = (globalThis.G = globalThis.G || {});
-  const N = 36, PLOT = 12, YARDS = 30;
+  const HOME = 36, PLOT = 12, YARDS = 30;
+  let N = HOME; // tiles along each side of the land in hand. Ours is 36; a course elsewhere can say how wide it is
+  const followers = [], follow = (f) => followers.push(f), resize = (n) => { if (n !== N) { G.N = N = n; for (const f of followers) f(n); } };
+  /** From here on, everything works on land the size of this course's. */
+  const fit = (s) => resize(s.wide || HOME);
+  /** Does one thing at the size of this course, then goes back to the size before. */
+  const sized = (s, run) => { const was = N; fit(s); try { return run(); } finally { resize(was); } };
 
   // up = upkeep a month, scenery and hazard feed a hole's rating, tall = height in tiles that stops a ball.
   const KINDS = {
@@ -128,7 +134,7 @@
   const at = (x, y) => y * N + x;
   const inside = (x, y) => x >= 0 && y >= 0 && x < N && y < N;
   const plotOf = (x, y) => Math.floor(y / PLOT) * 3 + Math.floor(x / PLOT);
-  const owned = (s, x, y) => inside(x, y) && s.plots[plotOf(x, y)] === 1;
+  const owned = (s, x, y) => inside(x, y) && (s.away || s.plots[plotOf(x, y)] === 1);
   const kind = (s, x, y) => (inside(x, y) ? s.grid[at(x, y)] : 'rough');
   const kindAt = (s, x, y) => kind(s, Math.floor(x), Math.floor(y));
   const no = (why) => ({ ok: false, why });
@@ -141,7 +147,8 @@
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   }
 
-  function fresh(seed = Date.now(), site = 'harbour') {
+  const fresh = (...a) => sized({}, () => begin(...a)); // a club, new or saved, is always on land of our own size
+  function begin(seed = Date.now(), site = 'harbour') {
     const s = {
       v: 1, rng: seed >>> 0, rev: 0, grid: Array(N * N).fill('rough'), plots: [1, 1, 0, 1, 1, 0, 0, 0, 0],
       holes: [], nextId: 1, money: 4000, hearts: 6, month: 0, clock: 0, sandbox: false, you: 0,
@@ -264,7 +271,7 @@
   function memo(s, key, make) {
     let c = cache.get(s);
     if (!c || c.rev !== s.rev) cache.set(s, (c = { rev: s.rev, map: new Map() }));
-    if (!c.map.has(key)) c.map.set(key, make());
+    if (!c.map.has(key)) c.map.set(key, (s.wide || HOME) === N ? make() : sized(s, make)); // always worked out at the course's own size, wherever we're looking from
     return c.map.get(key);
   }
   /** Every place a 3 x 3 combo sits. */
@@ -488,7 +495,8 @@
     return news;
   }
   /** Only accepts a save this version can play. */
-  function restore(text) {
+  const restore = (text) => sized({}, () => reopen(text));
+  function reopen(text) {
     try {
       const s = JSON.parse(text);
       return s && s.v === 1 && s.grid.length === N * N && G.soundShapes(s) && G.mend(s) && G.adopt(s) && s.grid.every((k) => KINDS[k] && !KINDS[k].hall && !KINDS[k].shape) && (!s.high || (s.high.length === N * N && s.high.every((n) => n >= 0 && n <= G.TOP))) && s.holes.length && s.guests.length === GUESTS.length ? s : null;
@@ -496,7 +504,7 @@
   }
 
   Object.assign(G, {
-    N, PLOT, YARDS, TREES, memo, spend, KINDS, COMBOS, GUESTS, REQUESTS, CONTESTS, CAMPAIGNS, RANKS, at, inside, owned, plotOf, kind, kindAt, random, fresh, book,
+    N, follow, fit, sized, PLOT, YARDS, TREES, memo, spend, KINDS, COMBOS, GUESTS, REQUESTS, CONTESTS, CAMPAIGNS, RANKS, at, inside, owned, plotOf, kind, kindAt, random, fresh, book,
     planHole, addHole, removeHole, moveHole, paint, plotPrice, buyPlot, rate, spots, prestige, shops, upkeep, boost, goals, met, review, campaign,
     TITLES, FAME, streak, RIVALS, alike, level, sudden, barred, enterContest, settleContest, ranking, standing, endMonth, shopTiles, restore, mid, span, offLine, pinned, building,
   });

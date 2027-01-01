@@ -1,6 +1,6 @@
 // Building tools: areas, copies, moving buildings, names and the order of play.
 (() => {
-  const G = globalThis.G, { N, KINDS, kind, owned, pinned, building, at } = G, no = (why) => ({ ok: false, why });
+  const G = globalThis.G, { KINDS, kind, owned, pinned, building, at } = G, no = (why) => ({ ok: false, why }); let N = G.N; G.follow((n) => { N = n; });
   /** Every tile of a rectangle dragged between two corners. */
   function box(a, b) { const out = []; for (let y = Math.min(a[1], b[1]); y <= Math.max(a[1], b[1]); y++) for (let x = Math.min(a[0], b[0]); x <= Math.max(a[0], b[0]); x++) out.push([x, y]); return out; }
   /** Which of these tiles can be laid, and the price. Tees, flags, buildings and other people's land are left alone. */

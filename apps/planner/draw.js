@@ -1,8 +1,8 @@
 // The scene. Everything is painted small, then enlarged by a whole number so each pixel stays a crisp square.
 (() => {
-  const G = globalThis.G, { N, PLOT, DEEP, KINDS, TW, TH, TZ, INK, ink, noise, kind, mid } = G;
+  const G = globalThis.G, { PLOT, DEEP, KINDS, TW, TH, TZ, INK, ink, noise, kind, mid } = G;
   // The camera can look from any of four sides. "View" tiles are the same land turned to face you: 0, 0 is always the far corner.
-  let R = 0; const M = N - DEEP;
+  let R = 0, N = G.N, M = N - DEEP;
   const V = (x, y) => (R === 0 ? [x, y] : R === 1 ? [M - y, x] : R === 2 ? [N - x, M - y] : [y, N - x]), U = (a, b) => (R === 0 ? [a, b] : R === 1 ? [b, M - a] : R === 2 ? [N - a, M - b] : [N - b, a]);
   const VT = (x, y) => V(x + 0.5, y + 0.5).map(Math.floor), UT = (a, b) => U(a + 0.5, b + 0.5).map(Math.floor), deep = (x, y) => { const [a, b] = V(x, y); return a + b; };
   const isoV = (a, b, z = 0) => [(a - b) * TW, (a + b) * TH - z * TZ], iso = (x, y, z = 0) => isoV(...V(x, y), z), unIso = (u, v) => U((u / TW + v / TH) / 2, (v / TH - u / TW) / 2);
@@ -21,7 +21,7 @@
   const TURF = { Spring: ['#9be04f', '#8ad445', '#6fbe3a'], Summer: ['#8fd848', '#7dca3e', '#63b134'], Autumn: ['#c3d052', '#b3c247', '#96a53b'], Winter: ['#a6d99a', '#95cb8c', '#7bb277'] };
 
   // ---- Ground: painted once, then only where tiles change.
-  const PAD = 40, GW = (N * 2 + DEEP) * TW + PAD * 2, GH = (N * 2 + DEEP) * TH + PAD * 2, OY = PAD + DEEP * TH; let LEFT = N, OX = N * TW + PAD; // LEFT: tiles from the near corner to the left one
+  const PAD = 40, OY = PAD + DEEP * TH; let GW = (N * 2 + DEEP) * TW + PAD * 2, GH = (N * 2 + DEEP) * TH + PAD * 2, LEFT = N, OX = N * TW + PAD; // LEFT: tiles from the near corner to the left one
   function face4(r) { R = ((r % 4) + 4) % 4; LEFT = R & 1 ? N + DEEP : N; OX = LEFT * TW + PAD; }
   const base = document.createElement('canvas'); base.width = GW; base.height = GH; const bc = base.getContext('2d', { willReadFrequently: true });
   const raised = document.createElement('canvas'); raised.width = GW; raised.height = GH; const rc = raised.getContext('2d'), RISE = 10; let hills = false; // RISE: pixels for each step of height
@@ -31,9 +31,13 @@
   const land = (x, y) => x >= 0 && x < N && y >= -DEEP && y < N;
   /** What is underfoot, counting the clubhouse strip: its floor, the forecourt and the drive to the road. */
   function under(s, x, y) { if (y >= 0) return kind(s, x, y); if (G.inHall(s, x, y)) return 'hall'; const w = G.hallSize(s)[0], lot = x > 19 && y > -9 && y < -4 && G.lotAt(s, x, Math.min(y, -6)); if (lot && G.done(s, lot)) { if (lot === 'museum' && y < -5) return 'hall'; if (y === -5 && Math.abs(x + 0.5 - G.LOTS[lot].door[0]) < 0.9) return 'path'; } return land(x, y) && ((x >= w && x < w + 3 && y >= -5 && y <= -2) || (x >= w && (y === -4 || y === -3))) ? 'path' : 'rough'; }
-  const WET = new Set(['pond', 'bridge']), EDGE = N + DEEP + 4, seen = Array(EDGE * EDGE), slot = (a, b) => (b + DEEP + 2) * EDGE + a + DEEP + 2;
+  let EDGE = N + DEEP + 4, seen = Array(EDGE * EDGE);
+  G.follow((n) => { N = n; M = N - DEEP; GW = (N * 2 + DEEP) * TW + PAD * 2; GH = (N * 2 + DEEP) * TH + PAD * 2; EDGE = N + DEEP + 4; face4(R); });
+  /** Makes a canvas as big as the land. Only when it is about to be painted, so a look at another course costs nothing. */
+  const grow = (...all) => { for (const q of all) if (q.width !== GW || q.height !== GH) { q.width = GW; q.height = GH; } };
+  const WET = new Set(['pond', 'bridge']), slot = (a, b) => (b + DEEP + 2) * EDGE + a + DEEP + 2;
   /** What lies on each tile, as the camera sees them. Looked up once before painting, not for every pixel. */
-  const survey = (s) => { for (let b = -DEEP - 2; b < N + 2; b++) for (let a = -DEEP - 2; a < N + 2; a++) { const [x, y] = UT(a, b); seen[slot(a, b)] = { k: under(s, x, y), land: land(x, y), dim: y >= 0 && land(x, y) && !G.owned(s, x, y), paved: false }; } for (let b = -DEEP - 2; b < N + 2; b++) for (let a = -DEEP - 2; a < N + 2; a++) if (seen[slot(a, b)].k === 'path') for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const t = a + i < -DEEP - 2 || b + j < -DEEP - 2 || a + i >= N + 2 || b + j >= N + 2 ? null : seen[slot(a + i, b + j)]; if (t) t.paved = true; } }, NONE = { k: 'rough', land: false, dim: false }, seenAt = (a, b) => (a < -DEEP - 2 || b < -DEEP - 2 || a >= N + 2 || b >= N + 2 ? NONE : seen[slot(a, b)] || NONE), underV = (s, a, b) => seenAt(a, b).k, landV = (a, b) => seenAt(a, b).land;
+  const survey = (s) => { if (seen.length !== EDGE * EDGE) seen = Array(EDGE * EDGE); for (let b = -DEEP - 2; b < N + 2; b++) for (let a = -DEEP - 2; a < N + 2; a++) { const [x, y] = UT(a, b); seen[slot(a, b)] = { k: under(s, x, y), land: land(x, y), dim: y >= 0 && land(x, y) && !G.owned(s, x, y), paved: false }; } for (let b = -DEEP - 2; b < N + 2; b++) for (let a = -DEEP - 2; a < N + 2; a++) if (seen[slot(a, b)].k === 'path') for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const t = a + i < -DEEP - 2 || b + j < -DEEP - 2 || a + i >= N + 2 || b + j >= N + 2 ? null : seen[slot(a + i, b + j)]; if (t) t.paved = true; } }, NONE = { k: 'rough', land: false, dim: false }, seenAt = (a, b) => (a < -DEEP - 2 || b < -DEEP - 2 || a >= N + 2 || b >= N + 2 ? NONE : seen[slot(a, b)] || NONE), underV = (s, a, b) => seenAt(a, b).k, landV = (a, b) => seenAt(a, b).land;
   function patch(x, y, n) { const a = Math.floor(x / n), b = Math.floor(y / n), f = x / n - a, g = y / n - b, l = (p, q, t) => p + (q - p) * t; return l(l(noise(a, b, 3), noise(a + 1, b, 3), f), l(noise(a, b + 1, 3), noise(a + 1, b + 1, 3), f), g); }
   // Ground laid by hand has soft corners and a slightly wandering edge, so nothing looks cut out with a ruler
   const GROUND = ['rough', 'fairway', 'green', 'bunker', 'pond'], SUN = [[1, 1], [1, -1], [-1, -1], [-1, 1]], FIRM = new Set(['path', 'hall', 'tee', 'bridge']);
@@ -92,7 +96,7 @@
     quick = null; bc.putImageData(im, x0, y0);
   }
   function ground(s) {
-    const key = `${s.site}|${season(s)}|${s.plots.join('')}|${s.hall.level}|${G.builtKey(s)}|${R}`, box = [GW, GH, 0, 0]; let rim = false;
+    grow(base, raised); const key = `${N}|${s.site}|${season(s)}|${s.plots.join('')}|${s.hall.level}|${G.builtKey(s)}|${R}`, box = [GW, GH, 0, 0]; let rim = false;
     const was = drawn, high = s.high || null, moved = []; hills = G.hilly(s);
     if (!drawn || key !== drawnKey) { region(s, 0, 0, GW, GH); cliff(); } else if (drawn.rev !== s.rev || drawn.from !== s.grid) { for (let i = 0; i < s.grid.length; i++) if (s.grid[i] !== drawn.grid[i]) { moved.push(i); const [x, y] = VT(i % N, Math.floor(i / N)), [u, v] = isoV(x, y); box[0] = Math.min(box[0], u + OX - TW * 4); box[1] = Math.min(box[1], v + OY - TH * 3); box[2] = Math.max(box[2], u + OX + TW * 4); box[3] = Math.max(box[3], v + OY + TH * 5); rim = rim || x > N - 5 || y > N - 5; }
       const now2 = new Map(G.looks(s).map((p) => [p.key, p])); for (const [a, b] of [[now2, drawn.looks], [drawn.looks, now2]]) for (const [key, p] of a) if (!b.has(key)) for (const [x, y] of [[p.x0, p.y0], [p.x1 - 1, p.y0], [p.x0, p.y1 - 1], [p.x1 - 1, p.y1 - 1]]) { const q = VT(x, y), [u, v] = isoV(...q); moved.push(y * N + x); box[0] = Math.min(box[0], u + OX - TW * 4); box[1] = Math.min(box[1], v + OY - TH * 3); box[2] = Math.max(box[2], u + OX + TW * 4); box[3] = Math.max(box[3], v + OY + TH * 5); rim = rim || q[0] > N - 5 || q[1] > N - 5; }
@@ -113,12 +117,14 @@
   /** Lifts the flat ground into hills, a column of pixels at a time, for the columns from x0 to x1. */
   function raise(s, x0 = 0, x1 = GW) {
     x0 = Math.max(0, Math.floor(x0)); x1 = Math.min(GW, Math.ceil(x1)); const w = x1 - x0; if (w < 1) return; const src = new Uint32Array(bc.getImageData(x0, 0, w, GH).data.buffer), im = rc.createImageData(w, GH), out = new Uint32Array(im.data.buffer); out.set(src);
-    const tone = (q, f) => (0xff000000 | (Math.min(255, ((q >> 16) & 255) * f) << 16) | (Math.min(255, ((q >> 8) & 255) * f) << 8) | Math.min(255, (q & 255) * f)) >>> 0, lay = (px, py) => { const [x, y] = unIso(px, py); return G.lift(s, x, y); };
+    const tone = (q, f) => (0xff000000 | (Math.min(255, ((q >> 16) & 255) * f) << 16) | (Math.min(255, ((q >> 8) & 255) * f) << 8) | Math.min(255, (q & 255) * f)) >>> 0, cols = Array.from({ length: 11 }, () => new Float64Array(GH + 10)), held = Array(11).fill(-99), [ox, oy] = unIso(x0 - OX + 0.5, 0.5 - OY), [ix, iy] = unIso(x0 - OX + 64.5, 0.5 - OY).map((v, k) => (v - [ox, oy][k]) / 64), [jx, jy] = unIso(x0 - OX + 0.5, 64.5 - OY).map((v, k) => (v - [ox, oy][k]) / 64); // what one pixel across, and one down, is on the map
+    /** The height under a pixel. The last eleven columns are kept: shading looks five to either side. */
+    const lay = (i, j) => { const n = (i + 11) % 11, c = cols[n]; if (held[n] !== i) { held[n] = i; c.fill(NaN); } let v = c[j + 4]; if (v !== v) v = c[j + 4] = G.lift(s, ox + ix * i + jx * j, oy + iy * i + jy * j); return v; };
     for (let i = 0; i < w; i++) {
-      const px = x0 + i - OX + 0.5; let last = -1, any = false;
+      let last = -1, any = false;
       for (let j = 0; j < GH; j++) {
-        const q = src[j * w + i]; if (!q) continue; const h = lay(px, j - OY + 0.5); if (!h && !any) { last = j; continue; } any = true;
-        const to = j - Math.round(h * RISE); let c = q; if (h) { const d = Math.round((lay(px + 5, j - OY + 0.5) - lay(px - 5, j - OY + 0.5)) * 9) + Math.round((lay(px, j - OY - 3.5) - lay(px, j - OY + 4.5)) * 2); c = d ? tone(q, 1 + Math.max(-4, Math.min(3, d)) * 0.075) : q; }
+        const q = src[j * w + i]; if (!q) continue; const h = lay(i, j); if (!h && !any) { last = j; continue; } any = true;
+        const to = j - Math.round(h * RISE); let c = q; if (h) { const d = Math.round((lay(i + 5, j) - lay(i - 5, j)) * 9) + Math.round((lay(i, j - 4) - lay(i, j + 4)) * 2); c = d ? tone(q, 1 + Math.max(-4, Math.min(3, d)) * 0.075) : q; }
         if (to < 0) continue; const bank = to - last > 4; for (let y = last + 1; y < to; y++) out[y * w + i] = bank ? tone(q, 0.72) : c; out[to * w + i] = c; last = to;
       }
     }
@@ -271,7 +277,7 @@
   // ---- Colouring the land by what happens there
   const warm = document.createElement('canvas'); warm.width = GW; warm.height = GH; const wc = warm.getContext('2d'); let warmKey = '';
   function heatmap(s, kind) {
-    const key = `${kind}|${R}|${s.rev}|${kind === 'height' ? '' : `${Math.floor(s.clock * 40)}|${s.month}`}`; if (key === warmKey) return; warmKey = key; wc.clearRect(0, 0, GW, GH);
+    grow(warm); const key = `${N}|${kind}|${R}|${s.rev}|${kind === 'height' ? '' : `${Math.floor(s.clock * 40)}|${s.month}`}`; if (key === warmKey) return; warmKey = key; wc.clearRect(0, 0, GW, GH);
     if (kind === 'height') return contours(s); const data = kind === 'beauty' ? G.scenic(s) : s.heat[kind], top = [...data].map(Math.abs).filter((n) => n > 0.01).sort((a, b) => a - b), most = top[Math.floor(top.length * 0.95)] || 1, ramp = kind === 'joy' || kind === 'land' ? (t) => (t > 0 ? ['#d8f5a0', '#8be05a', '#3fbf4a', '#1f8f3f'] : ['#ffd9a0', '#ff9d5a', '#ef5a3a', '#b02a22'])[Math.min(3, Math.floor(Math.abs(t) * 4))] : kind === 'beauty' ? (t) => ['#dff2ff', '#a8d4ff', '#a78bf0', '#e05ad0'][Math.min(3, Math.floor(t * 4))] : (t) => ['#fff2a8', '#ffd23a', '#ff8f2a', '#e0341f'][Math.min(3, Math.floor(t * 4))];
     for (let i = 0; i < data.length; i++) { const n = data[i] / most; if (Math.abs(n) < 0.03) continue; const [a, b] = VT(i % N, Math.floor(i / N)), [u, v] = isoV(a, b); wc.fillStyle = ramp(Math.max(-0.99, Math.min(0.99, n))); for (let j = 0; j < TH * 2; j++) { const w = j < TH ? (j + 1) * 2 : (TH * 2 - j) * 2; wc.fillRect(u + OX - w, v + OY + j, w * 2, 1); } }
   }
@@ -290,6 +296,7 @@
   const INKS = { '.': 0, f: '#8fd848', g: '#c2ec74', b: '#f0d79a', p: '#349fe2', a: '#d9a77c', e: '#79d6c6', l: '#ff8fb8', h: '#a05cae', r: '#9aa6ad', d: '#4f9a3c', t: '#1f6b30', s: '#e2452e', o: '#8a70cf' };
   /** A course from the museum's album, painted from one letter a tile. */
   function miniature(canvas, p, site) {
+    const N = Math.round(Math.sqrt(p.g.length));
     canvas.width = N * 6; canvas.height = N * 3; const q = canvas.getContext('2d'), im = q.createImageData(N * 6, N * 3), d = new Uint32Array(im.data.buffer), land = (LANDS[site] || LAND).Summer, back = ink(SEA[site] || '#2b8fd0'); for (let j = 0; j < N * 3; j++) for (let i = 0; i < N * 6; i++) { const u = (i + 0.5 - N * 3) / 3, v = (j + 0.5) / 1.5, x = Math.floor((u + v) / 2), y = Math.floor((v - u) / 2), k = x < 0 || y < 0 || x >= N || y >= N ? '' : p.g[y * N + x]; d[j * N * 6 + i] = !k ? back : k === '.' ? ink(land[(x + y) & 1]) : ink(INKS[k] || land[0]); } q.putImageData(im, 0, 0);
     const at2 = ([x, y]) => [(x - y) * 3 + N * 3, (x + y) * 1.5]; q.lineWidth = 1.5; for (const [tee, cup, bend, bend2] of p.holes) { q.strokeStyle = '#ffffff'; q.beginPath(); G.line({ tee, cup, ...(bend ? { bend } : {}), ...(bend2 ? { bend2 } : {}) }).pts.forEach((z, i) => q[i ? 'lineTo' : 'moveTo'](...at2(z))); q.stroke(); const [a, b] = at2(mid(cup)); q.fillStyle = '#e2452e'; q.fillRect(a - 2, b - 2, 4, 4); }
   }

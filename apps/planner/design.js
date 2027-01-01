@@ -1,6 +1,6 @@
 // How good a hole is: six categories, a grade from D to S, and what would improve it. Nothing here changes the course.
 (() => {
-  const G = globalThis.G, { N, KINDS, YARDS, TREES, kind, mid, span } = G;
+  const G = globalThis.G, { KINDS, YARDS, TREES, kind, mid, span } = G; let N = G.N; G.follow((n) => { N = n; });
   const PARTS = {
     routing: ['Routing', 0.17, 'A short walk to the next tee'], variety: ['Variety', 0.17, 'Unlike the holes around it'], beauty: ['Beauty', 0.2, 'Scenery, and plenty of different kinds'],
     play: ['Playability', 0.16, 'Fairway to land on, a fair green, a clear line'], strategy: ['Strategy', 0.18, 'Risks worth taking, and a safer way round'], safety: ['Safety', 0.12, 'Nobody in the line of fire'],

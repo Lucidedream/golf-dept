@@ -142,7 +142,7 @@
   const PLANS = { careful: { name: 'Careful', might: 0.92, loose: 0.8, does: 'Shorter and straighter. Lays up short of water and sand' }, even: { name: 'Balanced', might: 1, loose: 1, does: 'The usual game' }, bold: { name: 'Bold', might: 1.14, loose: 1.16, does: 'Longer, wilder, and at the flag' } };
   function guestShot(s, h, from, g, wet = 0, wind = [0, 0], plan = 'even') {
     gauge(h); const cup = mid(h.cup), start = G.lieAt(s, ...from), gap = span(from, cup); let to = cup, angle; const own = g.shape || 0; if (g.make) g = g.make({ lie: start, gap: gap * per, yards: G.line(h).len * per });
-    if (s.level) { const even = (v) => 80 + (v - 80) * s.level; g = { ...g, carry: even(g.carry), control: even(g.control), putting: even(g.putting) }; } // a great course brings golfers closer together
+    if (s.level) { const even = (v) => s.field + (v - 80) * s.level; g = { ...g, carry: even(g.carry), control: even(g.control), putting: even(g.putting) }; } // a great course brings golfers closer together
     if (start === 'green') {
       const tilt = h.contour ? [0.15, 0.5, 0.85].map((t) => slope(h, s, from[0] + (cup[0] - from[0]) * t, from[1] + (cup[1] - from[1]) * t)).reduce((a, b) => [a[0] + b[0] / 3, a[1] + b[1] / 3], [0, 0]) : slope(h, s), time = Math.sqrt((2 * gap) / drag('green')), read = (g.putting / 110) * 0.5 * time * time * 0.75;
       const ax = cup[0] - tilt[0] * read, ay = cup[1] - tilt[1] * read;
@@ -153,9 +153,13 @@
     const soil = G.sky(s).soil, way = PLANS[plan], might = (0.5 + g.carry / 330) * way.might; if (h.bend) to = G.aimAt(h, from, reach(CLUBS[start === 'tee' || start === 'fairway' ? 0 : 1], 1, start, 'fairway', soil) * might, plan); angle = Math.atan2(to[1] - from[1], to[0] - from[0]);
     const go = to === cup ? gap : span(from, to); let aim = go * 0.72 ** wet;
     if (plan === 'careful' && !wet) { const most = reach(CLUBS[start === 'tee' || start === 'fairway' ? 0 : 1], 1, start, 'fairway', soil) * might, far = Math.min(go, most); for (const f of [1, 0.88, 0.76, 0.64]) { const d = far * f, bad = [-0.5, 0, 0.5].some((e) => ['pond', 'bunker', 'heather', 'reeds'].includes(kindAt(s, from[0] + Math.cos(angle) * (d + e), from[1] + Math.sin(angle) * (d + e)))); if (!bad) { if (f < 1) aim = d; break; } } }
+    if (s.away && wet) { // once wet, a golfer plays up to the water and then over it, or has the same club again if the green is in range
+      const most = reach(CLUBS[start === 'tee' || start === 'fairway' ? 0 : 1], 1, start, 'fairway', soil) * might; aim = go; if (to !== cup || go > most * 0.8) for (let d = 1.5; d < Math.min(go, most) + 1; d += 0.3) if (kindAt(s, from[0] + Math.cos(angle) * d, from[1] + Math.sin(angle) * d) === 'pond') { if (d > 3) aim = d - 1; break; }
+    }
     if (s.away && !wet && plan !== 'bold') { // a creek that can't be carried is played short of
       const most = reach(CLUBS[start === 'tee' || start === 'fairway' ? 0 : 1], 1, start, 'fairway', soil) * might, damp = (d) => [-0.7, 0, 0.6, 1.2].some((e) => kindAt(s, from[0] + Math.cos(angle) * (d + e), from[1] + Math.sin(angle) * (d + e)) === 'pond'), far = Math.min(aim, most);
       if ((to !== cup || go > most * 0.94) && damp(far)) for (let d = far - 0.3; d > 1.2; d -= 0.3) if (!damp(d)) { aim = d; break; }
+      if (start !== 'tee' && go > most * 0.72) for (let d = go * 0.65; d < go; d += 0.3) if (kindAt(s, from[0] + Math.cos(angle) * d, from[1] + Math.sin(angle) * d) === 'pond') { const o = G.offHole(h, ...from).t, was = angle; for (let t = 0.96; t > o + 0.05; t -= 0.03) { const p = G.pointOn(h, t), q = span(from, p); if (q > go * 0.75) continue; angle = Math.atan2(p[1] - from[1], p[0] - from[0]); if (damp(q)) { angle = was; continue; } to = p; aim = q; break; } break; } // a long club lands well short of where it stops: not over a pond, so play on down the fairway instead
     }
     if (s.high) aim = Math.max(1, aim + uphill(s, from, to)); const ground = to === cup && gap < 8 ? 'green' : 'fairway';
     // Golfers play the shape that comes naturally when there's room. To get round a tree, a good one will bend it either way.

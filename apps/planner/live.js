@@ -1,7 +1,7 @@
 // Guests walking the course in real time. Nothing here is saved: after a reload everyone simply arrives again.
 (() => {
-  const G = globalThis.G, { N, DEEP, KINDS, GUESTS, kind, kindAt, mid, span, random } = G;
-  const MONTH = 45, CROWDED = 30, PACE = 3.2, ROWS = N + DEEP;
+  const G = globalThis.G, { DEEP, KINDS, GUESTS, kind, kindAt, mid, span, random } = G;
+  const MONTH = 45, CROWDED = 30, PACE = 3.2; let N = G.N, ROWS = N + DEEP; G.follow((n) => { N = n; ROWS = N + DEEP; });
   const STEP = { pond: 14, pine: 5, maple: 5, birch: 5, ginkgo: 5, hedge: 6, lantern: 6, reeds: 3, bridge: 0.65, rock: 6, bunker: 2.5, heather: 1.8, flowers: 1.8, path: 0.65 };
 
   const world = (s) => ({ s, time: 0, on: [], tee: {}, pops: [], news: [], checked: 0 });

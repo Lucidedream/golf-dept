@@ -1,6 +1,6 @@
 // Input, panels, saving and the playable golf. Press F5 after editing any file: your course is kept.
 (() => {
-  const G = globalThis.G, { N, KINDS, GUESTS, iso, unIso, mid, span, heading, toView, fromView } = G;
+  const G = globalThis.G, { KINDS, GUESTS, iso, unIso, mid, span, heading, toView, fromView } = G;
   const $ = (q) => document.querySelector(q), SAVE = 'bellwick-planner';
   const view = $('#view'), ctx = view.getContext('2d'), box = $('#box');
   const gold = (n) => Math.round(n).toLocaleString('en-US');
@@ -38,7 +38,7 @@
   }
   function download() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(s)], { type: 'application/json' })); a.download = `bellwick-${s.holes.length}-holes.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
   function upload() { const q = document.createElement('input'); q.type = 'file'; q.accept = '.json,application/json'; q.onchange = async () => { const next = q.files[0] && G.receive(await q.files[0].text()); if (!next) return grumble('That isn’t a Bellwick course'); ask('Open this course?', `<p>${next.holes.length} holes, ${'★'.repeat(next.rank) || 'no stars yet'}, year ${Math.floor(next.month / 12) + 1}. It replaces course ${slot + 1}, the one you have open.</p>`, [['Cancel', null], ['Open it', () => { start(next); tell('Course opened', 'Have a good look round.', 'big'); }, 'go']]); }; q.click(); }
-  function start(next) { sketch = null; away = null; shelf = null; s = next; w = G.world(s); undo = []; pick = null; tee = null; moving = null; play = null; home(); refresh(); save(); }
+  function start(next) { sketch = null; away = null; shelf = null; s = next; G.fit(s); w = G.world(s); undo = []; pick = null; tee = null; moving = null; play = null; home(); refresh(); save(); }
 
   // ---- Sound
   let audio = null;
@@ -419,7 +419,7 @@
   let far = null; const hollow = () => (far = far || G.AZALEA.course(s));
   /** Leaves for Azalea Hollow. leave() brings us back. */
   let flags = 3; // where the flags stand when we practise
-  function travel(day = 0) { save(); away = { s, w }; s = G.AZALEA.course(s, day); w = G.world(s); pick = { type: 'azalea' }; tab = null; undo = []; }
+  function travel(day = 0) { save(); away = { s, w, landing: true }; s = G.AZALEA.course(s, day); G.fit(s); w = G.world(s); pick = { type: 'azalea' }; tab = null; undo = []; }
   /** Takes up this year's invitation. */
   function invited(i, byYou) { const why = play || sketch ? 'Finish what you’re doing first' : G.AZALEA.shut(s); if (why) return { ok: false, why }; travel(); const e = G.AZALEA.enter(away.s, s); if (e.ok) { G.AZALEA.keep(away.s, s, e, i, byYou); keepClub(); } return e; }
   const keepClub = () => write(slotKey(slot), JSON.stringify(away.s));
@@ -648,7 +648,7 @@
   const lieOf = () => G.lieAt(s, ...play.from);
   /** Points at the flag with the club the distance calls for. */
   function address() {
-    const cup = mid(play.h.cup), lie = lieOf(); to = lie === 'green' ? cup : G.aimAt(play.h, play.from, G.reach(G.CLUBS[lie === 'tee' || lie === 'fairway' ? 0 : 1], 1, lie, 'fairway', G.sky(s).soil)); play.angle = Math.atan2(to[1] - play.from[1], to[0] - play.from[0]); play.far = Math.max(0.2, span(play.from, to) + (lie === 'green' ? 0.15 : 0));
+    G.gauge(play.h); const cup = mid(play.h.cup), lie = lieOf(); to = lie === 'green' ? cup : G.aimAt(play.h, play.from, G.reach(G.CLUBS[lie === 'tee' || lie === 'fairway' ? 0 : 1], 1, lie, 'fairway', G.sky(s).soil)); play.angle = Math.atan2(to[1] - play.from[1], to[0] - play.from[0]); play.far = Math.max(0.2, span(play.from, to) + (lie === 'green' ? 0.15 : 0));
     if (play.h.swirl && !play.bot) { play.base = play.strokes ? play.base || play.wind : play.wind; play.wind = G.swirl(play.base, Math.random(), Math.random()); }
     play.shape = 0; play.own = false; play.phase = 'aim'; play.hold = Math.max(play.hold || 0, lie === 'green' ? 0.5 : 0.9); play.tip = play.bot?.mode === 'coach' && lie !== 'green' ? G.advise(s, play.h, play.from, play.bot.who, play.wet || 0, play.wind, play.strokes) : null; stake(); choose(); frame();
   }
@@ -730,10 +730,10 @@
     if (!play) return; const e = play.entry, foes = (e.duel || []).map((q) => q.art), us = play.bot?.i ?? s.you, won = G.sudden(s, e, play.feat), said = e.last.map(([n, k]) => `${n} makes ${k}`).join(', '); if (won === null) { play.news = `${said}. Still level. Again!`; play.call = ''; play.crowd = {}; return teeOff(); }
     const champ = won ? us : G.RIVALS.find((q) => q.name === e.lost).art; crown(champ, won ? foes : [us, ...foes.filter((q) => q !== champ)], `${said}. We made ${play.feat}.`, () => { tell(won ? 'The playoff is won!' : 'Beaten in the playoff', `${said}. We made ${e.feat}.`, won ? 'big' : 'bad'); wrap(); }); e.feat = play.feat;
   }
-  function leave() { const then = play?.fete?.then || play?.duel?.then; play = null; if (swung) { look(swung); swung = 0; } if (away) { ({ s, w } = away); away = null; } home(); refresh(); save(); then?.(); }
+  function leave() { const then = play?.fete?.then || play?.duel?.then; play = null; if (swung) { look(swung); swung = 0; } if (away) { ({ s, w } = away); away = null; G.fit(s); } home(); refresh(); save(); then?.(); }
   // ---- The practice range: the same swing, a field of its own, and nothing at stake
   function practise() {
-    if (play || sketch) return; save(); away = { s, w }; s = G.RANGE.field(s); w = G.world(s); play = { range: { set: s.set, drill: null, shots: [] }, holes: [s.holes[0]], n: 0, scores: [], entry: null, bot: null, pace: 1, news: '', crowd: {} }; tee = null; moving = null; teeUp(); refresh(); hud();
+    if (play || sketch) return; save(); away = { s, w }; s = G.RANGE.field(s); G.fit(s); w = G.world(s); play = { range: { set: s.set, drill: null, shots: [] }, holes: [s.holes[0]], n: 0, scores: [], entry: null, bot: null, pace: 1, news: '', crowd: {} }; tee = null; moving = null; teeUp(); refresh(); hud();
   }
   /** Another ball. After a shot the club, the line and the shape stay as they were, so you can try the same again. */
   function teeUp(again) {
@@ -955,6 +955,7 @@
     while (w.news.length) { const n = w.news.shift(); tell(n.title, n.text, n.big ? 'big' : ''); beep('news'); buildBar(); }
     if (w.monthEnded) { w.monthEnded = false; if (s.money < 0 && !s.sandbox) tell('In the red', 'You can’t build until you’re back above zero. Close a shop or clear some tiles to cut upkeep.', 'bad'); save(); }
     if (!play) { const m = (dt * 620) / want.z; if (keys.has('a') || keys.has('arrowleft')) want.x -= m; if (keys.has('d') || keys.has('arrowright')) want.x += m; if (keys.has('w') || keys.has('arrowup')) want.y -= m; if (keys.has('s') || keys.has('arrowdown')) want.y += m; }
+    if (away?.landing && play?.h) { away.landing = false; cam.x = want.x; cam.y = want.y; } // we arrive at the tee, not by way of the whole map
     const ease = 1 - Math.exp(-dt * (play ? 5 : 12)); for (const k of ['x', 'y']) cam[k] += (want[k] - cam[k]) * ease; cam.z = Math.max(1, Math.round(want.z * ratio())) / ratio(); // whole pixels only
     G.scene(ctx, size, cam, w, play ? playScene() : manageScene());
     if (now - slow > 250) { slow = now; bar(); panel(); map(); watchful(); if (now - kept > 5000) { kept = now; save(); } }

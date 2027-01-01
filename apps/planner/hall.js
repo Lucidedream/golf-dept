@@ -1,6 +1,6 @@
 // The clubhouse: an open-topped hall on its own strip of land behind the course. World rows -10 to -1 belong to it.
 (() => {
-  const G = globalThis.G, { KINDS, COMBOS, N } = G;
+  const G = globalThis.G, { KINDS, COMBOS } = G;
   const DEEP = 10, WIDE = 16, SIZES = [[8, 6], [10, 7], [12, 8], [14, 9], [16, 10]], GROW = [0, 3000, 8000, 20000, 45000];
   // size runs along x then y. charm makes nearby stalls dearer and the whole hall nicer. hearts and rank unlock a piece.
   // seats: x, y inside the piece, and whether the guest sits in front of it.

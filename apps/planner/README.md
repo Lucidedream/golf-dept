@@ -14,7 +14,8 @@ A new course can be at the Harbour, in the Highlands or on the Dunes. **Sketch**
 clock so you can try things out and only pay if you keep them.
 
 **Every April** the club is invited to the Azalea Invitational: 18 holes at Azalea Hollow, a tribute
-to golf’s most famous spring course, at its full 7,565 yards. Four rounds, with the flags moved every day and a blazer
+to golf’s most famous spring course, at its full 7,565 yards, on a map nearly three times the size of ours, with
+pines between every hole. Four rounds, with the flags moved every day and a blazer
 for the champion. Play it yourself or send a golfer, and go home between rounds if you like. In Free build it is open all year.
 
 **Bellwick remembers.** Holes keep plaques for what happened on them, rivals practise after a defeat and may turn up

@@ -1,6 +1,6 @@
 // The long career: where a club stands, what comes after five stars, the forecast, and everything the museum keeps.
 (() => {
-  const G = globalThis.G, { N, KINDS, GUESTS, CONTESTS, PROJECTS, FAIRS, at, span, mid } = G, no = (why) => ({ ok: false, why }), gold = (n) => Math.round(n).toLocaleString('en-US');
+  const G = globalThis.G, { KINDS, GUESTS, CONTESTS, PROJECTS, FAIRS, at, span, mid } = G, no = (why) => ({ ok: false, why }), gold = (n) => Math.round(n).toLocaleString('en-US'); let N = G.N; G.follow((n) => { N = n; });
 
   // ---- Places. Each has its own land, weather and colours. turf: how fast grass tires. likes: interest a group starts with.
   const SITES = {
