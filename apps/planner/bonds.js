@@ -11,7 +11,7 @@
   /** Changes a bond and returns news when it turns into something. */
   function warm(s, i, j, n) {
     const k = pair(i, j), was = s.bonds[k] || 0, now = Math.max(-100, Math.min(100, was + n)), [a, b] = [GUESTS[i].name, GUESTS[j].name]; s.bonds[k] = Math.round(now * 100) / 100;
-    if (was < FRIEND && now >= FRIEND) { G.note(s, i, `Became friends with ${b}`); G.note(s, j, `Became friends with ${a}`); if (G.isTown(i) && G.isTown(j)) return []; s.hearts += 2; return [{ title: `${a} and ${b} are friends`, text: 'They’ll try to visit together · +2 hearts' }]; }
+    if (was < FRIEND && now >= FRIEND) { G.note(s, i, `Became friends with ${b}`); G.note(s, j, `Became friends with ${a}`); if (G.isTown(i) && G.isTown(j)) return []; s.hearts += 2; G.moment(s, `${a} and ${b} become friends, the first at Bellwick`, 'friends'); return [{ title: `${a} and ${b} are friends`, text: 'They’ll try to visit together · +2 hearts' }]; }
     if (was > RIVAL && now <= RIVAL) { G.note(s, i, `Started a rivalry with ${b}`); G.note(s, j, `Started a rivalry with ${a}`); return [{ title: `${a} and ${b} are rivals`, text: 'When one wins a cup, the other will practise all night.' }]; }
     return [];
   }
@@ -27,7 +27,7 @@
   function aftermath(s, i, c, r) {
     if (!r.table) return [];
     const g = s.guests[i], name = GUESTS[i].name, says = [], first = r.table[0], at = (who) => r.table.findIndex((q) => q.name === who) + 1; g.feud = g.feud || {};
-    if (g.nemesis && at(g.nemesis) > r.place) { says.push(`${name} has finally beaten ${g.nemesis}! +5 hearts`); G.note(s, i, `Finally beat ${g.nemesis}, at the ${c.name}`); s.hearts += 5; cheer(g, 15); g.feud[g.nemesis] = 0; g.nemesis = ''; }
+    if (g.nemesis && at(g.nemesis) > r.place) { says.push(`${name} has finally beaten ${g.nemesis}! +5 hearts`); G.note(s, i, `Finally beat ${g.nemesis}, at the ${c.name}`); s.hearts += 5; G.moment(s, `${name} finally beats ${g.nemesis} at the ${c.name}`, `beat${i}`); cheer(g, 15); g.feud[g.nemesis] = 0; g.nemesis = ''; }
     else if (!first.ours && !g.nemesis && (g.feud[first.name] = (g.feud[first.name] || 0) + 1) >= 2) { g.nemesis = first.name; says.push(`${first.name} has won in front of ${name} twice now. This is personal.`); G.note(s, i, `Swore to beat ${first.name}`); }
     if (r.place === 1) {
       for (const j of friends(s, i)) cheer(s.guests[j], 8);

@@ -15,19 +15,21 @@
 
   // ---- Turf. wear runs from 0, perfect, to 100.
   const pays = (h) => 1 - (h.wear || 0) * 0.006;
-  const fee = (s, h) => Math.round(G.rate(s, h).fee * pays(h) * G.design(s, h).pays);
+  const fee = (s, h) => Math.round(G.rate(s, h).fee * pays(h) * (1 - G.tired(s, h) * 0.15) * G.design(s, h).pays);
   const mendCost = (s, h) => Math.round((h.wear || 0) * 3 * scale(s));
   function mendHole(s, id) { const h = s.holes.find((q) => q.id === id), cost = mendCost(s, h); if (h.wear < 1) return no('It’s in perfect shape'); if (!s.sandbox && s.money < cost) return no(`This needs ${cost} G`); if (!s.sandbox) G.book(s, 'repairs', -cost); h.wear = 0; return { ok: true }; }
 
   // ---- Shelves. Every shop is known by its tile; a missing entry means a full shelf.
   const shelves = (s) => [...s.hall.items.filter((i) => KINDS[i.k].shop).map((i) => ({ k: i.k, x: i.x, y: i.y })), ...G.shopTiles(s)];
   const key = (q) => `${q.x},${q.y}`, stockOf = (s, q) => s.stock[key(q)] ?? SHELF;
-  const unit = (s, k) => KINDS[k].price * G.prestige(s) * (s.dear ? 0.58 : 0.4);
-  function sell(s, q) { s.stock[key(q)] = stockOf(s, q) - 1; }
+  const unit = (s, k) => KINDS[k].price * G.prestige(s) * (s.dear ? 0.58 : 0.4) * (G.gift(s, 'fisher') ? 0.8 : 1);
+  function sell(s, q) { s.stock[key(q)] = stockOf(s, q) - 1; const k = q.k || G.kind(s, q.x, q.y); s.sold[k] = (s.sold[k] || 0) + 1; }
   function restock(s, q) { const need = SHELF - stockOf(s, q), cost = Math.round(need * unit(s, q.k)); if (need < 1) return no('The shelves are full'); if (!s.sandbox && s.money < cost) return no(`This needs ${cost} G`); if (!s.sandbox) G.book(s, 'stock', -cost); delete s.stock[key(q)]; return { ok: true }; }
+  /** Drains and volunteers both slow the wear. */
+  const hardy = (s) => (G.done(s, 'drains') ? 0.67 : 1) * (G.gift(s, 'walker') ? 0.85 : 1);
   /** Turf grows tired even when nobody plays. dt is in seconds of play. */
   function tend(s, dt) {
-    const m = dt / MONTH; for (const h of s.holes) h.wear = Math.min(100, (h.wear || 0) + 3 * m * G.sky(s).turf);
+    const m = dt / MONTH; for (const h of s.holes) h.wear = Math.min(100, (h.wear || 0) + 3 * m * G.sky(s).turf * hardy(s) * (1 + G.tired(s, h)));
   }
 
   // ---- Events. Each has an answer that costs nothing but money or goodwill later.
@@ -36,7 +38,7 @@
   const pay = (s, n) => { if (!s.sandbox) G.book(s, 'events', -n); }, love = (s, n) => { s.hearts = Math.max(0, s.hearts + n); }, known = (s) => s.guests.map((g, i) => i).filter((i) => s.guests[i].known);
   const EVENTS = {
     storm: { title: 'A storm came through', text: () => 'Branches on every fairway, and the bunkers are soup.', say: (s) => [['Bring in a crew', big(s, 500), () => wear(s, 6), 'Tidy by lunchtime.'], ['Clear it ourselves, slowly', 0, () => wear(s, 32), 'It will take the turf a while to recover.']] },
-    drought: { title: 'No rain for weeks', text: () => 'The greens are browning. Water is expensive this year.', say: (s) => [['Water everything', big(s, 600), () => {}, 'Green as ever.'], ['Water only the greens', big(s, 250), () => wear(s, 18), 'The fairways are crisp, but it’ll do.'], ['Wait for rain', 0, () => wear(s, 40), 'It was a long wait.']] },
+    drought: { title: 'No rain for weeks', text: () => 'The greens are browning. Water is expensive this year.', when: (s) => !G.done(s, 'drains'), say: (s) => [['Water everything', big(s, 600), () => {}, 'Green as ever.'], ['Water only the greens', big(s, 250), () => wear(s, 18), 'The fairways are crisp, but it’ll do.'], ['Wait for rain', 0, () => wear(s, 40), 'It was a long wait.']] },
     film: { title: 'A film crew calls', text: () => 'They want the course for a romance about a caddie. Golfers would have to play around them.', say: (s) => [['Let them film', -big(s, 900), () => { all(s, -9); wear(s, 12); }, 'The cheque cleared. The regulars grumbled.'], ['Turn them down', 0, () => all(s, 3), 'The regulars noticed, and liked it.']] },
     supply: { title: 'Suppliers raise their prices', text: () => 'Stock for your shops is about to cost half as much again.', when: (s) => G.shops(s) >= 2 && !s.dear, say: (s) => [['Buy in bulk now', big(s, 550), () => { s.stock = {}; }, 'Every shelf is full, at the old price.'], ['Pay more for four months', 0, () => { s.dear = 4; }, 'Margins will be thin for a while.']] },
     raise: { title: 'Your staff would like a word', text: () => 'They’ve had an offer from Copperbeech.', when: (s) => s.staff.green + s.staff.hand >= 2, say: (s) => [['Pay a bonus', big(s, 450), () => G.cheerCrew(s, 30), 'Smiles all round.'], ['Wish them luck', 0, () => { G.dismiss(s, s.staff.green > s.staff.hand ? 'green' : 'hand'); }, 'One of them packed a bag.']] },
@@ -84,7 +86,7 @@
     for (const g of s.guests) for (const q of g.story || []) q[1] = q[1].replace(/ lessons from (.+)$/, (t, n) => ` lessons from ${WAS[n] || n}`);
     for (const h of s.holes) { h.wear = h.wear || 0; h.name = h.name || ''; h.rounds = h.rounds || 0; if (!(h.form > 0) || h.played < 25) h.form = h.played ? h.strokes / h.played : 0; }
     s.climate = s.climate || (s.rng >>> 0) || 1; s.bonds = s.bonds || {}; s.moods = s.moods || []; s.records = s.records || {}; s.laurels = s.laurels || [];
-    s.heat = s.heat || G.heat(); s.awards = s.awards || []; for (const k of ['birch', 'hedge', 'reeds']) if (!s.open.includes(k)) s.open.push(k);
+    s.tale = s.tale || []; G.adoptClub(s); s.heat = s.heat || G.heat(); s.awards = s.awards || []; for (const k of ['birch', 'hedge', 'reeds']) if (!s.open.includes(k)) s.open.push(k);
     for (const g of s.guests) if (!g.story) { g.story = []; g.chapter = 0; if (g.request === 2) { g.request = 0; g.chapter = 1; } }
     for (const b of [s.books, s.year, s.last]) if (b) for (const k of ['wages', 'stock', 'repairs', 'events']) b[k] = b[k] || 0;
     // A running club already has people doing this work, so it starts with enough of them.
@@ -93,5 +95,5 @@
     for (const [id, n] of Object.entries(s.won)) s.won[id] = +n;
     return s;
   }
-  Object.assign(G, { STAFF, SHELF, wage, fee, mendCost, mendHole, shelves, stockOf, sell, restock, unit, tend, EVENTS, happen, eventView, choose, runMonth: month, adopt });
+  Object.assign(G, { STAFF, SHELF, wage, fee, mendCost, mendHole, shelves, stockOf, sell, restock, unit, tend, hardy, EVENTS, happen, eventView, choose, runMonth: month, adopt });
 })();

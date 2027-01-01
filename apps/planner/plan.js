@@ -5,12 +5,12 @@
   function box(a, b) { const out = []; for (let y = Math.min(a[1], b[1]); y <= Math.max(a[1], b[1]); y++) for (let x = Math.min(a[0], b[0]); x <= Math.max(a[0], b[0]); x++) out.push([x, y]); return out; }
   /** Which of these tiles can be laid, and the price. Tees, flags, buildings and other people's land are left alone. */
   function quote(s, cells) {
-    const list = []; let cost = 0;
-    for (const [x, y, k] of cells) { const old = kind(s, x, y); if (!owned(s, x, y) || pinned(s, x, y) || building(old) || old === k || (k === 'pond' && old === 'bridge')) continue; cost += KINDS[k].cost + (k === 'bridge' && old !== 'pond' ? KINDS.pond.cost : 0); list.push([x, y, k]); }
+    const by = cells.length && KINDS[cells[0][2]].shape; if (by) return G.mould(s, cells, by); const list = []; let cost = 0;
+    for (const [x, y, k] of cells) { const old = kind(s, x, y); if (!owned(s, x, y) || pinned(s, x, y) || building(old) || old === k || (k === 'pond' && (old === 'bridge' || G.steep(s, x, y)))) continue; cost += KINDS[k].cost + (k === 'bridge' && old !== 'pond' ? KINDS.pond.cost : 0); list.push([x, y, k]); }
     return { cells: list, cost, why: !list.length ? 'Nothing here can change' : !s.sandbox && s.money < cost ? `This needs ${cost.toLocaleString('en-US')} G` : '' };
   }
   function lay(s, cells) {
-    const q = quote(s, cells); if (q.why) return no(q.why);
+    const q = quote(s, cells); if (q.why) return no(q.why); if (q.high) return G.shape(s, cells, KINDS[cells[0][2]].shape);
     for (const [x, y, k] of q.cells) s.grid[at(x, y)] = k; G.spend(s, 'building', q.cost); s.rev++; return { ok: true, cost: q.cost, count: q.cells.length };
   }
   /** Lifts the landscaping from a rectangle. Plain rough is left out, so pasting never flattens what is there. */
@@ -48,7 +48,7 @@
   /** A name drawn from what is actually there. */
   function suggest(s, h) {
     const r = G.rate(s, h), have = (k, n) => (r.near[k] || 0) >= n, used = new Set(s.holes.map((q) => q.name)), list = [...r.combos.map((c) => (c.id === 'island' ? 'The Island' : c.name))];
-    if (have('pond', 6)) list.push('Long Water', 'Drowned Meadow'); if (have('bunker', 5)) list.push('The Sandbox', 'Dry Bones'); if (have('pine', 4)) list.push('Pine Corridor', 'Needle’s Eye'); if (have('birch', 3)) list.push('Silver Birches'); if (have('ginkgo', 2)) list.push('Gold Leaf'); if (have('heather', 4)) list.push('Purple Mile'); if (have('flowers', 5)) list.push('The Garden'); if (have('rock', 3)) list.push('Stony Ground'); if (have('bell', 1)) list.push('The Bell');
+    if (r.climb > 1) list.push('Up and Over', 'The Climb'); if (r.climb < -1) list.push('Long Way Down', 'The Drop'); if (h.bend) list.push('Round the Houses', 'The Hook', 'Elbow Room'); if (have('pond', 6)) list.push('Long Water', 'Drowned Meadow'); if (have('bunker', 5)) list.push('The Sandbox', 'Dry Bones'); if (have('pine', 4)) list.push('Pine Corridor', 'Needle’s Eye'); if (have('birch', 3)) list.push('Silver Birches'); if (have('ginkgo', 2)) list.push('Gold Leaf'); if (have('heather', 4)) list.push('Purple Mile'); if (have('flowers', 5)) list.push('The Garden'); if (have('rock', 3)) list.push('Stony Ground'); if (have('bell', 1)) list.push('The Bell');
     list.push(...(r.par === 3 ? ['Short and Sweet', 'The Postage Stamp', 'Blink'] : r.par === 5 ? ['The Long Walk', 'Marathon', 'Far Country'] : ['The Turn', 'Middle Ground', 'Sunday Best'])); const free = list.filter((n) => !used.has(n)); return free[Math.floor(Math.random() * Math.min(4, free.length))] || `Hole ${s.holes.indexOf(h) + 1}`;
   }
   const called = (s, h) => h.name || `Hole ${s.holes.indexOf(h) + 1}`;

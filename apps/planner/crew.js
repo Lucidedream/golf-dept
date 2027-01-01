@@ -55,7 +55,7 @@
       const q = nextShop(w, p); if (!q) return rest(w, p); if (!p.load) { const [x, y] = yard(s, job); if (Math.hypot(p.x - x, p.y - y) > 2.2) { p.task = { shop: q }; return walkTo(w, p, [x, y], 'load'); } p.load = person(p.c).carry || CARRY; }
       p.task = { shop: q }; const item = q.y < 0 && G.itemAt(s, q.x, q.y); return walkTo(w, p, item ? G.standBy(s, item) || yard(s, job) : [q.x + 0.5, q.y + 0.5], 'stock');
     }
-    if (job === 'green') { const h = nextHole(w, p); if (!h) return rest(w, p); const t = 0.15 + random(s) * 0.4, a = mid(h.tee), b = mid(h.cup); p.task = { hole: h.id, to: b }; return walkTo(w, p, [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], 'mow'); }
+    if (job === 'green') { const h = nextHole(w, p); if (!h) return rest(w, p); const t = 0.15 + random(s) * 0.4; p.task = { hole: h.id, to: G.pointOn(h, Math.min(1, t + 0.45)) }; return walkTo(w, p, G.pointOn(h, t), 'mow'); }
     const item = s.hall.items.filter((i) => KINDS[i.k].trains)[Math.floor(random(s) * 3)] || s.hall.items.find((i) => KINDS[i.k].trains); if (!item) return rest(w, p); const at = G.standBy(s, item, 1); if (!at) return rest(w, p); walkTo(w, p, at, 'teach');
   }
   function arrive(w, p) {
@@ -72,7 +72,7 @@
     for (const p of w.crew) {
       const me = person(p.c); if (p.say && (p.say.left -= dt) <= 0) p.say = null; if (p.mode !== 'rest' && !(p.mode === 'walk' && p.then === 'rest')) { p.c.busy += dt; if (p.mode === 'walk') p.c.afoot = (p.c.afoot || 0) + dt; }
       if (me.cheer) for (const q of w.on) if (Math.hypot(q.x - p.x, q.y - p.y) < 2) { const g = s.guests[q.i]; g.joy = Math.min(100, g.joy + dt * 0.12); }
-      if (p.mode === 'walk') { let left = PACE * dt * (me.walk || 1) * (p.task?.hole && p.task.hole === s.urgent ? 1.6 : 1); p.stride += dt; while (left > 0 && p.way.length) { const [x, y] = p.way[0], d = Math.hypot(x - p.x, y - p.y); if (d <= left) { p.x = x; p.y = y; p.way.shift(); left -= d; } else { p.x += ((x - p.x) / d) * left; p.y += ((y - p.y) / d) * left; left = 0; } } if (!p.way.length) arrive(w, p); continue; }
+      if (p.mode === 'walk') { let left = PACE * dt * (me.walk || 1) * (G.riding(s, p) ? 1.5 : 1) * (p.task?.hole && p.task.hole === s.urgent ? 1.6 : 1); p.stride += dt; while (left > 0 && p.way.length) { const [x, y] = p.way[0], d = Math.hypot(x - p.x, y - p.y); if (d <= left) { p.x = x; p.y = y; p.way.shift(); left -= d; } else { p.x += ((x - p.x) / d) * left; p.y += ((y - p.y) / d) * left; left = 0; } } if (!p.way.length) arrive(w, p); continue; }
       if (p.mode === 'mow') { const h = s.holes.find((q) => q.id === p.task?.hole); if (!h) { p.mode = 'rest'; p.left = 0; } else { h.wear = Math.max(0, h.wear - MOW * G.scouted(s) * dt * p.c.skill * (me.work || 1) * (h.id === s.urgent ? 1.5 : 1)); const b = p.task.to, d = Math.hypot(b[0] - p.x, b[1] - p.y) || 1; p.stride += dt; p.going = [(b[0] - p.x) / d, (b[1] - p.y) / d]; if (d > 1.2) { p.x += p.going[0] * dt * 0.7; p.y += p.going[1] * dt * 0.7; } if (h.wear <= 2) p.left = 0; } }
       p.left -= dt; if (p.left <= 0) done(w, p);
     }

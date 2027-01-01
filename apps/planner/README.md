@@ -9,11 +9,14 @@ every hole you build. It needs no install or build step.
 **Change something:** edit a file and press F5. Your course is kept. Open
 `index.html#sandbox`, or use Menu → Free build, to have everything unlocked and free.
 Turning it off keeps the land and unlocks, so start a new course to go back to normal play.
+The Menu keeps three courses side by side, and can save one as a file to share.
 
 | File | What it holds |
 | --- | --- |
 | `rules.js` | Tile prices, combos, wishes, contests, stars, fees. Most tuning happens here |
 | `design.js` | Hole grades from D to S, advice, and what-if previews |
+| `land.js` | Curved holes, hills, the smooth edges of the ground, and the shapes of greens |
+| `club.js` | Projects, festivals, ageing turf, monthly history, the story and shared files |
 | `plan.js` | Area painting, copies, moving buildings, hole names and order, heatmap data |
 | `town.js` | The customer base: six groups of townsfolk, hole styles, invitations and word of mouth |
 | `people.js` | The 14 club golfers: talents, limits, tastes, wishes, training |
@@ -31,7 +34,8 @@ Turning it off keeps the land and unlocks, so start a new course to go back to n
 | `app.js` | Mouse, keys, panels, saving and the swing meter |
 | `test.cjs` | Rule checks that need no browser: `node test.cjs` |
 
-Guests, contest rivals and you all use the same ball physics. A tile is 30 yards.
+Guests, contest rivals and you all use the same ball physics. A tile is 30 yards, and a
+step of height makes a hole play about 7 yards longer or shorter.
 
 Everything is painted at low resolution and enlarged by whole numbers, so pixels stay
 square. All sprites are original, and the characters are redrawn from the iOS art. The

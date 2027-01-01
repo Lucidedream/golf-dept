@@ -71,7 +71,7 @@
     const got = []; while (got.length < n && room(s) > 0) { const list = ready(s, group); if (!list.length) break; const like = (i) => interest(s, GUESTS[i].group) - GUESTS[i].need + random(s) * 45; got.push(join(s, list.map((i) => [like(i), i]).sort((a, b) => b[0] - a[0])[0][1], how)); } return got;
   }
   /** What word of mouth needs before someone new turns up, and what happy members add each month. */
-  const talkNeed = (s) => 6 + Math.round(people(s) * 0.55), talk = (s) => Math.round(s.guests.reduce((n, g) => n + (g.known && !g.out ? (g.joy >= 90 ? 1.5 : g.joy >= 70 ? 1 : g.joy >= 50 ? 0.35 : g.joy < 20 && g.visits > 2 ? -0.5 : 0) : 0), 0) * 10) / 10;
+  const talkNeed = (s) => 6 + Math.round(people(s) * 0.55), talk = (s) => Math.round((G.gift(s, 'junior') ? 1.5 : 1) * s.guests.reduce((n, g) => n + (g.known && !g.out ? (g.joy >= 90 ? 1.5 : g.joy >= 70 ? 1 : g.joy >= 50 ? 0.35 : g.joy < 20 && g.visits > 2 ? -0.5 : 0) : 0), 0) * 10) / 10;
   function month(s) {
     const news = []; s.word = Math.max(0, Math.min(talkNeed(s) * 2, (s.word || 0) + talk(s)));
     while (s.word >= talkNeed(s) && room(s) > 0 && ready(s).length) {

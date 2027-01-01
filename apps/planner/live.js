@@ -59,14 +59,14 @@
     if (!h) { p.hole = 0; p.ball = null; p.after = true; p.errands = 1 + (random(s) < 0.65) + (random(s) < 0.4); return indoors(w, p); }
     p.inside = false; p.hole = h.id; p.strokes = 0; p.waited = 0; p.wet = 0; p.ball = mid(h.tee);
     // Wait in line behind the tee, away from the flag.
-    const t = mid(h.tee), c = mid(h.cup), far = span(t, c), back = 0.9 + 0.5 * w.on.filter((q) => q !== p && q.hole === h.id && (q.mode === 'queue' || q.then === 'queue')).length;
+    const t = mid(h.tee), c = G.pointOn(h, 0.15), far = span(t, c), back = 0.9 + 0.5 * w.on.filter((q) => q !== p && q.hole === h.id && (q.mode === 'queue' || q.then === 'queue')).length;
     const spot = [t[0] + ((t[0] - c[0]) / far) * back, t[1] + ((t[1] - c[1]) / far) * back].map((n) => Math.max(0.5, Math.min(N - 0.5, n)));
     go(w, p, G.building(kindAt(s, ...spot)) ? [t[0] - 0.25, t[1] + 0.25] : spot, 'queue');
   }
   function finish(w, p, h, holed) {
     const s = w.s, g = s.guests[p.i], r = G.rate(s, h), score = holed ? p.strokes : G.limit(s, h);
-    const joy = G.enjoy(s, h, p.i, score, { waited: p.waited, company: w.on.length - 1 }) + G.weathered(s, p.i) + G.company(w, p.i), fee = Math.round(G.fee(s, h) * (p.loop ? 0.6 : 1)), who = GUESTS[p.i]; // day visitors pay less than club golfers
-     h.wear = Math.min(100, h.wear + 0.55 * G.sky(s).mud); p.holes = (p.holes || 0) + 1;
+    const joy = G.enjoy(s, h, p.i, score, { waited: p.waited, company: w.on.length - 1 }) + G.weathered(s, p.i) + G.company(w, p.i), fee = Math.round(G.fee(s, h) * (p.loop ? (G.done(s, 'rooms') ? 0.9 : 0.6) : 1)), who = GUESTS[p.i]; // day visitors pay less than club golfers
+     h.wear = Math.min(100, h.wear + 0.55 * G.sky(s).mud * G.hardy(s)); p.holes = (p.holes || 0) + 1;
     h.played++; h.form = h.played > 1 ? h.form + (score - h.form) * Math.max(0.06, 1 / h.played) : score; // a true average at first, then the recent trend
      h.rounds++; h.strokes += score; if (G.record(s, h, score, who.name) && h.played > 30) w.news.push({ title: `Course record at ${G.called(s, h)}`, text: `${who.name} goes round it in ${score}.` }); p.total += score - r.par;
     G.book(s, 'fees', fee); p.spent += fee; if (!g.low || score - r.par < g.low) { if (score - r.par <= -2) G.note(s, p.i, `Made ${score === 1 ? 'a hole in one' : 'an eagle'} on hole ${s.holes.indexOf(h) + 1}`); g.low = Math.min(g.low || 9, score - r.par); }
@@ -179,8 +179,10 @@
     else if (p.then === 'queue') p.mode = 'queue';
     else { p.mode = 'aim'; p.left = 0.7; }
   }
+  /** In a cart: outdoors, with a fair way still to go. */
+  const riding = (s, p) => G.done(s, 'carts') && p.mode === 'walk' && p.y > 0.5 && p.way.length > 4;
   function walk(w, p, dt) {
-    let left = PACE * dt * (GUESTS[p.i].talent === 'sprinter' ? 1.3 : 1) * (kindAt(w.s, p.x, p.y) === 'path' || kindAt(w.s, p.x, p.y) === 'bridge' ? 1.5 : 1);
+    let left = PACE * dt * (GUESTS[p.i].talent === 'sprinter' ? 1.3 : 1) * (kindAt(w.s, p.x, p.y) === 'path' || kindAt(w.s, p.x, p.y) === 'bridge' ? 1.5 : 1) * (G.riding(w.s, p) ? 1.5 : 1);
     while (left > 0 && p.way.length) {
       const [x, y] = p.way[0], d = Math.hypot(x - p.x, y - p.y);
       if (d <= left) { p.x = x; p.y = y; p.way.shift(); left -= d; } else { p.x += ((x - p.x) / d) * left; p.y += ((y - p.y) / d) * left; left = 0; }
@@ -218,7 +220,7 @@
     else toHole(w, p, s.holes.findIndex((q) => q.id === p.done) + 1);
   }
   function tick(w, dt) {
-    const s = w.s, come = G.sky(s).come;
+    const s = w.s, come = G.sky(s).come * (s.fair ? 1.3 : 1);
     w.time += dt; s.clock += dt / MONTH; G.tend(s, dt); G.work(w, dt);
     s.guests.forEach((g, i) => {
       if (!g.known || g.out || s.shut || w.on.some((p) => p.i === i)) return;
@@ -238,5 +240,5 @@
     if (w.time - w.checked > 0.5) { w.checked = w.time; w.news.push(...G.review(s)); }
     if (s.clock >= 1) { s.clock -= 1; w.news.push(...G.endMonth(s)); w.monthEnded = true; }
   }
-  Object.assign(G, { MONTH, world, tick, route });
+  Object.assign(G, { MONTH, world, tick, route, riding });
 })();
