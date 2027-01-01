@@ -103,7 +103,7 @@
   const wobble = (s) => random(s) + random(s) - 1;
   /** A computer golfer always plays straight at the flag. wet counts balls just lost from here. */
   function guestShot(s, h, from, g, wet = 0, wind = [0, 0]) {
-    const cup = mid(h.cup), start = kindAt(s, ...from), gap = span(from, cup);
+    const cup = mid(h.cup), start = kindAt(s, ...from), gap = span(from, cup); if (g.make) g = g.make({ lie: start, gap: gap * YARDS, yards: span(mid(h.tee), cup) * YARDS });
     let angle = Math.atan2(cup[1] - from[1], cup[0] - from[0]);
     if (start === 'green') {
       const tilt = slope(h), time = Math.sqrt((2 * gap) / drag('green')), read = (g.putting / 110) * 0.5 * time * time * 0.75;
@@ -115,7 +115,7 @@
     const might = 0.5 + g.carry / 330, aim = gap * 0.72 ** wet, ground = gap < 8 ? 'green' : 'fairway';
     const club = pickClub(aim / might, start, ground), power = powerFor(CLUBS[club], aim / might, start, ground);
     const loose = 1.35 - g.control * 0.0105;
-    return strike(s, h, from, angle, club, Math.min(1.08, power * might * (1 + wobble(s) * loose * 0.3)), wobble(s) * loose * 2, wind.map((w) => w * (1 - g.control / 140)));
+    return strike(s, h, from, angle, club, Math.min(1.08, power * might * (1 + wobble(s) * loose * 0.3)), wobble(s) * loose * 2, wind.map((w) => (g.calm ? 0 : w * (1 - g.control / 140))));
   }
   const limit = (s, h) => G.rate(s, h).par * 2;
   /** Plays a whole hole at once, for contests and tests. */

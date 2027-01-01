@@ -28,7 +28,7 @@ button:disabled { background: #cbbd9f; color: #85765d; text-shadow: none; box-sh
 #purse div { position: relative; background: var(--dark); clip-path: var(--notch); box-shadow: inset 0 0 0 2px var(--ink), inset 0 4px 0 2px var(--green); padding: 5px 12px 6px 38px; text-align: right; font-size: 25px; color: #fff; line-height: 24px; } #purse .wide { grid-column: span 2; color: var(--gold); font-size: 30px; line-height: 30px; }
 #purse canvas { position: absolute; left: 8px; top: 7px; width: 20px; height: 20px; } #purse .wide canvas { width: 30px; height: 30px; top: 5px; left: 7px; } #stars { grid-column: span 2; margin: 0; text-align: right; color: var(--gold); font-size: 20px; line-height: 20px; letter-spacing: 2px; text-shadow: 2px 0 var(--ink), -2px 0 var(--ink), 0 2px var(--ink), 0 -2px var(--ink); }
 .low { color: #ff8a66; }
-#tabs { position: fixed; right: 12px; top: 126px; display: flex; flex-direction: column; gap: 4px; width: 116px; }
+#tabs { position: fixed; right: 12px; top: 126px; display: flex; flex-direction: column; gap: 2px; width: 116px; }
 #panel { position: fixed; right: 138px; top: 126px; width: 372px; max-height: calc(100vh - 310px); overflow: auto; padding: 18px; scrollbar-width: thin; scrollbar-color: var(--brown) var(--tan); }
 #shut { float: right; padding: 2px 10px 6px; font-size: 20px; }
 #panel h2, dialog h2 { margin: 0 46px 12px 0; padding: 5px 16px 8px; background: var(--orange); color: #fff; font-size: 28px; text-shadow: 0 2px 0 #a84a0c; box-shadow: inset 0 3px 0 var(--pale), inset 0 -4px 0 var(--deep); clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 50%, 100% 100%, 0 100%, 8px 50%); }
@@ -38,6 +38,9 @@ button:disabled { background: #cbbd9f; color: #85765d; text-shadow: none; box-sh
 .nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 8px 0; } .nums div { background: var(--white); box-shadow: inset 0 0 0 2px #dcbf90; padding: 6px 9px; } .nums b { font-size: 26px; color: #2f49c9; } .nums small { display: block; }
 .gauge { height: 12px; background: var(--ink); padding: 2px; margin-top: 4px; } .gauge i { display: block; height: 100%; background: var(--orange); box-shadow: inset 0 2px 0 var(--pale); } .gauge.done i { background: #43b05c; box-shadow: inset 0 2px 0 #86dd86; }
 .acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.trait { display: grid; grid-template-columns: 84px 1fr; gap: 2px 10px; margin: 8px 0; } .trait b { color: var(--green); } .story { margin: 4px 0; padding: 0; list-style: none; } .story li { padding: 3px 0; border-top: 2px dashed #dcbf90; } .story li:first-child { border-top: 0; }
+.gauge.worn i { background: var(--red); box-shadow: inset 0 2px 0 #ff8a66; }
+#box .acts.list { flex-direction: column; align-items: stretch; } #box .acts.list button { text-align: left; }
 table { width: 100%; border-collapse: collapse; } td, th { padding: 4px 5px; text-align: right; border-top: 2px dashed #dcbf90; } td:first-child, th:first-child { text-align: left; } tr:first-child > * { border-top: 0; } tr.ours { background: #ffe08a; color: #2f49c9; }
 #news { position: fixed; left: 12px; top: 78px; display: flex; flex-direction: column; gap: 6px; width: 300px; pointer-events: none; }
 #news div { padding: 12px 16px; animation: pop .2s steps(3); } #news b { display: block; color: #2f49c9; } #news .big { background: #ffe08a; } #news .bad { background: #ffd3c4; } #news .bad b { color: #a92d22; }

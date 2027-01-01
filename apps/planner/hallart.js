@@ -57,6 +57,18 @@
       q.box(0.6, 0.5, 0.86, 0.76, 0.7, '#f0a03a', '#b8651c', '#ffd84a'); blob(p, 0, 0.2, 0.08, '#ffffff', 1); return p;
     },
   };
+  Object.assign(SHOW, {
+    trophy(n) {
+      const p = sheet(2, 1, 60), q = house(p); shadow(p, 2, 4, 38, 13); q.box(-0.85, -0.36, 0.85, 0.2, 1.5, '#8f5c32', '#63391c', '#c98a4e').left(-0.75, 0.75, 0.2, 0.3, 1.4, '#2b3f4a').left(-0.75, 0.75, 0.2, 0.84, 0.88, '#c98a4e', null);
+      for (let i = 0; i < 6; i++) { const [u, v] = at(-0.5 + (i % 3) * 0.5, 0.2, i < 3 ? 0.88 : 0.32), c = ['#d8884a', '#dfe8ec', '#ffd84a'][Math.floor(i / 2)]; if (i < n) p.rect(u - 2, v - 2, 5, 2, '#6b4326').rect(u, v - 4, 1, 2, c).rect(u - 2, v - 9, 5, 5, c).rect(u - 3, v - 8, 7, 1, c).rect(u - 1, v - 8, 1, 3, '#ffffff'); else p.rect(u - 2, v - 1, 5, 1, '#4a6270'); } return p;
+    },
+    aquarium(n) {
+      const p = sheet(2, 1, 56), q = house(p); shadow(p, 2, 4, 38, 13); q.box(-0.88, -0.34, 0.88, 0.24, 0.42, '#35424c', '#1f2a32').box(-0.88, -0.34, 0.88, 0.24, 1.3, '#2f9ad6', '#1d6fa8', '#a5e6f7', 0.42).left(-0.84, 0.84, 0.24, 0.44, 0.54, '#e8cd8c', null);
+      for (const [x, c] of [[-0.6, '#2f9440'], [-0.1, '#e26aa0'], [0.55, '#53bb45']]) { const [u, v] = at(x, 0.24, 0.5); p.rect(u, v - 8, 2, 8, c).rect(u - 2, v - 5, 2, 2, c).rect(u + 2, v - 7, 2, 2, c); }
+      [[-0.5, 0.95, '#ffb92e'], [0.05, 0.75, '#ff6a4a'], [0.4, 1.05, '#ffffff'], [0.6, 0.8, '#ffd84a']].forEach(([x, z, c], i) => { const s = (i % 2 ? 1 : -1), [u, v] = at(x + s * (n - 1) * 0.06, 0.24, z); p.rect(u - 2, v - 1, 5, 3, c).rect(u - 1, v - 2, 3, 5, c).rect(u + s * -4, v - 1, 2, 3, c).set(u + s, v, INK); });
+      for (let i = 0; i < 3; i++) { const [u, v] = at(0.25, 0.24, 0.65 + ((i * 3 + n) % 9) * 0.07); p.set(u + i, v, '#ffffff'); } return p;
+    },
+  });
   const turned = (s) => { const im = document.createElement('canvas'); im.width = s.w; im.height = s.h; const q = im.getContext('2d'); q.translate(s.w, 0); q.scale(-1, 1); q.drawImage(s.im, 0, 0); return { ...s, im, ox: s.w - s.ox }; }, flipped = new Map();
   /** A piece of furniture; flip is its mirror image, which swaps its length and depth. */
   function piece(k, flip, n = 0) { const s = bake(`hall${k}${n}`, () => SHOW[k](n)); if (!flip) return s; const key = k + n; if (!flipped.has(key)) flipped.set(key, turned(s)); return flipped.get(key); }

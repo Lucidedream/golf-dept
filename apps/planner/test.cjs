@@ -1,6 +1,6 @@
 // Checks the rules without a browser: node test.cjs
 const assert = require('node:assert/strict');
-for (const f of ['rules', 'hall', 'ball', 'live']) require(`./${f}.js`);
+for (const f of ['rules', 'people', 'manage', 'hall', 'ball', 'live']) require(`./${f}.js`);
 const G = globalThis.G, { mid } = G;
 const tests = {
   'the starter course is playable'() {
@@ -87,6 +87,43 @@ const tests = {
   'an old save swaps its clubhouse for the new hall'() {
     const s = G.fresh(14); delete s.hall; s.open = ['rough']; for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) s.grid[G.at(x, y)] = 'club';
     const r = G.restore(JSON.stringify(s)); assert.ok(r); assert.equal(r.grid[0], 'rough'); assert.equal(r.hall.level, 0); assert.ok(r.open.includes('soda'));
+  },
+  'turf wears, lowers the fee, and can be mended or tended'() {
+    const s = G.fresh(20), h = s.holes[0], full = G.fee(s, h); h.wear = 50; assert.ok(G.fee(s, h) < full * 0.75); const was = s.money, cost = G.mendCost(s, h);
+    assert.ok(G.mendHole(s, h.id).ok); assert.equal(h.wear, 0); assert.equal(s.money, was - cost); h.wear = 50; G.hire(s, 'green'); G.tend(s, G.MONTH); assert.ok(h.wear < 25, `${h.wear}`);
+  },
+  'shops run out, and a stall hand fills them at a cost'() {
+    const s = G.fresh(21), q = G.shelves(s)[0]; for (let i = 0; i < G.SHELF; i++) G.sell(s, q); assert.equal(G.stockOf(s, q), 0);
+    const was = s.money; G.tend(s, G.MONTH); assert.equal(G.stockOf(s, q), 0, 'nobody to do it'); G.hire(s, 'hand'); for (let i = 0; i < 900; i++) G.tend(s, 0.05); assert.equal(G.stockOf(s, q), G.SHELF); assert.ok(s.money < was);
+    G.sell(s, q); const moved = G.shift(s, G.itemAt(s, q.x, q.y), 5, -4); assert.ok(moved.ok, moved.why); assert.equal(G.stockOf(s, moved.item), G.SHELF - 1, 'moving is not a free refill');
+  },
+  'training gets dearer, needs the right room, and stops at a limit'() {
+    const s = G.fresh(22), i = 7; s.hearts = 999; assert.equal(G.lesson(s, i, 'carry').why, 'Needs a driving net'); s.sandbox = true; G.furnish(s, 'net', 5, -4); s.open.push('net'); assert.ok(G.furnish(s, 'net', 5, -4).ok); s.sandbox = false;
+    const low = G.lesson(s, i, 'control').hearts, high = G.lesson(s, i, 'carry').hearts; assert.ok(high > low * 3); while (G.train(s, i, 'carry').ok); while (G.train(s, i, 'control').ok); assert.equal(s.guests[i].carry, 99); assert.equal(s.guests[i].control, 72, 'not everyone can do everything');
+  },
+  'every golfer can reach their limits, and talents change shots'() {
+    const s = G.fresh(23); G.GUESTS.forEach((g, i) => { for (const k of ['carry', 'control', 'putting']) assert.ok(g.caps[k] >= s.guests[i][k], `${g.name} ${k}`); assert.ok(G.KINDS[g.fav].shop, g.fav); assert.equal(G.WISHES[i].length, 3); });
+    const putt = { lie: 'green', gap: 10, yards: 300 }; assert.ok(G.player(s, 1).make(putt).putting > s.guests[1].putting); const lively = G.player(s, 3, true).rating, calm = G.player(s, 3).rating; assert.ok(lively > calm + 8); s.guests[3].rest = 9; assert.ok(G.player(s, 3, true).rating < lively);
+  },
+  'copying a hole is worth less than a new idea'() {
+    const s = G.fresh(24); s.sandbox = true; G.addHole(s, [3, 12], [3, 18]); G.addHole(s, [8, 12], [8, 18]); G.addHole(s, [13, 12], [13, 16]); const [, a, b, c] = s.holes.map((h) => G.rate(s, h)); assert.equal(a.same, 0); assert.equal(b.same, 1); assert.equal(c.same, 0);
+  },
+  'wishes come in chapters and end in a life membership'() {
+    const s = G.fresh(25), g = s.guests[3]; g.joy = 80; g.chapter = 1; G.review(s); assert.equal(g.request, 1); G.playedFor(s, 3, G.CONTESTS[0], { place: 1 }); G.review(s); assert.equal(g.chapter, 2); G.review(s); G.review(s); assert.equal(g.chapter, 3); assert.equal(g.life, 1); assert.ok(g.story.length >= 3);
+  },
+  'a wish for one trophy is not granted by another'() {
+    const s = G.fresh(29), g = s.guests[7], c = (id) => G.CONTESTS.find((q) => q.id === id); g.known = true; g.joy = 90; g.chapter = 2; s.won.D = 1; G.playedFor(s, 7, c('F'), { place: 1 }); G.review(s); G.review(s); assert.equal(g.chapter, 2); G.playedFor(s, 7, c('D'), { place: 1 }); G.review(s); assert.equal(g.chapter, 3);
+  },
+  'every event can be answered, and one answer is always affordable'() {
+    for (const id of Object.keys(G.EVENTS)) for (let n = 0; n < 3; n++) {
+      const s = G.fresh(26); s.hearts = 20; s.guests.forEach((g) => { g.joy = 75; }); s.staff.green = 2; s.money = id === 'rescue' ? -900 : 9000; G.happen(s, id); const v = G.eventView(s); if (!v.choices[n]) continue; assert.ok(v.title && v.text && !/undefined|NaN/.test(v.text + JSON.stringify(v.choices)), id);
+      assert.ok(G.choose(s, n).ok, id); assert.equal(s.event, null); assert.ok(Number.isFinite(s.money) && s.hearts >= 0); if (id === 'rescue' && n === 0) assert.ok(s.money > 0);
+      const poor = G.fresh(27); poor.money = -50; poor.hearts = 0; poor.guests.forEach((g) => { g.joy = 75; }); poor.staff.green = 2; G.happen(poor, id); assert.ok(G.eventView(poor).choices.some((c) => !c.off), id);
+    }
+  },
+  'a running club from before this update gets staff'() {
+    const s = G.fresh(28); s.month = 30; for (const k of ['staff', 'stock', 'carry', 'dear', 'event', 'lastEvent']) delete s[k]; s.guests.forEach((g) => { delete g.story; delete g.chapter; g.request = 2; }); delete s.holes[0].wear; s.won = { F: 1 };
+    const r = G.restore(JSON.stringify(s)); assert.ok(r); assert.ok(r.staff.green >= 1 && r.staff.hand >= 1); assert.equal(r.guests[0].chapter, 1); assert.equal(r.holes[0].wear, 0); const w = G.world(r); for (let i = 0; i < 1000; i++) G.tick(w, 0.05); assert.ok(Number.isFinite(r.money));
   },
   'saves come back whole and damaged ones are refused'() {
     const s = G.fresh(9); G.paint(s, 2, 15, 'pond'); assert.deepEqual(G.restore(JSON.stringify(s)), s);

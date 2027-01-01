@@ -1,7 +1,7 @@
 // The clubhouse: an open-topped hall on its own strip of land behind the course. World rows -10 to -1 belong to it.
 (() => {
   const G = globalThis.G, { KINDS, COMBOS, N } = G;
-  const DEEP = 10, WIDE = 16, SIZES = [[8, 6], [10, 7], [12, 8], [14, 9], [16, 10]], GROW = [0, 3000, 7000, 15000, 30000];
+  const DEEP = 10, WIDE = 16, SIZES = [[8, 6], [10, 7], [12, 8], [14, 9], [16, 10]], GROW = [0, 3000, 8000, 20000, 45000];
   // size runs along x then y. charm makes nearby stalls dearer and the whole hall nicer. hearts and rank unlock a piece.
   // seats: x, y inside the piece, and whether the guest sits in front of it.
   const FURNITURE = {
@@ -16,6 +16,8 @@
     plant: { name: 'Potted palm', group: 'Lounge', cost: 120, up: 2, charm: 3, hint: 'Nearby stalls charge more' },
     table2: { name: 'Table for two', group: 'Lounge', size: [2, 1], cost: 250, up: 4, charm: 1, floor: 'wood', eat: true, seats: [[0.22, 0.5, 1], [1.78, 0.5, 1]], hint: 'Diners stay and tip' },
     sofa: { name: 'Sofa', group: 'Lounge', size: [2, 1], cost: 300, up: 4, charm: 2, serves: ['rest'], price: 0, line: 'Much better', floor: 'rug', seats: [[0.6, 0.55, 1], [1.4, 0.55, 1]], hint: 'A free rest' },
+    trophy: { name: 'Trophy cabinet', group: 'Lounge', size: [2, 1], cost: 3000, up: 6, charm: 8, floor: 'rug', hearts: 30, hint: 'Shows every cup the club has won' },
+    aquarium: { name: 'Aquarium', group: 'Lounge', size: [2, 1], cost: 7500, up: 40, charm: 13, floor: 'stone', hearts: 60, rank: 2, hint: 'Rare fish, and a crowd around them' },
     table4: { name: 'Table for four', group: 'Lounge', size: [2, 2], cost: 600, up: 8, charm: 2, floor: 'wood', eat: true, seats: [[0.6, 0.2, 0], [1.4, 0.2, 0], [0.6, 1.8, 1], [1.4, 1.8, 1]], hearts: 5, hint: 'Room for a fourball' },
     statue: { name: 'Hound statue', group: 'Lounge', cost: 900, charm: 5, floor: 'stone', hearts: 8, hint: 'The club’s first caddie, in bronze' },
     piano: { name: 'Piano', group: 'Lounge', size: [2, 1], cost: 1800, up: 10, charm: 6, floor: 'rug', hearts: 12, hint: 'Slightly out of tune' },
@@ -66,7 +68,8 @@
     for (let y = i.y; y < i.y + h; y++) { (i.flip ? front : rest).push([i.x + w, y]); out.push([i.x - 1, y]); }
     return [...front, ...rest, ...out];
   }
-  const standBy = (s, i) => { const { can } = floor(s), c = sides(i).find(([x, y]) => can(x, y)); return c ? [c[0] + 0.5, c[1] + 0.5] : null; };
+  /** n: how many guests are there already, so a queue spreads out instead of standing in one spot. */
+  const standBy = (s, i, n = 0) => { const { can } = floor(s), list = sides(i).filter(([x, y]) => can(x, y)), c = list[n % list.length]; return c ? [c[0] + 0.5, c[1] + 0.5] : null; };
   function fits(s, item, skip) {
     const [w, h] = sizeOf(item), others = s.hall.items.filter((i) => i !== skip);
     for (let y = item.y; y < item.y + h; y++) for (let x = item.x; x < item.x + w; x++) {
@@ -83,12 +86,13 @@
     if (!s.open.includes(k)) return no('Unlock it first');
     const why = fits(s, item); if (why) return no(why);
     if (!s.sandbox && s.money < KINDS[k].cost) return no(`${KINDS[k].name} costs ${KINDS[k].cost} G`);
-    s.hall.items.push(item); if (!s.sandbox) G.book(s, 'building', -KINDS[k].cost); s.rev++;
+    delete s.stock[`${x},${y}`]; s.hall.items.push(item); if (!s.sandbox) G.book(s, 'building', -KINDS[k].cost); s.rev++;
     return { ok: true, item };
   }
   function shift(s, item, x, y, flip) {
     const next = { k: item.k, x, y }; if (flip) next.flip = 1;
     const why = fits(s, next, item); if (why) return no(why);
+    const shelf = s.stock[`${item.x},${item.y}`]; delete s.stock[`${item.x},${item.y}`]; if (shelf !== undefined) s.stock[`${x},${y}`] = shelf;
     s.hall.items[s.hall.items.indexOf(item)] = next; s.rev++;
     return { ok: true, item: next };
   }

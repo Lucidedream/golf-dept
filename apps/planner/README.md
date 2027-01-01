@@ -13,6 +13,8 @@ Turning it off keeps the land and unlocks, so start a new course to go back to n
 | File | What it holds |
 | --- | --- |
 | `rules.js` | Tile prices, combos, wishes, contests, stars, fees. Most tuning happens here |
+| `people.js` | The 14 golfers: talents, limits, tastes, wishes, training |
+| `manage.js` | Staff, wages, worn turf, shop stock and events |
 | `hall.js` | The clubhouse: furniture, prices, sizes, doors and combos |
 | `ball.js` | Clubs, lies, ball flight, putting and the computer golfers |
 | `live.js` | Guests walking, playing and shopping; length of a month |

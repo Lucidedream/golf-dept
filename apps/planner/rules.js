@@ -83,8 +83,8 @@
     { id: 'E', name: 'Heather Plate', holes: 3, entry: 400, prize: 2500, hearts: 8, skill: 42 },
     { id: 'D', name: 'Pines Trophy', holes: 5, entry: 800, prize: 5000, hearts: 10, skill: 54 },
     { id: 'C', name: 'Harbour Open', holes: 5, entry: 1200, prize: 8000, hearts: 12, skill: 66 },
-    { id: 'B', name: 'Bellwick Classic', holes: 7, entry: 2000, prize: 14000, hearts: 16, skill: 80 },
-    { id: 'A', name: 'Forest Championship', holes: 9, entry: 3000, prize: 25000, hearts: 25, skill: 95 },
+    { id: 'B', name: 'Bellwick Classic', holes: 7, entry: 2000, prize: 14000, hearts: 16, skill: 77 },
+    { id: 'A', name: 'Forest Championship', holes: 9, entry: 3000, prize: 25000, hearts: 25, skill: 88 },
   ];
   const RIVALS = ['Marlow', 'Fenwick', 'Odell', 'Pryce', 'Tamsin'];
 
@@ -99,7 +99,7 @@
     { sales: 25000, holes: 5, shops: 8, contests: 3, unlock: ['restaurant'], money: 4000 },
     { sales: 45000, holes: 7, campaigns: 8, win: 'F', unlock: ['lodge'], money: 8000 },
     { sales: 55000, holes: 9, shops: 16, win: 'D', unlock: [], money: 15000 },
-    { sales: 80000, holes: 12, contests: 20, win: 'A', unlock: [], money: 30000 },
+    { sales: 68000, holes: 12, contests: 20, win: 'A', unlock: [], money: 30000 },
   ];
   const CLUBS = [['Royal Fernhill', 92], ['Saltmarsh Links', 80], ['Copperbeech', 69], ['Old Quarry', 58], ['Larkspur Downs', 47], ['Millrace', 36], ['Foxglove', 26], ['Dunmarrow', 17], ['Puddle Lane', 9]];
 
@@ -130,9 +130,9 @@
     addHole(s, [6, 6], [17, 7], true);
     for (const [x, y] of [[9, 9], [11, 10], [13, 10], [10, 4], [14, 4], [13, 2], [14, 1], [1, 5], [2, 5], [20, 12], [3, 14], [7, 18], [21, 3], [22, 4], [12, 20]]) s.grid[at(x, y)] = 'pine';
     breeze(s);
-    return s;
+    return G.adopt(s);
   }
-  function blank() { return { fees: 0, shops: 0, dues: 0, prizes: 0, upkeep: 0, building: 0, promotion: 0 }; }
+  function blank() { return { fees: 0, shops: 0, dues: 0, prizes: 0, upkeep: 0, wages: 0, stock: 0, repairs: 0, events: 0, building: 0, promotion: 0 }; }
   function breeze(s) {
     const a = random(s) * Math.PI * 2, m = random(s) * 12;
     s.wind = [Math.cos(a) * m, Math.sin(a) * m];
@@ -160,7 +160,7 @@
   /** What a new hole between two tiles would lay down and cost. */
   function planHole(s, tee, cup) {
     const yards = Math.round(span(tee, cup) * YARDS), par = parFor(yards), a = mid(tee), b = mid(cup), cells = [];
-    let cost = 150;
+    let cost = Math.round((150 + 110 * Math.max(0, s.holes.length - 1) ** 1.6) / 10) * 10; // each hole takes more planning than the last
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
       const isTee = x === tee[0] && y === tee[1], { off, t } = offLine(x + 0.5, y + 0.5, a, b);
       const along = t * span(a, b), flag = Math.hypot(x + 0.5 - b[0], y + 0.5 - b[1]);
@@ -186,7 +186,7 @@
     const plan = planHole(s, tee, cup);
     if (!plan.ok) return plan;
     for (const [x, y, k] of plan.cells) s.grid[at(x, y)] = k;
-    s.holes.push({ id: s.nextId++, tee: [...tee], cup: [...cup], best: 0, played: 0, strokes: 0 });
+    s.holes.push({ id: s.nextId++, tee: [...tee], cup: [...cup], best: 0, played: 0, strokes: 0, wear: 0 });
     if (!free) spend(s, 'building', plan.cost);
     touch(s);
     return plan;
@@ -220,7 +220,7 @@
     if (old === k) return no('');
     if (building(old) && k !== 'rough') return no('Clear the building first');
     if (!afford(s, item.cost)) return no(`${item.name} costs ${item.cost} G`);
-    s.grid[at(x, y)] = k; spend(s, 'building', item.cost); touch(s);
+    s.grid[at(x, y)] = k; delete s.stock[`${x},${y}`]; spend(s, 'building', item.cost); touch(s);
     return { ok: true, cost: item.cost };
   }
   const plotPrice = (s) => 1500 + (s.plots.reduce((a, b) => a + b, 0) - 4) * 1500;
@@ -290,22 +290,19 @@
     let scenery = total('scenery');
     for (const k in near) scenery += Math.min(8, near[k]) * (KINDS[k].scenery || 0);
     scenery = Math.min(100, Math.round(scenery));
+    // A hole much like an earlier one is worth less, and golfers tire of it.
+    let same = 0; for (const q of s.holes) { if (q === h) break; const far = Math.round(span(mid(q.tee), mid(q.cup)) * YARDS); if (parFor(far) === par && Math.abs(far - yards) < 35) same++; }
+    same = Math.min(3, same);
     const stretch = par === 3 ? yards / 240 : par === 4 ? (yards - 240) / 180 : (yards - 420) / 200;
     const challenge = Math.min(100, Math.round(4 + stretch * 14 + hazard + total('challenge')));
-    return { yards, par, near, combos, scenery, challenge, fee: Math.round((14 + par * 4 + scenery * 0.5 + challenge * 0.35 + total('fee') * 1.5) * prestige(s)) };
+    return { yards, par, near, combos, scenery, challenge, same, fee: Math.round((16 + par * 4 + scenery * 0.5 + challenge * 0.4 + total('fee') * 1.2) * prestige(s) * (1 - same * 0.2)) };
   });
   /** Starred clubs charge more, for golf and in the shops. */
   const prestige = (s) => 1 + s.rank * 0.35;
   const shops = (s) => memo(s, 'shops', () => s.grid.reduce((n, k) => n + (KINDS[k].shop || 0), 0) + s.hall.items.reduce((n, i) => n + (KINDS[i.k].shop || 0), 0));
-  const upkeep = (s) => memo(s, 'upkeep', () => Math.round(40 + s.holes.length * 30 + s.grid.reduce((n, k) => n + (KINDS[k].up || 0), 0) + (s.hall.level * 40) + s.hall.items.reduce((n, i) => n + (KINDS[i.k].up || 0), 0)));
+  const shopTiles = (s) => memo(s, 'tiles', () => s.grid.flatMap((k, i) => (KINDS[k].shop ? [{ k, x: i % N, y: Math.floor(i / N) }] : [])));
+  const upkeep = (s) => memo(s, 'upkeep', () => Math.round((1 + s.rank * 0.25) * (40 + s.holes.length * 30 + s.grid.reduce((n, k) => n + (KINDS[k].up || 0), 0) + (s.hall.level * 40) + s.hall.items.reduce((n, i) => n + (KINDS[i.k].up || 0), 0))));
   const boost = (s, x, y) => Math.max(1, ...spots(s).filter((c) => Math.abs(c.x - x) < 2 && Math.abs(c.y - y) < 2).map((c) => COMBOS.find((q) => q.id === c.id).boost || 1));
-
-  const skill = (g) => (g.carry + g.control + g.putting) / 3;
-  function enjoy(s, h, g, score, waited = 0) {
-    const r = rate(s, h), able = skill(g);
-    const result = score <= r.par - 1 ? 18 : score === r.par ? 10 : score >= r.par + 3 ? -14 : 0;
-    return Math.max(0, Math.min(100, Math.round(42 + r.scenery * 0.4 + Math.min(r.challenge, able) * 0.15 + result - Math.max(0, r.challenge - able) * 0.6 - Math.min(15, waited))));
-  }
 
   // ---- Progress
   function goals(s) {
@@ -331,13 +328,13 @@
     }
     s.guests.forEach((g, i) => {
       if (!g.known) return;
-      const q = REQUESTS[i], name = GUESTS[i].name;
-      if (g.request === 0 && g.joy >= 30) { g.request = 1; news.push({ title: `${name} has a request`, text: q.text }); }
-      if (g.request === 1 && q.done(s)) {
-        g.request = 2; s.hearts += q.hearts; g.joy = Math.min(100, g.joy + 10);
+      const q = G.wish(s, i), name = GUESTS[i].name; if (!q) return;
+      if (g.request === 0 && g.joy >= G.OPENS[g.chapter]) { g.request = 1; news.push({ title: `${name} has a request`, text: q.text }); }
+      if (g.request === 1 && q.done(s, g)) {
+        g.request = 0; g.chapter++; G.note(s, i, `Wish granted: “${q.text}”`); if (q.life) { g.life = 1; g.joy = Math.max(70, g.joy); G.note(s, i, 'Became a life member'); } s.hearts += q.hearts; g.joy = Math.min(100, g.joy + 10);
         if (q.money) book(s, 'prizes', q.money);
         if (q.unlock && !s.open.includes(q.unlock)) s.open.push(q.unlock);
-        news.push({ title: `${name}’s wish came true`, text: [`+${q.hearts} hearts`, q.money && `+${q.money} G`, q.unlock && `${KINDS[q.unlock].name} unlocked`].filter(Boolean).join(' · ') });
+        news.push({ title: `${name}’s wish came true`, text: [`+${q.hearts} hearts`, q.money && `+${q.money} G`, q.unlock && `${KINDS[q.unlock].name} unlocked`, q.life && 'A member for life'].filter(Boolean).join(' · ') });
       }
     });
     const list = goals(s);
@@ -357,16 +354,8 @@
     spend(s, 'promotion', c.cost); if (!s.sandbox) s.hearts -= c.hearts;
     s.campaigns++; s.buzz = Math.max(s.buzz, c.months);
     const met = [];
-    s.guests.forEach((g, i) => { if (!g.known && met.length < c.brings) { g.known = true; g.away = 2 + met.length * 2; met.push(GUESTS[i].name); } });
+    s.guests.forEach((g, i) => { if (!g.known && met.length < c.brings) { g.known = true; g.away = 2 + met.length * 2; met.push(GUESTS[i].name); G.note(s, i, 'Heard about Bellwick'); } });
     return { ok: true, met };
-  }
-  function train(s, i, stat) {
-    const g = s.guests[i];
-    if (g[stat] >= 99) return no('Already at the top');
-    if (!s.sandbox && s.hearts < 3) return no('This needs 3 hearts');
-    if (!s.sandbox) s.hearts -= 3;
-    g[stat] = Math.min(99, g[stat] + 4);
-    return { ok: true };
   }
   /** Why a contest cannot be entered now, or an empty string. */
   function barred(s, c) {
@@ -383,7 +372,7 @@
     spend(s, 'promotion', c.entry); s.contests++; s.contestMonth = s.month;
     const holes = s.holes.slice(0, c.holes);
     const field = RIVALS.map((name, i) => {
-      const k = Math.min(99, c.skill + i * 2 - 4), g = { carry: k, control: k, putting: k };
+      const k = Math.min(108, c.skill + i * 2 - 4 + (s.won[c.id] || 0) * 3), g = { carry: k, control: k, putting: k };
       return { name, scores: holes.map((h) => G.simHole(s, h, g).score) };
     });
     return { ok: true, contest: c, holes, field };
@@ -395,7 +384,7 @@
     const prize = Math.round(c.prize * share), hearts = Math.round(c.hearts * share);
     if (prize) book(s, 'prizes', prize);
     s.hearts += hearts;
-    if (place === 1) s.won[c.id] = 1;
+    if (place === 1) s.won[c.id] = (s.won[c.id] || 0) + 1;
     return { table, place, prize, hearts };
   }
   function standing(s) {
@@ -406,8 +395,8 @@
   function endMonth(s) {
     book(s, 'upkeep', -upkeep(s));
     const members = s.guests.filter((g) => g.joy >= 70).length;
-    if (members) book(s, 'dues', members * 60);
-    s.last = { ...s.books, month: s.month }; s.books = blank();
+    if (members) book(s, 'dues', Math.round(members * 75 * prestige(s)));
+    G.runMonth(s); s.last = { ...s.books, month: s.month }; s.books = blank();
     s.month++; s.buzz = Math.max(0, s.buzz - 1); breeze(s);
     const news = [];
     if (s.month % 12 === 0) {
@@ -424,13 +413,13 @@
   function restore(text) {
     try {
       const s = JSON.parse(text);
-      return s && s.v === 1 && s.grid.length === N * N && G.mend(s) && s.grid.every((k) => KINDS[k] && !KINDS[k].hall) && s.holes.length && s.guests.length === GUESTS.length ? s : null;
+      return s && s.v === 1 && s.grid.length === N * N && G.mend(s) && G.adopt(s) && s.grid.every((k) => KINDS[k] && !KINDS[k].hall) && s.holes.length && s.guests.length === GUESTS.length ? s : null;
     } catch { return null; }
   }
 
   Object.assign(G, {
     N, PLOT, YARDS, KINDS, COMBOS, GUESTS, REQUESTS, CONTESTS, CAMPAIGNS, RANKS, at, inside, owned, plotOf, kind, kindAt, random, fresh, book,
-    planHole, addHole, removeHole, moveHole, paint, plotPrice, buyPlot, rate, spots, prestige, shops, upkeep, boost, enjoy, goals, review, campaign, train,
-    barred, enterContest, settleContest, ranking, standing, endMonth, restore, mid, span, offLine, pinned, building,
+    planHole, addHole, removeHole, moveHole, paint, plotPrice, buyPlot, rate, spots, prestige, shops, upkeep, boost, goals, review, campaign,
+    barred, enterContest, settleContest, ranking, standing, endMonth, shopTiles, restore, mid, span, offLine, pinned, building,
   });
 })();
