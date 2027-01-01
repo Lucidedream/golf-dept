@@ -57,11 +57,12 @@
     { id: 'nineteenth', name: 'Nineteenth Hole', hint: 'Shop, then supper', near: { restaurant: 1, proshop: 1 }, boost: 1.4 },
   ];
 
+  // Shown name, drawing in golfers.js, starting-skill number. None is a golf score, so "Robin makes a birdie" reads clearly.
   const GUESTS = [
-    ['Par', 'ParLetter', 18], ['Hound', 'Caddie', 9], ['Bogey', 'Bogey', 5], ['Birdie', 'Birdie', 7],
-    ['Par 3', 'Par', 17], ['Par 4', 'Par4', 1], ['Par 5', 'Par5', 2], ['Whippet', 'Whippet', 6],
-    ['Eagle', 'Eagle', 3], ['Double Bogey', 'DoubleBogey', 11], ['Triple Bogey', 'TripleBogey', 4],
-    ['Albatross', 'Albatross', 15], ['Double Par', 'DoublePar', 12], ['Quadruple Bogey', 'QuadrupleBogey', 13],
+    ['Percy', 'ParLetter', 18], ['Hound', 'Caddie', 9], ['Rusty', 'Bogey', 5], ['Robin', 'Birdie', 7],
+    ['Trey', 'Par', 17], ['Ivy', 'Par4', 1], ['Quin', 'Par5', 2], ['Whippet', 'Whippet', 6],
+    ['Talon', 'Eagle', 3], ['Snap', 'DoubleBogey', 11], ['Bandit', 'TripleBogey', 4],
+    ['Gale', 'Albatross', 15], ['Dozer', 'DoublePar', 12], ['Gus', 'QuadrupleBogey', 13],
   ].map(([name, art, hole]) => ({
     name, art,
     carry: name === 'Whippet' ? 84 : 48 + (hole % 6) * 4,

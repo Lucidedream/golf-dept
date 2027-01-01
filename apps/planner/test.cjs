@@ -173,6 +173,10 @@ const tests = {
     const s = G.fresh(45); s.holes[0].played = 40; s.holes[0].strokes = 200; delete s.holes[0].form; delete s.crew; delete s.rivals; delete s.honours; s.staff = { green: 1, hand: 9, coach: 1 }; const r = G.restore(JSON.stringify(s));
     assert.equal(r.holes[0].form, 5); assert.equal(r.staff.green, 1); assert.equal(r.staff.hand, 5); assert.ok(G.design(r, r.holes[0]).grade); const w = G.world(r); for (let i = 0; i < 400; i++) G.tick(w, 0.05);
   },
+  'no golfer shares a name with a score, a rival or the staff, and old saves are renamed'() {
+    const names = G.GUESTS.map((g) => g.name), others = [...G.RIVALS, ...Object.values(G.POOL).flat()].map((q) => q.name); assert.equal(new Set([...names, ...others]).size, names.length + others.length); assert.ok(!names.some((n) => /^par\b|bogey|birdie|eagle|albatross/i.test(n)));
+    const s = G.fresh(46); s.honours = [{ month: 1, contest: 'Meadow Cup', who: 'Birdie', ours: true, total: 9 }]; s.guests[0].story.push([1, 'Took putting lessons from Par 3']); const r = G.restore(JSON.stringify(s)); assert.equal(r.honours[0].who, 'Robin'); assert.equal(r.guests[0].story.at(-1)[1], 'Took putting lessons from Trey');
+  },
   'saves come back whole and damaged ones are refused'() {
     const s = G.fresh(9); G.paint(s, 2, 15, 'pond'); assert.deepEqual(G.restore(JSON.stringify(s)), s);
     assert.equal(G.restore(''), null); assert.equal(G.restore('{"v":1}'), null); assert.equal(G.restore(JSON.stringify({ ...s, grid: s.grid.map(() => 'lava') })), null);

@@ -12,7 +12,7 @@
     workhorse: ['Workhorse', 'Tires half as fast, and is ready for a contest every month'],
     long: ['Long hitter', 'Finds extra yards on par 5s', (g, at) => at.yards > 420 && at.lie !== 'green' && plus(g, 'carry', 22)],
     sprinter: ['Big driver', 'Huge tee shots, and walks fast', (g, at) => at.lie === 'tee' && plus(g, 'carry', 20)],
-    eagle: ['Eagle eye', 'Ignores the wind', (g) => { g.calm = true; }],
+    eagle: ['Hawk eye', 'Ignores the wind', (g) => { g.calm = true; }],
     spender: ['Big spender', 'Pays 30% more in every shop'],
     collector: ['Collector', 'Never walks past a stall without looking'],
     glider: ['Long flight', 'The wind carries every shot a little further', (g, at) => at.lie !== 'green' && plus(g, 'carry', 10)],

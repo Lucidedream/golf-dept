@@ -1,6 +1,8 @@
 // Running the club: staff and wages, turf that wears, shelves that empty, and events that need an answer.
 (() => {
   const G = globalThis.G, { KINDS, GUESTS } = G, MONTH = 45;
+  // What the golfers were called in older saves
+  const WAS = { Par: 'Percy', Bogey: 'Rusty', Birdie: 'Robin', 'Par 3': 'Trey', 'Par 4': 'Ivy', 'Par 5': 'Quin', Eagle: 'Talon', 'Double Bogey': 'Snap', 'Triple Bogey': 'Bandit', Albatross: 'Gale', 'Double Par': 'Dozer', 'Quadruple Bogey': 'Gus' };
   const STAFF = {
     green: { name: 'Greenkeeper', wage: 110, does: 'Mowing and mending, worst hole first' },
     hand: { name: 'Stall hand', wage: 90, does: 'Carrying stock from the yard to each shop' },
@@ -74,6 +76,8 @@
     const old = !s.staff;
     if (old) Object.assign(s, { staff: { green: 0, hand: 0, coach: 0 }, stock: {}, carry: 0, dear: 0, event: null, lastEvent: s.month });
     G.adoptCrew(s); s.honours = s.honours || []; s.rivals = s.rivals || {};
+    for (const q of s.honours) if (q.ours) q.who = WAS[q.who] || q.who;
+    for (const g of s.guests) for (const q of g.story || []) q[1] = q[1].replace(/ lessons from (.+)$/, (t, n) => ` lessons from ${WAS[n] || n}`);
     for (const h of s.holes) { h.wear = h.wear || 0; h.name = h.name || ''; h.rounds = h.rounds || 0; if (!(h.form > 0)) h.form = h.played ? h.strokes / h.played : 0; }
     s.heat = s.heat || G.heat(); s.awards = s.awards || []; for (const k of ['birch', 'hedge', 'reeds']) if (!s.open.includes(k)) s.open.push(k);
     for (const g of s.guests) if (!g.story) { g.story = []; g.chapter = 0; if (g.request === 2) { g.request = 0; g.chapter = 1; } }
