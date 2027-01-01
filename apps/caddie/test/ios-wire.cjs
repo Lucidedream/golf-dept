@@ -9,8 +9,9 @@ async function mockGateway(_, options) {
   assert.equal(model, 'openclaw/par');
   assert.equal(stream, true);
   assert.match(messages[0].content, /You are Whippet/);
-  assert.equal(messages[2].content, 'Next practice? ⛳');
-  assert.doesNotMatch(options.body, /PRIVATE_|2025-01/);
+  assert.match(messages[1].content, /cue=pause-at-top,topics=transition\+tempo\+driver/);
+  assert.equal(messages[2].content, 'Next driver practice? ⛳');
+  assert.doesNotMatch(options.body, /PRIVATE_|2025-01|rushed|Pause at the top/);
   const results = messages.filter(message => message.role === 'tool');
   if (results.length === 0) {
     assert.deepEqual(tools.map(t => t.function.name), ['profile_bag', 'coaching_progress']);

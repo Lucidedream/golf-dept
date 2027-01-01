@@ -205,6 +205,24 @@ final class CaddieAdviceTests: XCTestCase {
     }
 
     @MainActor
+    func testSwingFeedbackRequiresAuthorizationAndSendsOnlyTheReviewedMeasurements() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [CaddieRequestStub.self]
+        let session = URLSession(configuration: config)
+        defer { session.invalidateAndCancel() }
+        let service = try XCTUnwrap(ParChatService(endpoint: "https://caddie.invalid/swing",
+                                                  token: "synthetic-client"))
+        let timing = try XCTUnwrap(SwingVideoTiming(takeaway: 21, top: 21.9, impact: 22.2, duration: 40))
+        for caddie in Caddie.allCases {
+            let feedback = try XCTUnwrap(SwingVideoFeedback(timing: timing, caddie: caddie))
+            let denied = await feedback.send(using: service, session: session, authorized: { false }) { _ in }
+            XCTAssertNil(denied)
+            let reply = await feedback.send(using: service, session: session, authorized: { true }) { _ in }
+            XCTAssertEqual(reply, "Provider fixture: \(feedback.message.content)\n\(CaddiePersonality.profile(caddie).contextHeader)")
+        }
+    }
+
+    @MainActor
     func testChatServiceDoesNotReplaceProviderFailureWithAdvice() async throws {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [CaddieRequestStub.self]
@@ -243,6 +261,10 @@ private final class CaddieRequestStub: URLProtocol, @unchecked Sendable {
         let payload = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         XCTAssertEqual(payload.map { Set($0.keys) }, Set(["messages", "context"]))
         let messages = payload?["messages"] as? [[String: String]]
+        if request.url?.path == "/swing" {
+            XCTAssertEqual(messages?.count, 1)
+            XCTAssertEqual(messages?.first.map { Set($0.keys) }, ["role", "content"])
+        }
         let question = messages?.last?["content"] ?? ""
         let context = payload?["context"] as? String ?? ""
         XCTAssertEqual(messages?.last?["role"], "user")

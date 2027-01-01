@@ -5,6 +5,48 @@ import XCTest
 final class CaddieMemoryTests: XCTestCase {
     private let alex = ParChat.Scope(golfer: "Alex")
 
+    func testBagOrderAndNextUnsavedPreserveMixedUnitsAndOtherClubs() throws {
+        var memory = CaddieMemory()
+        for (name, carry, unit) in [("lob-wedge", 73, CaddieMemory.Unit.metres),
+                                   ("7-iron", 141, .metres), ("driver", 237, .yards),
+                                   ("3-wood", 211, .yards), ("4-hybrid", 181, .yards),
+                                   ("50-degree-wedge", 97, .metres)] {
+            memory.setClub(try XCTUnwrap(.init(name: name, carry: carry, unit: unit)))
+        }
+        XCTAssertEqual(memory.clubs.map(\.name), ["driver", "3-wood", "4-hybrid", "7-iron",
+                                                 "50-degree-wedge", "lob-wedge"])
+        XCTAssertEqual(memory.unsavedClubNames.first, "1-wood")
+        XCTAssertFalse(memory.unsavedClubNames.contains("driver"))
+        XCTAssertEqual(memory.nextUnsavedClub(after: "6-iron"), "8-iron")
+        XCTAssertEqual(memory.nextUnsavedClub(after: "64-degree-wedge"), "1-wood")
+        let restored = try JSONDecoder().decode(CaddieMemory.self, from: JSONEncoder().encode(memory))
+        XCTAssertEqual(restored.bag["7-iron"]?.carry, 141)
+        XCTAssertEqual(restored.bag["7-iron"]?.unit, .metres)
+        XCTAssertEqual(restored.bag["driver"]?.carry, 237)
+        XCTAssertEqual(restored.bag["driver"]?.unit, .yards)
+        for name in memory.unsavedClubNames {
+            if memory.unsavedClubNames.count == 1 { XCTAssertNil(memory.nextUnsavedClub(after: name)) }
+            memory.setClub(try XCTUnwrap(.init(name: name, carry: 100, unit: .yards)))
+        }
+        XCTAssertTrue(memory.unsavedClubNames.isEmpty)
+        XCTAssertEqual(memory.clubs.count, CaddieMemory.clubNames.count)
+        XCTAssertEqual(memory.bag["7-iron"]?.carry, 141)
+    }
+
+    func testAddingClubDoesNotConfirmOrConvertLearnedCarry() throws {
+        try withHistory { root, history in
+            try history.save(XCTUnwrap(ParChat(question: "My 7i carries 141 metres.", scope: alex)))
+            try history.saveClub(XCTUnwrap(.init(name: "driver", carry: 237, unit: .yards)), for: "Alex")
+            var restored = ParChatHistory(directory: root)
+            try restored.load()
+            let memory = restored.memory(for: "Alex")
+            XCTAssertEqual(memory.bag["7-iron"]?.source, .conversation)
+            XCTAssertEqual(memory.bag["7-iron"]?.carry, 141)
+            XCTAssertEqual(memory.bag["7-iron"]?.unit, .metres)
+            XCTAssertEqual(memory.bag["driver"]?.source, .confirmed)
+        }
+    }
+
     func testManualBagAndProfilePersistWithoutChatsAndRemainIsolated() throws {
         try withHistory { root, history in
             let club = try XCTUnwrap(CaddieMemory.Club(name: "7-iron", carry: 140, unit: .metres,

@@ -219,7 +219,7 @@ struct HistoryView: View {
                                 Text(group.name)
                                     .font(.club(.title3))
                                     .foregroundStyle(palette.ink)
-                                if let latest = group.rounds.first {
+                                if let latest = appState.latestRound(for: group.name) {
                                     Text("Latest: \(latest.entry.round.courseName)")
                                         .font(.caption)
                                         .foregroundStyle(palette.graphite)
@@ -262,8 +262,17 @@ struct PlayerHistoryDetailView: View {
         let isMultiplayer: Bool
     }
 
+    private struct HistoryCard: Identifiable {
+        let entry: ArchivedRoundEntry
+        let slot: Int
+        var id: String { "\(entry.filename):\(slot)" }
+    }
+
     var body: some View {
         let currentGroup = appState.playerGroups.first(where: { $0.name == group.name }) ?? group
+        let unambiguousRounds = currentGroup.rounds.filter {
+            GolferSelectionPolicy.uniqueSlot(in: $0.entry.round, golfer: currentGroup.name) == $0.slot
+        }
 
         VStack(spacing: 0) {
             Picker("Section", selection: $selectedTab) {
@@ -280,9 +289,9 @@ struct PlayerHistoryDetailView: View {
             case 0:
                 roundsList(currentGroup)
             case 1:
-                TrendsView(rounds: currentGroup.rounds.map { ($0.entry.round, $0.slot) })
+                TrendsView(rounds: unambiguousRounds.map { ($0.entry.round, $0.slot) })
             default:
-                CareerStatsView(rounds: currentGroup.rounds.map { ($0.entry.round, $0.slot) })
+                CareerStatsView(rounds: unambiguousRounds.map { ($0.entry.round, $0.slot) })
             }
         }
         .clubPage(palette)
@@ -325,7 +334,7 @@ struct PlayerHistoryDetailView: View {
 
     private func roundsList(_ currentGroup: PlayerHistoryGroup) -> some View {
         List {
-            ForEach(Array(currentGroup.rounds.enumerated()), id: \.element.entry.id) { _, item in
+            ForEach(currentGroup.rounds.map { HistoryCard(entry: $0.entry, slot: $0.slot) }) { item in
                 let round = item.entry.round
                 let slot = item.slot
                 let player = round.players[slot]
@@ -351,6 +360,10 @@ struct PlayerHistoryDetailView: View {
                                 .font(.club(.title3))
                                 .foregroundStyle(palette.ink)
                                 .lineLimit(1)
+                            if GolferSelectionPolicy.uniqueSlot(in: round, golfer: player.name) == nil {
+                                Text("\(player.name) · \(player.tee) · Player \(slot + 1)")
+                                    .font(.caption).foregroundStyle(palette.graphite)
+                            }
 
                             HStack(spacing: 6) {
                                 Text(round.displayDate(locale: locale))
@@ -558,7 +571,7 @@ struct ArchivedRoundMenuView: View {
                     }
                     Button {
                         if !appState.isEditingArchivedRound {
-                            appState.beginEditingArchivedRound(entry)
+                            appState.beginEditingArchivedRound(entry, playerSlot: playerSlot)
                         }
                         dismiss()
                         onStartEdit()
@@ -591,7 +604,7 @@ struct ArchivedRoundMenuView: View {
         .navigationTitle("Archived Round")
         .navigationBarTitleDisplayMode(.inline)
         .fullScreenCover(isPresented: $showCard) {
-            NavigationStack { ScorecardTableView(round: round, edition: entry.edition) }
+            NavigationStack { ScorecardTableView(round: round, edition: entry.edition, playerSlot: playerSlot) }
         }
         .sheet(item: $activeModal) { modal in
             NavigationStack {

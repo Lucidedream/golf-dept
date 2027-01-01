@@ -102,6 +102,38 @@ final class CaddieCoachingTests: XCTestCase {
         XCTAssertTrue(removed.plans(for: "Fixture").isEmpty)
     }
 
+    func testQuickPracticeSavesOnlyToCurrentActivePlanAndKeepsTheLatestEdits() throws {
+        let root = try directory()
+        var store = CaddieCoachingStore(directory: root)
+        var plan = CoachingPlan.starter(focus: .accuracy, title: "Accuracy", steps: "Ten minutes", now: start)
+        try store.save(plan, for: "Guest")
+        let guest = CoachingPlan(title: "Putting", now: start)
+        try store.save(guest, for: nil)
+        try store.recordPractice(planID: guest.id, for: nil, now: start)
+        XCTAssertThrowsError(try store.recordPractice(planID: plan.id, for: nil, now: start))
+        XCTAssertThrowsError(try store.recordPractice(planID: plan.id, for: "guest", now: start))
+        XCTAssertThrowsError(try store.recordPractice(planID: plan.id, for: "Guest", minutes: 0, now: start))
+        plan.edit(title: "Revised", recommendation: plan.recommendation, focus: plan.focus,
+                  targetSessions: plan.targetSessions, status: .active, reflection: "Keep")
+        try store.save(plan, for: "Guest")
+        try store.recordPractice(planID: plan.id, for: "Guest", minutes: 15, reflection: "Private", now: start)
+        var restored = CaddieCoachingStore(directory: root)
+        try restored.load()
+        XCTAssertEqual(restored.plans(for: nil).first?.practice.map(\.minutes), [10])
+        let saved = try XCTUnwrap(restored.plans(for: "Guest").first)
+        XCTAssertEqual(saved.title, "Revised")
+        XCTAssertEqual(saved.practice.map(\.minutes), [15])
+        XCTAssertEqual(saved.practice.first?.reflection, "Private")
+        XCTAssertEqual(saved.reflection, "Keep")
+        plan.edit(title: "Paused", recommendation: "", focus: .accuracy,
+                  targetSessions: 3, status: .paused, reflection: "")
+        try restored.save(plan, for: "Guest")
+        XCTAssertThrowsError(try restored.recordPractice(planID: plan.id, for: "Guest", now: start))
+        try restored.remove(plan.id, for: "Guest")
+        XCTAssertThrowsError(try restored.recordPractice(planID: plan.id, for: "Guest", now: start))
+        XCTAssertTrue(restored.plans(for: "Guest").isEmpty)
+    }
+
     func testDraftsDoNotWriteAndFailedWriteDoesNotChangeInMemoryPlan() throws {
         let directory = try directory()
         var store = CaddieCoachingStore(directory: directory)

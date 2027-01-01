@@ -6,6 +6,32 @@ final class ParChatHistoryTests: XCTestCase {
     private let home = ParChat.Scope(golfer: "Alex")
     private let service = "https://chat.invalid/v1/caddie"
 
+    func testReviewLabelPersistsLocallyWhileReplayKeepsFullInstructionAndLegacyLoads() throws {
+        let scope = ParChat.Scope(golfer: "Alex", course: "Bellwick", reviewID: "review")
+        var chat = try XCTUnwrap(ParChat(question: CaddieRoundReview.instruction, scope: scope,
+                                       displayQuestion: "Review my round at Bellwick"))
+        chat.answer("Practice putting.", turnID: chat.turns[0].id, endpoint: service)
+        let restored = try JSONDecoder().decode(ParChat.self, from: JSONEncoder().encode(chat))
+        XCTAssertEqual(restored.title, "Review round")
+        XCTAssertTrue(restored.hasDefaultReviewTitle)
+        XCTAssertEqual(restored.turns[0].displayQuestion, "Review my round at Bellwick")
+        let replay = restored.onlineHistory(in: scope, endpoint: service)
+        XCTAssertEqual(replay.first?.content, CaddieRoundReview.instruction)
+        XCTAssertFalse(replay.contains { $0.content.contains("Bellwick") })
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(chat)) as? [String: Any])
+        var turns = try XCTUnwrap(json["turns"] as? [[String: Any]])
+        turns[0].removeValue(forKey: "displayQuestion")
+        json["turns"] = turns
+        json["title"] = String(CaddieRoundReview.instruction.prefix(59)) + "…"
+        var legacy = try JSONDecoder().decode(ParChat.self, from: JSONSerialization.data(withJSONObject: json))
+        XCTAssertNil(legacy.turns[0].displayQuestion)
+        XCTAssertEqual(legacy.turns[0].question, CaddieRoundReview.instruction)
+        XCTAssertEqual(legacy.turns[0].answer, "Practice putting.")
+        XCTAssertTrue(legacy.hasDefaultReviewTitle)
+        legacy.rename("Review this selected scorecard: my putting")
+        XCTAssertFalse(legacy.hasDefaultReviewTitle)
+    }
+
     func testSharedEvidenceAndUnclassifiedLegacyAnswersNeverReplayAfterPermissionChanges() throws {
         var chat = try XCTUnwrap(ParChat(question: "Assess my saved stats", scope: home))
         chat.answer("Private bounded assessment", turnID: chat.turns[0].id, endpoint: service,

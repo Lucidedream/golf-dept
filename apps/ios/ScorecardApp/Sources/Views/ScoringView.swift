@@ -10,7 +10,7 @@ struct ScoringView: View {
     let onExitToHome: () -> Void
 
     private enum Panel: Identifiable, Hashable {
-        case statistics, holes, courseHistory, share, mark(GolfField), fairway(Int), chat, recap(Int, ScoreReaction?)
+        case statistics, holes, courseHistory, share, mark(GolfField), fairway(Int), chat, videos, recap(Int, ScoreReaction?)
 
         var id: Self { self }
     }
@@ -45,7 +45,17 @@ struct ScoringView: View {
                     }
                     .navigationTitle(round.courseName)
                     .toolbar {
-                        ToolbarItem(placement: .primaryAction) { roundMenu.tint(palette.scoringBarInk) }
+                        ToolbarItemGroup(placement: .primaryAction) {
+                            if !appState.isEditingArchivedRound {
+                                Button("Record or import a swing", systemImage: "video.fill") {
+                                    appState.voice.stop()
+                                    panel = .videos
+                                }
+                                .tint(palette.scoringBarInk)
+                                .accessibilityValue(Text("\(round.players[round.currentPlayer].name) · Hole \(round.courseHoleNumber(for: round.currentHole))"))
+                            }
+                            roundMenu.tint(palette.scoringBarInk)
+                        }
                     }
                     .fullScreenCover(isPresented: $showCard, onDismiss: completeCardJump) {
                         NavigationStack {
@@ -160,6 +170,11 @@ struct ScoringView: View {
                     ShareRoundSheet(round: round)
                 case .chat:
                     ParChatView()
+                case .videos:
+                    SwingVideosView(round: round)
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) { Button("Done") { panel = nil } }
+                        }
                 default:
                     EmptyView()
                 }

@@ -182,6 +182,7 @@ extension ClubAlmanac.Clubhouse {
 struct HomeView: View {
     @Environment(\.clubPalette) private var palette
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var typeSize
     let photo: String
     let today: Date
     let openScoring: () -> Void
@@ -191,9 +192,20 @@ struct HomeView: View {
     @State private var showQrScanner = false
     @State private var qrResult: QrSyncResult?
     @State private var showQrResult = false
-    @State private var syncedCard: ArchivedRoundEntry?
-    @State private var syncedReview: ArchivedRoundEntry?
+    @State private var syncedCard: RoundAccess?
+    @State private var syncedReview: RoundAccess?
+    @State private var pendingSyncAccess: SyncAccess?
+    @State private var showGolferChoice = false
     @State private var result: (date: String, champion: MajorFinal.Champion)?
+
+    private struct RoundAccess: Identifiable {
+        let entry: ArchivedRoundEntry
+        let slot: Int
+        var id: String { "\(entry.filename):\(slot)" }
+    }
+    private enum SyncAccess {
+        case card(RoundAccess), review(RoundAccess)
+    }
 
     private enum Route: Hashable {
         case newRound, setup(GolfCourse), askCaddie
@@ -206,7 +218,7 @@ struct HomeView: View {
 
     private var homeVisible: Bool {
         isForegroundTab && path.isEmpty && !showQrScanner && !showQrResult &&
-            syncedCard == nil && syncedReview == nil && appState.lastError == nil
+            syncedCard == nil && syncedReview == nil && !showGolferChoice && appState.lastError == nil
     }
 
     var body: some View {
@@ -239,30 +251,94 @@ struct HomeView: View {
             .sheet(isPresented: $showQrScanner, onDismiss: { showQrResult = qrResult != nil }) {
                 QrScannerView { qrResult = $0 }
             }
-            .alert(qrResult?.alreadySynced == true ? Text("Already synced") : Text("Synced"),
-                   isPresented: $showQrResult, presenting: qrResult) { result in
-                Button("View Card") { syncedCard = result.entry }
-                if result.entry.round.enabledPlayerSlots.contains(where: { CaddieRoundReview(round: result.entry.round, slot: $0) != nil }) {
-                    Button("Ask Caddie to summarize") { syncedReview = result.entry }
-                }
-                Button("Done", role: .cancel) {}
-            } message: { result in
-                Text("\(result.entry.round.courseName) · \(result.entry.round.displayDate(locale: locale))")
-            }
-            .fullScreenCover(item: $syncedCard) { entry in
-                let colors = entry.cardPalette(fallback: palette)
-                NavigationStack { ScorecardTableView(round: entry.round, edition: entry.edition) }
+            .sheet(isPresented: $showQrResult, onDismiss: finishSyncPresentation) {
+                if let qrResult {
+                    let colors = qrResult.entry.cardPalette(fallback: palette)
+                    HomeSyncSheet(result: qrResult) { slot, review in
+                        let access = RoundAccess(entry: qrResult.entry, slot: slot)
+                        pendingSyncAccess = review ? .review(access) : .card(access)
+                        showQrResult = false
+                    } onDone: {
+                        showQrResult = false
+                    }
                     .environment(\.clubPalette, colors)
                     .tint(colors.accent)
+                }
             }
-            .sheet(item: $syncedReview) { entry in
+            .fullScreenCover(item: $syncedCard) { access in
+                let entry = access.entry
                 let colors = entry.cardPalette(fallback: palette)
                 NavigationStack {
-                    CaddieRoundReviewView(entry: entry, caddie: .preferred(), showsClose: true)
+                    ScorecardTableView(round: entry.round, edition: entry.edition, playerSlot: access.slot)
+                }
+                .environment(\.clubPalette, colors)
+                .tint(colors.accent)
+            }
+            .sheet(item: $syncedReview) { access in
+                let entry = access.entry
+                let colors = entry.cardPalette(fallback: palette)
+                NavigationStack {
+                    CaddieRoundReviewView(entry: entry, playerSlot: access.slot, caddie: .preferred(), showsClose: true)
                 }
                 .environment(\.clubPalette, colors).tint(colors.accent)
             }
+            .sheet(isPresented: $showGolferChoice) {
+                NavigationStack {
+                    List {
+                        ForEach(appState.golferNames, id: \.self) { name in
+                            Button {
+                                appState.selectGolfer(name)
+                                showGolferChoice = false
+                            } label: {
+                                HStack {
+                                    Text(verbatim: name)
+                                    Spacer()
+                                    if appState.meGolfer == name { Text("Me").foregroundStyle(palette.graphite) }
+                                    if appState.selectedGolfer == name { Image(systemName: "checkmark").accessibilityHidden(true) }
+                                }
+                                .frame(minHeight: 44)
+                            }
+                            .accessibilityAddTraits(appState.selectedGolfer == name ? .isSelected : [])
+                        }
+                        Button("Guest · separate profile") {
+                            appState.selectGolfer(nil)
+                            showGolferChoice = false
+                        }
+                        .accessibilityAddTraits(!appState.needsGolferChoice && appState.selectedGolfer == nil ? .isSelected : [])
+                    }
+                    .navigationTitle("Choose a golfer")
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showGolferChoice = false } } }
+                    .clubList(palette)
+                }
+                .presentationDetents([.medium, .large])
+            }
+            .task(id: isForegroundTab) { consumeHomeRequest() }
         }
+    }
+
+    private func finishSyncPresentation() {
+        let access = pendingSyncAccess
+        pendingSyncAccess = nil
+        qrResult = nil
+        switch access {
+        case .card(let card): syncedCard = card
+        case .review(let review): syncedReview = review
+        case nil: break
+        }
+    }
+
+    private func consumeHomeRequest() {
+        guard isForegroundTab, let request = appState.myGameHomeRequest else { return }
+        appState.myGameHomeRequest = nil
+        switch request.action {
+        case .scan: showQrScanner = true
+        case .round: startOrResumeRound()
+        }
+    }
+
+    private func startOrResumeRound() {
+        if appState.activeRound == nil { path.append(.newRound) }
+        else { openScoring() }
     }
 
     private var homeContent: some View {
@@ -294,9 +370,26 @@ struct HomeView: View {
                 if appState.activeRound == nil {
                     AskCaddieButton { path.append(.askCaddie) }
                 }
+                golferSelection
                 snapshot
-                if let latest = appState.archivedRounds.first, let slot = latest.round.enabledPlayerSlots.first {
-                    latestRound(latest, slot: slot)
+                if let golfer = appState.selectedGolfer, let latest = appState.latestRound(for: golfer) {
+                    let access = RoundAccess(entry: latest.entry, slot: latest.slot)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Button { syncedCard = access } label: {
+                            latestRound(latest.entry, slot: latest.slot)
+                        }
+                        .buttonStyle(.plain)
+                        .multilineTextAlignment(.leading)
+                        .accessibilityHint("View Card")
+                        Button { syncedReview = access } label: {
+                            Label("Review round", systemImage: "text.book.closed")
+                                .frame(maxWidth: .infinity, minHeight: GolfSpace.target)
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                } else if !appState.needsGolferChoice {
+                    Text("No scored saved rounds for this golfer.")
+                        .font(.subheadline).foregroundStyle(palette.graphite)
                 }
                 if appState.activeRound == nil && !appState.recentCourses.isEmpty {
                     recentCourses
@@ -429,13 +522,7 @@ struct HomeView: View {
     private var hero: some View {
         let frameInset: CGFloat = 10
         let artInset = HomePhotoDeck.isPoster(photo) ? frameInset - 2 : 0
-        return Button {
-            if appState.activeRound == nil {
-                path.append(.newRound)
-            } else {
-                openScoring()
-            }
-        } label: {
+        return Button(action: startOrResumeRound) {
             VStack(spacing: 0) {
                 Image(photo)
                     .resizable().scaledToFit()
@@ -553,15 +640,20 @@ struct HomeView: View {
 
     @ViewBuilder
     private var snapshot: some View {
-        if let primary = appState.playerGroups.first {
-            let year = GolfDateCodec.format(GolfDateCodec.today())?.prefix(4)
-            let rounds = primary.rounds.filter { $0.entry.round.dateString?.prefix(4) == year }
+        if let golfer = appState.selectedGolfer,
+           let primary = appState.playerGroups.first(where: { $0.name == golfer }) {
+            let year = Calendar(identifier: .gregorian).component(.year, from: today)
+            let rounds = primary.rounds.filter {
+                GolfDateCodec.decode($0.entry.round.dateYmd)?.year == year &&
+                    GolferSelectionPolicy.scoredSlot(in: $0.entry, golfer: golfer) == $0.slot
+            }
             let stats = GolfStats.trendSummary(rounds: rounds.map { ($0.entry.round, $0.slot) })
             if let average = stats.averageScore, let best = stats.bestScore {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Season Snapshot · \(primary.name)").clubLabel().foregroundStyle(palette.graphite)
-                    HStack {
-                        GolfMetric("Avg", String(format: "%.1f", average))
+                    let columns = typeSize.isAccessibilitySize ? 2 : 4
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: columns)) {
+                        GolfMetric("Avg", average.formatted(.number.locale(locale).precision(.fractionLength(1))))
                         GolfMetric("Best", "\(best)")
                         GolfMetric("FIR", stats.firPercent.map { "\($0)%" } ?? "—")
                         GolfMetric("GIR", stats.girPercent.map { "\($0)%" } ?? "—")
@@ -572,6 +664,27 @@ struct HomeView: View {
                 .golfSurface(palette, textured: true)
             }
         }
+    }
+
+    private var golferSelection: some View {
+        Button { showGolferChoice = true } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "person.crop.circle").accessibilityHidden(true)
+                if appState.needsGolferChoice { Text("Choose a golfer") }
+                else if let golfer = appState.selectedGolfer {
+                    Text(verbatim: golfer)
+                    if golfer == appState.meGolfer { Text("Me").font(.caption) }
+                } else { Text("Guest · separate profile") }
+                Spacer()
+                if !appState.needsGolferChoice { Text("Change").font(.subheadline) }
+            }
+            .font(palette.displayFont(.headline))
+            .foregroundStyle(palette.accent)
+            .frame(minHeight: 44)
+            .padding(12)
+            .golfSurface(palette)
+        }
+        .buttonStyle(.plain)
     }
 
     private var scanButton: some View {
@@ -599,29 +712,139 @@ struct HomeView: View {
     private func latestRound(_ entry: ArchivedRoundEntry, slot: Int) -> some View {
         let round = entry.round
         let player = round.players[slot]
-        return VStack(alignment: .leading, spacing: 8) {
-            Text("Last Round").clubLabel().foregroundStyle(palette.graphite).background(palette.paper)
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(round.courseName).font(.club(.headline))
-                    Text("\(round.displayDate(locale: locale)) · \(player.name) · \(player.tee)")
-                        .font(.subheadline).foregroundStyle(palette.graphite)
-                }
-                Spacer()
-                Text("\(GolfStats.score(round, player.score))").font(.club(.title).monospacedDigit())
-                if palette.showsStanding(round, player.score) {
-                    let delta = GolfStats.toPar(round, player.score)
-                    let color = palette.scoreInk(delta, doubleAt: 10)
-                    Text(GolfStats.formatToPar(delta))
-                        .accessibilityLabel(GolfStats.localizedToParWords(delta, locale: locale))
-                        .font(.subheadline.bold()).foregroundStyle(color).padding(8)
-                        .background(color.opacity(0.12), in: Capsule())
+        let delta = palette.showsStanding(round, player.score) ? GolfStats.toPar(round, player.score) : nil
+        return ClubCard(title: "Last Round") {
+            ClubRoundRow(course: round.courseName, gross: GolfStats.score(round, player.score), toPar: delta) {
+                Text("\(round.displayDate(locale: locale)) · \(player.name) · \(player.tee)")
+            }
+        }
+    }
+}
+
+private struct HomeSyncSheet: View {
+    @Environment(AppState.self) private var appState
+    @Environment(\.clubPalette) private var palette
+    let result: QrSyncResult
+    let onOpen: (Int, Bool) -> Void
+    let onDone: () -> Void
+    @State private var slot: Int?
+    @State private var isMe = false
+    @State private var choseSlot = false
+
+    private var round: GolfRound { result.entry.round }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                HomeSyncContent(round: round, slot: Binding(get: { slot }, set: {
+                    slot = $0
+                    choseSlot = true
+                    isMe = false
+                }), isMe: $isMe) { index, review in
+                    applyChoice()
+                    onOpen(index, review)
                 }
             }
-            .foregroundStyle(palette.ink)
-            .padding()
-            .golfSurface(palette, textured: true)
+            .clubPage(palette)
+            .navigationTitle(result.alreadySynced ? Text("Already synced") : Text("Synced"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") {
+                        applyChoice()
+                        onDone()
+                    }
+                }
+            }
         }
+        .presentationDetents([.height(460), .large])
+        .presentationDragIndicator(.visible)
+        .interactiveDismissDisabled(isMe || choseSlot)
+        .onAppear {
+            slot = GolferSelectionPolicy.suggestedSyncSlot(in: round, selected: appState.selectedGolfer)
+        }
+    }
+
+    private func applyChoice() {
+        guard let slot else { return }
+        let name = round.players[slot].name
+        guard GolferSelectionPolicy.uniqueSlot(in: round, golfer: name) == slot else { return }
+        if isMe { appState.rememberGolfer(name) }
+        else if choseSlot { appState.selectGolfer(name) }
+    }
+}
+
+struct HomeSyncContent: View {
+    @Environment(\.clubPalette) private var palette
+    @Environment(\.locale) private var locale
+    let round: GolfRound
+    @Binding var slot: Int?
+    @Binding var isMe: Bool
+    let onOpen: (Int, Bool) -> Void
+
+    private var isUniqueName: Bool {
+        guard let slot else { return false }
+        return GolferSelectionPolicy.uniqueSlot(in: round, golfer: round.players[slot].name) == slot
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: round.courseName).font(palette.displayFont(.title2))
+                Text(verbatim: round.displayDate(locale: locale))
+                    .font(.subheadline).foregroundStyle(palette.graphite)
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                if round.enabledPlayerSlots.count > 1 {
+                    Picker("Choose a golfer", selection: $slot) {
+                        Text("Choose a golfer").tag(nil as Int?)
+                        ForEach(round.enabledPlayerSlots, id: \.self) { index in
+                            Text("\(round.players[index].name) · \(round.players[index].tee) · Player \(index + 1)")
+                                .tag(Optional(index))
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .frame(minHeight: 44)
+                } else if let slot {
+                    Text(verbatim: round.players[slot].name).font(palette.displayFont(.headline))
+                }
+                Toggle("This is me", isOn: $isMe)
+                    .disabled(!isUniqueName)
+                if slot != nil && !isUniqueName {
+                    Text("This name isn’t unique on the card. You can review a player by slot without setting Me.")
+                        .font(.footnote).foregroundStyle(palette.graphite)
+                } else {
+                    Text("Remember this golfer on this device. You can still view or review without setting Me.")
+                        .font(.footnote).foregroundStyle(palette.graphite)
+                }
+            }
+            .padding(14)
+            .golfSurface(palette, textured: true)
+            Button {
+                guard let slot else { return }
+                onOpen(slot, true)
+            } label: {
+                Label("Review my round", systemImage: "bubble.left.and.bubble.right")
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(slot.map { CaddieRoundReview(round: round, slot: $0) == nil } ?? true)
+            if let slot, GolfStats.thru(round, round.players[slot].score) == 0 {
+                Text("No scored holes to review").font(.footnote).foregroundStyle(palette.graphite)
+            }
+            Button {
+                guard let slot else { return }
+                onOpen(slot, false)
+            } label: {
+                Label("View Card", systemImage: "tablecells")
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.bordered)
+            .disabled(slot == nil)
+        }
+        .padding(20)
+        .foregroundStyle(palette.ink)
+        .tint(palette.accent)
     }
 }
 

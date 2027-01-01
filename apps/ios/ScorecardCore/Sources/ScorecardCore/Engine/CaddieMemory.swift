@@ -31,8 +31,12 @@ public struct CaddieMemory: Codable, Sendable {
         public let value: String
         public let source: Source
     }
-    public static let clubNames = ["driver"] + (1...9).flatMap { ["\($0)-iron", "\($0)-wood", "\($0)-hybrid"] } +
-        ["pitching-wedge", "gap-wedge", "sand-wedge", "lob-wedge"] + (40...64).map { "\($0)-degree-wedge" }
+    public static let clubNames: [String] = {
+        let numbered = ["wood", "hybrid", "iron"].flatMap { kind in (1...9).map { "\($0)-\(kind)" } }
+        let namedWedges = [46: "pitching-wedge", 50: "gap-wedge", 56: "sand-wedge", 60: "lob-wedge"]
+        let wedges = (40...64).flatMap { loft in ["\(loft)-degree-wedge", namedWedges[loft]].compactMap { $0 } }
+        return ["driver"] + numbered + wedges
+    }()
     public static let misses = ["slice", "hook", "push", "pull", "fade", "draw", "left", "right", "short", "long"]
     public static let confidences = ["low", "medium", "high"]
     public static let factChoices: [String: [String]] = [
@@ -43,7 +47,14 @@ public struct CaddieMemory: Codable, Sendable {
     ]
     public private(set) var bag: [String: Club] = [:]
     private var sources: [String: Source] = [:]
-    public var clubs: [Club] { bag.keys.sorted().compactMap { bag[$0] } }
+    public var clubs: [Club] { Self.clubNames.compactMap { bag[$0] } }
+    public var unsavedClubNames: [String] { Self.clubNames.filter { bag[$0] == nil } }
+    public func nextUnsavedClub(after name: String) -> String? {
+        let names = Self.clubNames
+        guard let index = names.firstIndex(of: name) else { return unsavedClubNames.first }
+        return names.dropFirst(index + 1).first { bag[$0] == nil }
+            ?? names.prefix(index).first { bag[$0] == nil }
+    }
     public var carries: [String: Int] {
         bag.mapValues { $0.unit == .yards ? $0.carry : Int((Double($0.carry) / 0.9144).rounded()) }
     }
@@ -52,6 +63,11 @@ public struct CaddieMemory: Codable, Sendable {
     private var handedness: String?
     private var handicap: String?
     private var preferences: [String: String] = [:]
+    // The protected notebook is authoritative. Never duplicate cues in the chat index.
+    public internal(set) var swing = SwingCueMemory()
+    private enum CodingKeys: CodingKey {
+        case bag, sources, miss, goal, handedness, handicap, preferences
+    }
 
     public init() {}
 
@@ -116,7 +132,8 @@ public struct CaddieMemory: Codable, Sendable {
 
     /// Only allowlisted values and validated numbers may leave the device as memory.
     public var onlineSummary: String {
-        var fields = clubs.compactMap { club -> String? in
+        // Keep the bounded online preview independent of the bag's display order.
+        var fields = clubs.sorted { $0.name < $1.name }.compactMap { club -> String? in
             guard let checked = Club(name: club.name, carry: club.carry, unit: club.unit,
                                      miss: club.miss, confidence: club.confidence, source: club.source) else { return nil }
             return "\(checked.name)=\(checked.carry)\(checked.unit == .yards ? "yd" : "m"),source=\(checked.source.rawValue)" +

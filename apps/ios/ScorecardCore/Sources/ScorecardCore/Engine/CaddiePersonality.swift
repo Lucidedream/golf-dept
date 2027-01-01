@@ -48,11 +48,13 @@ struct CaddiePersonality: Decodable, Sendable {
 
     static func context(_ caddie: Caddie, facts: [String], memory: CaddieMemory?,
                         performance: GolfPerformanceProfile? = nil, question: String = "",
-                        courseEvidence: String? = nil) -> String {
+                        courseEvidence: String? = nil, swing: SwingCueMemory.Context? = nil) -> String {
         let summary = String((memory?.onlineSummary ?? "").unicodeScalars.prefix(600))
         let memoryLine = summary.isEmpty ? nil : "Remembered golf values (conversation sources are unconfirmed; current input takes precedence): \(summary)"
         var text = profile(caddie).contextHeader
-        let budget = 2000 - (memoryLine.map { $0.unicodeScalars.count + 1 } ?? 0)
+        let swingLine = swing.map { "Golfer's own swing reminders (not observed faults or prescribed advice): \($0.summary)" }
+        let lines = [memoryLine, swingLine].compactMap { $0 }
+        let budget = 2000 - lines.reduce(0) { $0 + $1.unicodeScalars.count + 1 }
         // Reserve consented memory space and keep factual records whole, including their numbers.
         for fact in facts where text.unicodeScalars.count + fact.unicodeScalars.count + 1 <= budget {
             text += "\n" + fact
@@ -65,7 +67,7 @@ struct CaddiePersonality: Decodable, Sendable {
             let evidence = performance.summary(for: question, limit: budget - text.unicodeScalars.count - 1)
             if !evidence.isEmpty { text += "\n" + evidence }
         }
-        if let memoryLine { text += "\n" + memoryLine }
+        for line in lines { text += "\n" + line }
         return text
     }
 }

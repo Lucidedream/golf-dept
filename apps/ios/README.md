@@ -206,7 +206,8 @@ Search shows recent courses and past rounds before you type. Search on device
 by course, tee, golfer or date, including rounds synced from X4. Tap a course
 for details or a golfer for their round menu without starting or editing a round.
 Open **Clubhouse → History** for past rounds or **Clubhouse → Courses** to
-browse courses and import JSON. Scan QR stays on Home. On iOS 26 and later,
+browse courses and import JSON. My Game’s scan shortcut opens the Home scanner.
+On iOS 26 and later,
 the floating tabs use a house, a 3:45 clock for Clubhouse, a bar chart for
 My Game and a magnifying glass for Search. VoiceOver announces the localized tab names.
 During a round, tap the down chevron to browse without finishing. Tap the
@@ -399,9 +400,10 @@ fallback. Choose
 Tap a chat to continue, or use its menu to rename, pin, unpin or delete it.
 Pinned chats lead in History; recent chats follow the latest activity.
 Use the options menu for spoken replies, mute and Caddie Settings.
-Home keeps Ask Caddie, Season Snapshot and Last Round together after the hero or
-Resume Round card. Recent Courses follows that group when available, then the
-textured Scan QR to Sync card. Missing data does not leave empty sections.
+Home keeps Ask Caddie, the golfer selector, Season Snapshot and Last Round
+after the hero or Resume Round card. Tap the last card to view the scorecard,
+or **Review round** for that golfer. Recent Courses follows when available,
+then the textured Scan QR to Sync card.
 Tap the caddie name to choose Hound's steady percentage play or Whippet's scoring
 chances. A live round keeps its round-specific choice. Switching does not clear
 the conversation: each reply keeps the portrait and name of the caddie who answered;
@@ -410,29 +412,47 @@ English regardless of the interface language.
 
 ### My Game and coaching
 
-Tap **My Game** in the bottom bar. It starts with the live Caddie golfer or
-current player, otherwise your primary golfer. Choose another golfer or the
-separate Guest profile to keep that choice across tab switches. **Ask Caddie → My Game**
-still opens a sheet for the conversation’s golfer. Review goals, edit the bag and memory, switch
-between lifetime, last ten and last five measures, or drill into course
-history offline. Recent windows refresh on a date change as well as archive
-reload. A same-day tie at a comparison boundary cannot support an ordered
-five-vs-five change.
+Home, the **My Game** tab and ordinary off-course Ask Caddie share a golfer.
+An explicit choice, including Guest, lasts for this app session. Otherwise
+Clubhouse uses the live Caddie golfer (or current player), then **Me**, then a
+sole known name. With several names and no match it asks instead of guessing.
+With no names it starts as Guest. **Change → This is me** remembers a name;
+**Clear Me** removes that preference. Only Me and X4 receipts persist in
+Application Support `my-game-identity-v1.json`. Guest has separate chats, bag
+and practice, never a named golfer’s scores. **Ask Caddie → My Game** opens a
+sheet for that conversation; browsing another golfer there stays local to the sheet.
 
-The dashboard shows a current coaching focus, a profile highlight, the bag
-count and separate complete 9/18 metrics. **Manage plans** opens all plans
-including paused and completed ones, with edit and removal controls.
-**Practice history** in the plan editor contains individual notes, corrections
-and removal. Select **My bag** and expand **More clubs** for the full bag.
-Expand **Recorded hole measures** for scoring patterns, zones and recovery.
+Without a scored card, **Scan an X4 card**, **Score a round** (or **Resume Round**)
+and **Set up my bag** lead to the existing scanner, scoring flow and bag editor.
+**Last Round** uses played date, not import order, with undated cards last.
+Only a uniquely matching, scored player qualifies. Partial cards show entered
+holes. Tap the round to review it, or use **All rounds** and **Course history**
+below it. A backdated **New from X4** appears separately, not as the latest round.
+**My Swing** groups **Swing Videos** and **Swing Thoughts** for the selected golfer.
 
-Use **Add a goal** or **Save to coaching** beneath a completed answer. Review
-the goal and steps, choose a focus and session target, then tap **Save**.
+**Recent Form** uses one scheduled length, normally the most recent dated
+9 or 18. It starts on Last 5 when available, otherwise Lifetime. Last 5 and
+Last 10 exclude undated and future cards. Gross averages use complete cards;
+without one, the panel shows gross per entered hole. Putting and fairways use
+valid counters and answered opportunities. Last 5 changes require ten complete
+cards without tied dates at either five-card boundary. Each rate also needs
+complete coverage in both groups (at least 30 valid putting holes or 20 fairway
+answers per group). Missing measures are not zeroes. **Full performance**
+separates complete 9/18 scores and explains hole measures. The **Profile**
+card groups the bag, **Target & profile** and **Memory & sharing**.
+
+Under **Practice**, start a custom plan or choose Putting, Accuracy or Approach
+for three 10-minute sessions. **Save to coaching** under a completed reply
+creates an editable draft with a short title and the reply as steps. Choose a
+focus and session target, then tap **Save**. **Log practice** saves minutes
+and an optional private note directly to the displayed active plan on Save.
+**All practice plans** includes paused and completed plans.
 The plan retains the original caddie attribution; older unattributed replies
 stay neutral. **Practice, edit & reflect** lets you log completed sessions,
 correct minutes or private notes, remove entries, pause/resume or complete the
-plan and reflect on results. Add or update a session **then save the plan**;
-cancelling discards the draft. Reaching a target never completes it automatically.
+plan and reflect on results. In the full editor, add or update a session in the
+draft **then save the plan**; resolve pending entries first. Changed drafts
+require confirmation before discarding. Reaching a target never completes it automatically.
 Removing a plan also removes its practice records; deleting a chat or clearing
 Golf Memory does not erase separately saved plans. Both caddies use the same
 per-golfer, protected, backup-excluded `caddie-coaching-v1.json` in Application
@@ -460,13 +480,191 @@ The model cannot save or edit anything. Personal text you type into the
 composer is still sent as a question.
 
 For native synthetic component proofs on macOS, run `bash tools/render_coaching.sh`
-from the repository root. It builds the production SwiftUI dashboard, plan,
-memory, editor, settings and review components with the app’s palette values,
+from the repository root. It builds the production SwiftUI dashboard, X4 sync form, plan,
+notebook, memory, editor, settings and review components with the app’s palette values,
 Home metrics, textures and translations. PNGs under `build/previews/caddie-ux/`
 include light and compact dark layouts, both Chinese scripts and an accessibility
 layout. These are offscreen macOS renders with synthetic records, inert actions,
 and native macOS controls, not an iOS navigation, Dynamic Type or hardware test.
 No Keychain access or connection is needed.
+
+### Swing Videos
+
+Open **My Game → Swing Videos** for the selected golfer, or tap the video camera
+in live scoring (not in an archived edit). On a group card choose the golfer
+first. Blank or duplicate names cannot identify a player; **Guest** has its own
+library, separate even from a player named “Guest”. Check the golfer and hole
+above the buttons. Live clips keep a snapshot of the round and printed course
+hole, including a back-nine start. A golfer not playing that round sees
+off-course practice. Capturing or reviewing never changes the scoring player,
+hole, score, or Me selection.
+
+- Before recording or importing, select **Camera angle**. For **Down the Line
+  (DTL)** (default), place the camera behind the hands at hand height, clear
+  of the swing, looking parallel to the target line. For **Face On**, center
+  the golfer from directly opposite at hand height, perpendicular to that line.
+  The library shows each clip’s angle. Correct it in replay; this saves locally
+  without changing saved or manual markers. Older clips show **Angle not set**
+  until you choose a view. Clubhouse never guesses from video orientation.
+- **Record swing** opens the system camera for up to one minute. Camera access
+  is required; without microphone access a recording may be silent. Replay
+  is muted. **Import from Photos** uses the system video picker, not permission
+  to browse your library. Download an iCloud-only original first if needed.
+  Use a playable, self-contained, single-video-track MOV, MP4 or M4V up to
+  three minutes and 512 MB. Leave space for a private copy. Cancel preparation
+  to discard an unfinished copy.
+- Film one golfer in good light, with the whole body and club in view. Keep the
+  camera steady and pause at address before each swing. Apple Vision samples
+  poses on this device. Short videos go straight to detailed analysis. For
+  longer recordings, a four-sample-per-second survey compares small grayscale
+  frames and checks body movement across the full video. Localized motion can
+  identify a **Possible swing** even if the wrists are hidden. Clubhouse checks
+  likely swings at up to 30 samples per second and rechecks movement in those
+  frames. Recordings with activity that fit the detail budget (54 seconds) get
+  full coverage even when a practice swing was already found. Longer videos
+  share detail frames across overlapping windows, including weaker movement
+  later in the recording. At most 1,620 detail frames are checked per scan;
+  a partial-scan notice means some movement may have been missed. Leaving replay
+  or backgrounding the app cancels unfinished work. Toggle the overlay with the
+  eye; gaps mean there is no reliable pose near that frame.
+- Reopen a saved video to scan it again; there is no need to import it twice.
+  **Playback** lists numbered ranges with original start/end times and tempo
+  ratios when available. Motion alone never produces markers or tempo. Automatic
+  trims include lead-in and follow-through. Adjacent swings can share a boundary:
+  Clubhouse shortens automatic padding, not your trims or markers. An untouched
+  replay opens the latest range as a convenience, not a judgment about which
+  swing hit a ball. If you started watching, use **Jump to latest swing**.
+  Play at 1×, 0.5× or 0.25×, scrub
+  or step frames within a swing. Pick **Full video** to watch the original.
+- Use **Next swing** to move past a rehearsal. If no later swing is listed,
+  **Review after swing** opens the original just past that movement, including
+  any remaining padding. Scrub to the next swing and tap **Isolate swing here**.
+  **Mark as my shot** remembers one preferred range per video, including a
+  manually isolated swing. Mark another to replace it or **Unmark my shot**
+  to return to the default. This choice is local; it never changes timing or
+  determines what Caddie sees. Switching ranges clears the previous reply.
+- Even with no detections, scrub to the start of a swing and tap **Isolate
+  swing here**. This pauses playback and selects a nearby range. For example,
+  21 seconds in a 27-second recording gives roughly 20–24 seconds. Alternatively,
+  set both endpoints under **Adjust trim** in Full video and tap **Use this range**.
+  **Remove detection** dismisses a false suggestion on future scans without
+  deleting any footage. You can still add a range there manually.
+- **Adjust trim** changes the endpoints by dragging or in 0.1-second steps.
+  Preview the selection or reset it to its original range, constrained by
+  adjacent swings and saved or manual markers. Unsaved estimates can be trimmed
+  away. Edits save locally as time ranges, not new movies. They never move
+  marker timestamps or modify the source video.
+- Locating a **Possible swing** does not guarantee three reliable timestamps.
+  After the full scan, Clubhouse automatically checks a selected unedited
+  detection without timing in higher detail, once per range and angle in this
+  replay (up to 12 automatic attempts or 54 seconds of detail footage). The
+  focused check uses at most 12 seconds, including brief context when available,
+  without crossing adjacent swings. Only observed times inside the trim can
+  become markers. Empty track alignment gaps alone are not speed edits.
+- **Re-analyze range** also works on a manually isolated or trimmed swing.
+  It fills compatible gaps without replacing your markers, restoring a cleared
+  set or erasing earlier estimates on a failed retry. A focused pass replaces
+  any unfinished full scan; choose **Scan full video** to restart it.
+- Clubhouse looks for a steady address, takeaway, top and the wrists’ return
+  near address. This is **not** detected club/ball contact. Face On checks
+  for a follow-through across the body. DTL checks for a quick return and
+  rising finish, even if the hands appear to stay on the same side. Changing
+  the angle replaces unsaved estimates using the same observations. For
+  partial tracking, a clear departure or turn can be suggested independently.
+  An arm reversal can support a missing wrist peak, but never supplies impact.
+  Unclear frames stay **Not set**; incomplete sets have no tempo.
+- Use the frame arrows below the movie, then tap the guided **Set** button
+  for each missing marker. At a trim between frames, Clubhouse uses an actual
+  in-range sample. Tap a marker time to jump and correct it with **Set** or
+  the flag menu. Check estimates and tap **Save markers** to keep them and
+  enable optional Caddie feedback. Complete manual edits save automatically
+  in takeaway/top/impact order, at least 0.1 seconds apart. **Clear markers**
+  removes timing only for that swing. Backswing, downswing and their ratio use the movie
+  timeline, independent of replay speed. Slow-motion edits can distort even
+  the ratio; exported changes in speed may be impossible to detect. Use an
+  original, normal-speed clip for tempo.
+- In a selected replay with a camera angle, expand **Swing positions**.
+  Tap a frame to inspect it and move the player to that source time. **At
+  marker** and **Near marker** refer to saved, manual or estimated markers.
+  The other images are representative frames or unmarked samples, not inferred
+  swing phases. A partially marked swing can still show useful frames.
+  On supported frames, **Show angle guides** shows projected torso lean from
+  vertical for DTL, or shoulder tilt from horizontal for Face On. A stable
+  address can also support angle change and hip/head movement (nose as a proxy)
+  as percentages of address hip-to-neck length. Positive shifts are to screen
+  right. These are 2D estimates, not 3D movement or a diagnosis. A measurement
+  needs tracking at the displayed frame and corroborating nearby samples; a
+  missing observation isn't replaced by a different frame's pose.
+- **Compare swings** opens a side-by-side view for the same golfer. An older
+  same-angle reference is suggested when available. **Choose reference swing**
+  also lists other ranges in this recording. Scrub the linked slider or play in
+  slow motion. With complete markers on both sides, the phase buttons line up
+  takeaway, top and approximate impact using the longer duration for each
+  phase. The current swing may use unsaved markers; the reference uses saved
+  timing. Otherwise the slider matches trim percentages, **not** swing phases.
+  Don't compare geometry across different angles. Back returns to the paused
+  replay with its selection, playhead and marker edits.
+- Under **Saved swings → Swing trends**, choose an angle and tempo, backswing
+  or downswing. Dates are when you **added** each video, not when you filmed
+  it. Each video contributes at most one saved set: **My shot** when marked
+  (no substitute if that shot is untimed), otherwise the last timed swing.
+  Other golfers, missing media, unknown angles and detected speed edits are
+  excluded. Tap a sample to reopen that exact swing. These routes are available
+  from both My Game and live scoring.
+
+Clubhouse keeps one copy, ranges, dismissed detections and markers under backup-excluded, file-protected
+`Application Support/SwingVideos`, outside Photos, Files, scorecards and X4
+sync. It does not save pose frames. The trash button deletes the app’s copy
+and markers, not the original in Photos. Deleting the app loses this library.
+
+**Ask Caddie** previews the selected golfer’s round caddie when applicable,
+otherwise the default, plus the destination and selected swing’s measurements. Only
+**Send measurements** or an explicit retry sends a fixed English coaching
+question with the caddie profile header and three values (backswing seconds,
+downswing seconds, ratio) to the configured HTTPS bridge and its model.
+No camera angle, movie, audio, frames, pose measurements, comparisons, trends,
+trim ranges, marker timestamps, filenames, golfer or round details,
+notes, chat history, tools or memory accompany it. The reply is not saved to
+chat. Stopping a request cannot recall data already sent.
+
+### Swing Thoughts
+
+Open **My Game → Swing Thoughts** from the tab or the My Game sheet in Ask
+Caddie, even before saving a scorecard. Check the golfer above the notebook.
+Guest is separate from a golfer literally named “Guest”. Selecting a notebook
+does not set Me or change a live scoring slot. A duplicate name on one card
+does not authorize automatic cue lookup for either slot.
+
+Write, search, filter and edit dated notes offline. English, Simplified Chinese
+and Traditional Chinese tags and reminders are extracted on the phone, without
+a model request. For example, “I rushed my driver today. Pause at the top.”
+suggests Driver, Tempo and Transition, and the cue “Pause at the top.” Correct
+the tags or cue, return to automatic suggestions, or save a note without a cue.
+**Remember for Hound & Whippet** is on by default **locally**. Both caddies
+read the same cues. While drafting a matching question, expand **My cues on
+this device** for up to two local reminders. This neither inserts them into the
+question nor produces a chat answer.
+
+Review and edit cues in the notebook or **Golf Memory**. Forget one cue, forget
+all cues, or clear the golfer’s full memory to stop recall without removing
+notes. Only **Delete thought** removes a note and its cue. The protected,
+backup-excluded `Application Support/SwingThoughts` archives are separate from
+chat transcripts, scores, exports and X4 sync. `ParChatHistory.memory(for:swingThoughts:)`
+projects cues into `CaddieMemory.swing` without copying them into the chat index
+or the bag/profile summary.
+
+**Ask Caddie → Options → Golf Memory → Share relevant swing cues online** is
+separate and off by default. Inspect the exact eligible previews first. Only
+an explicit send or retry of a matching question can add up to two allowlisted
+action/topic summaries, for example `cue=pause-at-top,topics=transition+tempo+driver`.
+Freeform text, private notes, names, dates and IDs are never added as cues.
+Unrecognized cues stay local. The same 2,000-scalar context budget applies to
+legacy and negotiated requests; cues add no probe, tool or model call. Selected
+saved-card reviews never receive swing cues. Changing the notebook, golfer,
+caddie, chat or connection, opening My Game, leaving chat or backgrounding the
+app resets cue sharing. Each request rechecks authorization; answers using
+private evidence stay visible locally but are not replayed online. As with
+any chat, text you explicitly type and send is part of your question.
 
 ### Golf memory
 
@@ -475,7 +673,11 @@ golf facts. Hound and Whippet share memory for this golfer. Each golfer, includi
 Guest, has a separate local profile. Confirm **Clear this golfer's memory** to forget
 it without deleting saved messages or scorecards. The **Golf bag** section supports
 adding, editing and forgetting a club, usual carry with explicit yards or metres,
-and optional typical miss and confidence. Profile facts, including preferences and
+and optional typical miss and confidence. **My bag** orders driver, woods,
+hybrids, irons and wedges by loft within the wedge group. **Save & add next**
+saves one carry (20–400) and skips saved clubs. Changing the entry unit does
+not convert saved values. Edit a saved club to change its unit and enter the
+new distance explicitly. Profile facts, including preferences and
 goals, can also be added, corrected and forgotten individually. Conversation-derived
 values are labelled unconfirmed; saving an edit marks the value user-confirmed.
 Manual values take priority over chat learning and survive relaunch and chat deletion.
@@ -504,8 +706,9 @@ Legacy unitless carries now require explicit units or a manual confirmation.
 
 ### Golf profile API (Phase 3)
 
-`ParChatHistory.memory(for:)` remains the single profile read API for both caddies,
-live rounds, off-course chat and isolated saved-round review scopes. A `nil` golfer
+`ParChatHistory.memory(for:)` reads the bag and profile for both caddies,
+including isolated saved-round reviews. Ordinary and live chat can also project
+the local notebook using the overload described above. A `nil` golfer
 is Guest; a named golfer, even one literally named `guest`, is a different local key.
 `CaddieMemory.clubs` exposes validated `Club` values (`name`, integer `carry`,
 `unit: .yards/.metres`, optional allowlisted `miss`/`confidence`, and
@@ -521,7 +724,8 @@ or `club:<canonical-name>` for forgetting an entire club. Choices come from
 `saveFact` returns false for invalid values; all persistence methods can throw.
 Manual overlays and per-fact suppression are backward-compatible optional fields
 in the existing protected, backup-excluded `ParChats/memory.index`, alongside the
-existing turn order and clear watermark. Chat JSON and review identity are unchanged.
+existing turn order and clear watermark. Review identity is unchanged; the
+optional local `displayQuestion` on a chat turn is backward compatible.
 `onlineSummary` revalidates normalized values, includes fixed provenance tokens and
 stays within 600 Unicode scalars. Pass memory to `ParAdvice` or `CaddieRoundReview`
 only under the existing visit/golfer/destination consent. The OpenClaw bridge request
@@ -568,8 +772,8 @@ providers. Without a valid connection, the question stays unsent in the composer
 Caddie offers Settings; saving settings never sends it automatically.
 The bridge and its model can receive the sent text,
 up to three successful online exchanges from the same conversation and
-endpoint, and current numeric scorecard context. The separate remembered golf summary
-and relevant anonymous performance evidence are included only with their separate
+endpoint, and current numeric scorecard context. The remembered golf summary,
+relevant swing cues and anonymous performance evidence require their separate
 explicit consents described above. Legacy local-only exchanges, audio,
 player records and full scorecards are not included. Changing live score
 facts prevents replay of stale answers, even on the same hole. Deleting a chat
@@ -589,14 +793,17 @@ Previously saved local replies and attached round cards remain readable but are
 never replayed as online context. Automatic tee briefings, hole feedback and recaps
 remain on-device and are not changed by chat routing.
 
-**Ask Caddie to summarize** is also available on Round Complete, in the X4 Pro
-Synced/Already synced result beside View Card and Done, and in an archived round's
-detail screen. It opens the exact saved card, not the latest archive or active round.
-Choose a scored golfer when more than one is eligible; unscored slots are omitted.
-The Round Complete entry keeps the just-finished caddie, while sync and History use
-the default. Entering the review, changing golfers, reopening its history or syncing
-a card sends nothing: tap **Ask Caddie to summarize** inside the review or submit a
-question when ready. Each review retains its own saved conversation history.
+**Review round** on Home, the round row in My Game, **Review my round** after sync and
+**Ask Caddie to summarize** on Round Complete or in History open the exact
+saved card and player. Round Complete keeps the just-finished caddie; Home,
+My Game, sync and History use the default. **Change** lets you switch scored
+players or adjust sharing. Opening a review, changing golfers, reopening
+history and syncing send nothing. The composer identifies the OpenClaw
+destination, selected-card statistics, question and eligible online history;
+comparisons and memory are separate and off by default. Tap **Ask Caddie**
+or type a question to send. The generated bubble reads “Review my round at
+…” locally; the request and eligible replay use the full evidence instruction,
+not that local course label. Each review has its own conversation history.
 
 Review context contains only the chosen golfer's scored-hole totals and patterns,
 not names, course name, date, archive identifier or a full card. Follow-ups keep
@@ -731,7 +938,9 @@ Edits retain the edition. Older, unnumbered rounds use the current theme.
 
 ## Syncing with your X4 Pro
 
-- **X4 Pro → iPhone**: On Home, tap **Scan QR to Sync** and point the camera at the X4 Pro's export QR, or copy the report link and tap **Paste**. Both formats (1 and 2) save immediately, offline, without disturbing a live round or an edit. After **Synced**, tap **View Card** or find the round in History. If a scan fails, point at a different code or tap **Try Again**.
+- **X4 Pro → iPhone**: On Home, tap **Scan QR to Sync** and point the camera at the X4 Pro's export QR, or copy the report link and tap **Paste**. Both formats (1 and 2) save immediately, offline, without disturbing a live round or an edit. If a scan fails, point at a different code or tap **Try Again**.
+- **Synced / Already synced**: For a group, choose a slot by name, tee and player number; a unique current match can be preselected. **This is me** is optional and unavailable for duplicate names. **Review my round** needs scored holes; **View Card** opens the group card with that player highlighted. **Done** applies the choice without opening the round.
+- **New from X4**: My Game shows the newest unopened import for each uniquely named, scored golfer, even after Done and relaunch. Opening that golfer’s card or review clears their receipt, not their partners’. Rescanning does not recreate a cleared badge. Deleting or replacing the card invalidates its receipt.
 - **Rescanning**: **Already synced** opens the original card with its number, theme and local edits intact. X4 reports have no unique round ID: identical scorecards are indistinguishable, but changed scores or other round details save as a separate card even at the same course on the same day. Delete the card to sync it afresh. Keep `golf/card-editions.json` with your backup: it also records scan fingerprints and nine names that v6 files omit.
 - **Files**: Importing `/golf/rounds/round-*.json` or `/golf/courses/*.json` via the iOS Files picker remains separate from QR sync.
 - **iPhone → X4 Pro**: Open any round → **Share / Export** → **Export X4 Pro JSON (v6)** (or copy files directly from the iPhone's **Files → On My iPhone → Clubhouse → golf/** folder onto your X4 Pro SD card).

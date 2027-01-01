@@ -78,6 +78,10 @@ public struct CoachingPlan: Identifiable, Codable, Equatable, Sendable {
     public mutating func removePractice(_ id: UUID) {
         practice.removeAll { $0.id == id }
     }
+
+    public static func starter(focus: Focus, title: String, steps: String, now: Date = .now) -> CoachingPlan {
+        CoachingPlan(title: title, recommendation: steps, focus: focus, targetSessions: 3, now: now)
+    }
 }
 
 /// Exact golfer identity follows the score archive. Guest is a distinct, non-name key.
@@ -155,6 +159,16 @@ public struct CaddieCoachingStore: Sendable {
             !$0.hasPrefix(id.uuidString + ":")
         }
         try write(next)
+    }
+
+    public mutating func recordPractice(planID: UUID, for golfer: String?, minutes: Int = 10,
+                                       reflection: String = "", now: Date = .now) throws {
+        try load()
+        guard var plan = plans(for: golfer).first(where: { $0.id == planID }),
+              plan.recordPractice(minutes: minutes, reflection: reflection, now: now) else {
+            throw Failure.invalidPlan
+        }
+        try save(plan, for: golfer)
     }
 
     public mutating func dismiss(_ prompt: CoachingPrompt, for golfer: String?) throws {

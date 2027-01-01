@@ -1,3 +1,3 @@
-"NSCameraUsageDescription" = "使用相机扫描 X4 Pro 上的球局二维码。";
-"NSMicrophoneUsageDescription" = "仅在你轻点麦克风按钮向 Caddie 提问时使用麦克风。";
+"NSCameraUsageDescription" = "使用相机录制挥杆视频或扫描 X4 Pro 上的球局二维码。";
+"NSMicrophoneUsageDescription" = "使用麦克风录制挥杆视频的声音，或向 Caddie 口述问题。";
 "NSSpeechRecognitionUsageDescription" = "在本机上将你口述的高尔夫问题转换为可编辑的文字。";

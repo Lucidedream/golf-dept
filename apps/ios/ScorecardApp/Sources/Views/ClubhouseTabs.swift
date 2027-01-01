@@ -46,11 +46,18 @@ struct ClubhouseTabs: View {
     let today: Date
 
     @State private var selection = ClubTab.home
+    @State private var homeRouteID: UUID?
     @State private var showingScoring = false
     @State private var showingSettings = false
 
     var body: some View {
         tabs
+            .onChange(of: appState.myGameHomeRequest?.id, initial: true) { _, request in
+                guard let request else { return }
+                // Rebuild only the requested Home stack, including any destination-based pushes.
+                homeRouteID = request
+                selection = .home
+            }
             .fullScreenCover(isPresented: $showingScoring) {
                 NavigationStack {
                     ScoringView {
@@ -84,6 +91,7 @@ struct ClubhouseTabs: View {
         TabView(selection: $selection) {
             HomeView(photo: photo, today: today, openScoring: openScoring,
                      isForegroundTab: selection == .home && !showingScoring)
+                .id(homeRouteID)
                 .modifier(TabInset(selection: $selection, openScoring: openScoring))
                 .tabItem { ClubTab.home.label }
                 .tag(ClubTab.home)

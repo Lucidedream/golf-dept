@@ -31,6 +31,131 @@ final class CaddieGolfToolsTests: XCTestCase {
         return (service, session)
     }
 
+    func testSharedSwingMemoryOnLegacyNegotiatedAndFallbackRequests() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let notebook = SwingThoughtStore(directory: root)
+        let owner = "PRIVATE_GOLFER"
+        let note = try notebook.save(.init(text: "I rushed my driver today. Pause at the top."), for: owner)
+        try notebook.save(.init(text: "Driver: Slow down."), for: "OTHER_GOLFER")
+        let restored = SwingThoughtStore(directory: root)
+        let history = ParChatHistory(directory: root)
+        let profile = history.memory(for: owner, swingThoughts: restored)
+        XCTAssertTrue(profile.onlineSummary.isEmpty)
+        XCTAssertFalse(String(decoding: try JSONEncoder().encode(profile), as: UTF8.self).contains("Pause"))
+        let scope = ParChat.Scope(golfer: owner)
+        for caddie in Caddie.allCases {
+            for (path, question, enabled, included) in [
+                ("legacy", "Any driver cues?", true, true),
+                ("native", "一号木挥杆提示？", true, true),
+                ("unsupported", "一號木揮桿提示？", true, true),
+                ("old", "Any driver tips?", true, true),
+                ("native", "Any driver cues?", false, false),
+                ("legacy", "Driver carry distance?", true, false),
+                ("native", "推桿提示？", true, false)
+            ] {
+                let (service, session) = try fixture(path)
+                defer { session.invalidateAndCancel() }
+                let destination = "https://golf.invalid/\(path)"
+                let grant = enabled ? profile.swing.permission(in: scope, destination: destination) : nil
+                let swing = profile.swing.context(for: question, in: scope, destination: destination, permission: grant)
+                XCTAssertEqual(swing != nil, included)
+                if included { XCTAssertEqual(profile.swing.localCues(for: question), [note.cue]) }
+                let bag = path == "legacy" ? nil : memory()
+                let context = ParAdvice().context(caddie: caddie, memory: bag, performance: nil,
+                                                  question: question, pastRound: false, swing: swing)
+                let tools = CaddieGolfTools(caddie: caddie, question: question, memory: bag, swing: swing)
+                let reply = await service.reply(messages: [.init(role: "user", content: question)],
+                                                context: context, session: session, tools: tools)
+                XCTAssertNotNil(reply)
+                let calls = GolfToolStub.state.snapshot()
+                XCTAssertEqual(calls.map(\.method), path == "legacy" ? ["POST"] :
+                               path == "old" ? ["OPTIONS", "POST"] : ["OPTIONS", "POST", "POST"])
+                for call in calls where call.method == "POST" {
+                    XCTAssertEqual(call.body.contains(try XCTUnwrap(note.onlinePreview)), included)
+                    XCTAssertTrue(call.body.contains(CaddiePersonality.profile(caddie).contextHeader))
+                    for secret in ["PRIVATE_", "OTHER_", "slow-down", "rushed", "Pause at", note.id.uuidString] {
+                        XCTAssertFalse(call.body.contains(secret))
+                    }
+                }
+                var chat = try XCTUnwrap(ParChat(question: question, scope: scope, caddie: caddie))
+                chat.answer(try XCTUnwrap(reply), turnID: chat.turns[0].id, endpoint: destination,
+                            sharedGolfEvidence: swing != nil || bag != nil)
+                let saved = try JSONDecoder().decode(ParChat.self, from: JSONEncoder().encode(chat))
+                XCTAssertEqual(saved.onlineHistory(in: scope, endpoint: destination).isEmpty, included || bag != nil)
+            }
+        }
+    }
+
+    func testSwingRevocationDuringNegotiationBlocksSubsequentPostsAndRetryUsesCurrentMemory() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let notebook = SwingThoughtStore(directory: root)
+        let note = try notebook.save(.init(text: "Driver: Pause at the top."), for: nil)
+        let reader = SwingThoughtStore(directory: root)
+        let scope = ParChat.Scope(golfer: nil)
+        let destination = "https://golf.invalid/native"
+        let grant = try XCTUnwrap(reader.memory(for: nil).permission(in: scope, destination: destination))
+        let question = "Driver?"
+        let swing = try XCTUnwrap(reader.memory(for: nil).context(for: question, in: scope,
+                                                                 destination: destination, permission: grant))
+        let (service, session) = try fixture("native")
+        defer { session.invalidateAndCancel() }
+        let tools = CaddieGolfTools(caddie: .hound, question: question, memory: memory(), swing: swing)
+        let messages = [ParChatService.Message(role: "user", content: question)]
+        let reply = await service.reply(messages: messages, context: "", session: session, tools: tools, authorized: {
+            if GolfToolStub.state.snapshot().count == 2 { try? notebook.forget(note.id, for: nil) }
+            return reader.memory(for: nil).permission(in: scope, destination: destination) == grant
+        })
+        XCTAssertNil(reply)
+        XCTAssertEqual(GolfToolStub.state.snapshot().map(\.method), ["OPTIONS", "POST"])
+        let retry = reader.memory(for: nil).context(for: question, in: scope, destination: destination, permission: grant)
+        XCTAssertNil(retry)
+        let retried = await service.reply(messages: messages, context: "", session: session,
+            tools: CaddieGolfTools(caddie: .hound, question: question, memory: memory(), swing: retry))
+        XCTAssertNotNil(retried)
+        XCTAssertFalse(GolfToolStub.state.snapshot().dropFirst(2).contains { $0.body.contains("cue=") })
+        XCTAssertEqual(reader.notes(for: nil).first?.text, note.text)
+    }
+
+    func testSwingContextKeepsWholeFactsAndExcludesOtherSlotsAndSavedReviews() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let notebook = SwingThoughtStore(directory: root)
+        var live = round()
+        let scope = ParChat.Scope(golfer: live.players[1].name, roundID: UUID())
+        let destination = "https://golf.invalid/native"
+        for text in ["Driver: Pause at the top.", "Driver: Smooth tempo."] {
+            try notebook.save(.init(text: text), for: scope.golfer)
+        }
+        let memory = notebook.memory(for: scope.golfer)
+        let question = "Driver?"
+        let swing = try XCTUnwrap(memory.context(for: question, in: scope, destination: destination,
+                                                  permission: memory.permission(in: scope, destination: destination)))
+        var bag = CaddieMemory()
+        for name in CaddieMemory.clubNames { bag.setClub(try XCTUnwrap(.init(name: name, carry: 125, unit: .metres))) }
+        let review = try XCTUnwrap(CaddieRoundReview(round: live, slot: 1))
+        let isolated = CaddieGolfTools(caddie: .hound, question: question, review: review, swing: swing)
+        XCTAssertFalse(isolated.context.contains("cue="))
+        XCTAssertFalse(isolated.results.flatMap(\.facts).contains { $0.contains("cue=") })
+        var duplicate = live
+        live.players[0].tee = "Other"
+        duplicate.players[0] = duplicate.players[1]
+        for (card, slot, expected) in [(live, 1, true), (live, 0, false), (duplicate, 1, false), (live, -1, false)] {
+            let advice = ParAdvice(round: card, slot: slot)
+            let context = advice.context(caddie: .hound, memory: bag, performance: nil, question: question,
+                                         pastRound: false, swing: swing)
+            XCTAssertLessThanOrEqual(context.unicodeScalars.count, 2000)
+            XCTAssertTrue(context.contains(advice.context))
+            XCTAssertTrue(context.contains(bag.onlineSummary))
+            XCTAssertEqual(context.contains(swing.summary), expected)
+            let tools = CaddieGolfTools(caddie: .hound, question: question, round: card, slot: slot, swing: swing)
+            XCTAssertEqual(tools.context.contains(swing.summary), expected)
+            XCTAssertFalse(CaddieGolfTools(caddie: .whippet, question: "Putt?", round: card,
+                                           slot: slot, swing: swing).context.contains("cue="))
+        }
+    }
+
     func testNativeToolResultFlowStreamsAnswerAndKeepsEvidenceOutOfInitialRequest() async throws {
         let (service, session) = try fixture("native")
         defer { session.invalidateAndCancel() }
@@ -58,9 +183,18 @@ final class CaddieGolfToolsTests: XCTestCase {
         defer { session.invalidateAndCancel() }
         var plan = CoachingPlan(title: "PRIVATE_GOAL", recommendation: "PRIVATE_ADVICE", caddie: .hound)
         XCTAssertTrue(plan.recordPractice(minutes: 15, reflection: "PRIVATE_NOTE"))
-        let question = "Next practice? ⛳"
+        let question = "Next driver practice? ⛳"
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let notebook = SwingThoughtStore(directory: root)
+        try notebook.save(.init(text: "I rushed my driver today. Pause at the top."), for: "PRIVATE_GOLFER")
+        let swing = notebook.memory(for: "PRIVATE_GOLFER")
+        let scope = ParChat.Scope(golfer: "PRIVATE_GOLFER")
+        let destination = "https://golf.invalid/wire"
+        let grant = swing.permission(in: scope, destination: destination)
         let tools = CaddieGolfTools(caddie: .whippet, question: question, memory: memory(),
-                                    coaching: CoachingProgress(plans: [plan]))
+                                    coaching: CoachingProgress(plans: [plan]),
+                                    swing: swing.context(for: question, in: scope, destination: destination, permission: grant))
         let answer = await service.reply(messages: [.init(role: "user", content: question)],
                                          context: "PRIVATE_LEGACY", session: session, tools: tools)
         XCTAssertEqual(answer, "Practice ⛳")

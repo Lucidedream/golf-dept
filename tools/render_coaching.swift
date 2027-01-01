@@ -48,13 +48,13 @@ struct RenderCoaching {
                                              source: name == "driver" ? .conversation : .confirmed)!)
         }
         var cards: [ArchivedRoundEntry] = []
-        for day in 1...13 {
+        for day in 1...23 {
             let holes = day.isMultiple(of: 2) ? 9 : 18
             var round = GolfRound(courseName: "Bellwick Golf Club",
                                   dateYmd: GolfDateCodec.encode(year: 2025, month: 1, day: day)!, holeCount: holes,
                                   nines: [0, holes == 9 ? GolfLimits.noNine : 1], par: Array(repeating: 4, count: holes))
             round.players[0] = GolfPlayer(name: golfer, tee: "Club", holeCount: holes)
-            for hole in 0..<(day == 13 ? 12 : holes) {
+            for hole in 0..<(day == 23 ? 12 : holes) {
                 let extra = (day + hole * 3) % 7 < day / 3 ? 0 : (day + hole) % 3
                 round.players[0].score.in100[hole] = 2 + extra
                 round.players[0].score.out100[hole] = 2
@@ -65,8 +65,18 @@ struct RenderCoaching {
         }
         let history = store.playerHistoryGroups(archived: cards).first!
         let profile = GolfPerformanceProfile(history: history)
+        let completeCards = Array(cards.dropLast())
+        let completeProfile = GolfPerformanceProfile(history: store.playerHistoryGroups(archived: completeCards).first!)
         let evidence = CoachingEvidence(plan: plan, golfer: golfer, profile: profile)
-        let comparison = CaddieRoundComparison(entry: cards.last!, slot: 0, history: history)!
+        var group = cards.last!.round
+        group.players[1] = group.players[0]
+        group.players[0] = GolfPlayer(name: "Robin", tee: "Blue", holeCount: group.holeCount)
+        _ = GolfRules.seedHoleAtPar(&group.players[0].score, hole: 0, par: 4)
+        let synced = ArchivedRoundEntry(filename: cards.last!.filename, round: group)
+        let comparison = CaddieRoundComparison(entry: synced, slot: 1, history: history)!
+        let scope = ParChat.Scope(golfer: golfer, course: group.courseName,
+                                  reviewID: CaddieRoundReview.reviewID(for: synced, slot: 1))
+        let turn = ParChat(question: CaddieRoundReview.instruction, scope: scope)!.turns[0]
         let endpoint = "https://bridge.example.invalid/v1/caddie"
         for (name, theme, language, dark, width, size) in [
             ("club-light-en", ClubTheme.club, "en", false, CGFloat(393), DynamicTypeSize.large),
@@ -75,11 +85,29 @@ struct RenderCoaching {
             ("pga-dark-zh-Hant", .pgaChampionship, "zh-Hant", true, 320, .accessibility2)
         ] {
             let palette = theme.palette
-            let overview = CoachingOverview(plans: plans, edit: { _ in }, remove: { _ in },
-                evidence: { CoachingEvidence(plan: $0, golfer: golfer, profile: profile) })
+            let notebook = SwingThoughtStore(directory: root.appendingPathComponent(name))
+            let text = language == "zh-Hans" ? "今天一号木太急了。上杆顶点停一下。" :
+                language == "zh-Hant" ? "今天一號木太快了，頂點停一拍。" : "I rushed my driver today. Pause at the top."
+            let thought = try notebook.save(.init(text: text), for: golfer, now: start)
+            let latest = MyGameRound(entry: dark ? completeCards.last! : cards.last!, slot: 0)
+            let imported = dark ? MyGameRound(entry: cards[8], slot: 0) : latest
+            let practice = CoachingDashboard(plans: plans, edit: { _ in }, log: { _ in }, manage: {})
+            let starter = CoachingDashboard(plans: [], edit: { _ in }, log: { _ in }, manage: {})
             let screens: [(String, AnyView)] = [
-                ("dashboard", AnyView(MyGameSummary(memory: memory, profile: profile, isGuest: false,
-                    editMemory: { _ in }, showCourses: {}, coaching: AnyView(overview)))),
+                ("sync", AnyView(HomeSyncContent(round: group, slot: .constant(1), isMe: .constant(true),
+                                                 onOpen: { _, _ in }))),
+                ("dashboard", AnyView(MyGameSummary(memory: memory, profile: dark ? completeProfile : profile,
+                    editMemory: { _ in }, showCourses: {}, coaching: AnyView(practice), golfer: golfer, isMe: true,
+                    chooseGolfer: {}, showThoughts: {}, showVideos: {}, latest: latest, pending: imported, openRound: { _ in },
+                    allRounds: {}, fullPerformance: {}, scan: {}, score: {}))),
+                ("first-visit", AnyView(MyGameSummary(memory: CaddieMemory(), profile: nil,
+                    editMemory: { _ in }, showCourses: {}, coaching: AnyView(starter), chooseGolfer: {}, showThoughts: {},
+                    showVideos: {}, openRound: { _ in }, allRounds: {}, fullPerformance: {}, scan: {}, score: {}))),
+                ("choose-golfer", AnyView(MyGameSummary(memory: CaddieMemory(), profile: nil,
+                    editMemory: { _ in }, showCourses: {}, coaching: AnyView(starter), needsChoice: true,
+                    chooseGolfer: {}, showThoughts: {}, showVideos: {}, openRound: { _ in }, allRounds: {},
+                    fullPerformance: {}, scan: {}, score: {}))),
+                ("log-practice", AnyView(CoachingPracticeForm(golfer: golfer, plan: plan, save: { _, _ in }))),
                 ("coaching", AnyView(CaddiePage {
                     CaddieSection(title: "Coaching") {
                         CoachingPlanProgress(plan: plan)
@@ -91,19 +119,29 @@ struct RenderCoaching {
                 ("edit", AnyView(CoachingPlanForm(golfer: golfer, plan: plan, evidence: evidence, save: { _ in }))),
                 ("plans", AnyView(CaddiePage {
                     CoachingOverview(plans: plans, edit: { _ in }, remove: { _ in },
-                        evidence: { CoachingEvidence(plan: $0, golfer: golfer, profile: profile) }, expanded: true)
+                        evidence: { CoachingEvidence(plan: $0, golfer: golfer, profile: profile) })
                 })),
+                ("notebook", AnyView(SwingThoughtsView(golfer: golfer, store: notebook))),
+                ("swing-editor", AnyView(SwingThoughtEditor(golfer: golfer, store: notebook, note: thought))),
                 ("memory", AnyView(CaddieMemoryReview(golfer: golfer, memory: memory, summary: memory.onlineSummary,
-                    destination: endpoint, performanceRoundCount: profile.roundCount, performancePreview: profile.summary(for: ""),
+                    destination: endpoint, swing: SwingMemorySection(golfer: golfer, store: notebook, sharing: .constant(false)),
+                    performanceRoundCount: profile.roundCount, performancePreview: profile.summary(for: ""),
                     onlinePerformance: .constant(false), onlineSummary: .constant(false), clear: {},
                     saveClub: { _ in }, saveFact: { _, _ in }, forget: { _ in }))),
-                ("bag", AnyView(CaddieClubEditor(club: memory.bag["7-iron"], save: { _ in }))),
+                ("bag", AnyView(CaddieMemoryReview(golfer: golfer, memory: memory, summary: memory.onlineSummary,
+                    destination: nil, sharingAvailable: false, showsProfile: false,
+                    onlinePerformance: .constant(false), onlineSummary: .constant(false), clear: {},
+                    saveClub: { _ in }, saveFact: { _, _ in }, forget: { _ in }))),
+                ("edit-club", AnyView(CaddieClubEditor(club: memory.bag["7-iron"], save: { _ in }))),
                 ("settings", AnyView(CaddieBridgeForm(enabled: .constant(true), endpoint: .constant(endpoint),
                                                        token: .constant(""), error: nil))),
                 ("review", AnyView(CaddiePage {
-                    CaddieReviewHeader(entry: cards.last!, slot: 0)
+                    CaddieReviewHeader(entry: synced, slot: 1)
+                    CaddieLocalComparison(evidence: comparison)
+                    CaddieUserBubble(turn: turn, reviewCourse: group.courseName)
+                    CaddieReviewSharing(destination: endpoint, comparisons: false, memory: false)
                     CaddieRoundComparisonPanel(evidence: comparison, consent: .constant(false),
-                                               destination: endpoint, expanded: true)
+                                               destination: endpoint, expanded: true, showsSummary: false)
                 }))
             ]
             for (screen, content) in screens {
@@ -114,7 +152,7 @@ struct RenderCoaching {
                     .environment(\.dynamicTypeSize, size)
                     .environment(\.displayScale, 2)
                 let url = output.appendingPathComponent("\(screen)-\(name).png")
-                guard let image = render(view, dark: dark, nativeControls: !["dashboard", "plans"].contains(screen)),
+                guard let image = render(view, dark: dark),
                       let target = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)
                 else { throw CocoaError(.fileWriteUnknown) }
                 CGImageDestinationAddImage(target, image, nil)
@@ -125,13 +163,8 @@ struct RenderCoaching {
     }
 
     @MainActor
-    private static func render(_ view: some View, dark: Bool, nativeControls: Bool) -> CGImage? {
-        if !nativeControls {
-            let renderer = ImageRenderer(content: view)
-            renderer.scale = 2
-            return renderer.cgImage
-        }
-        // ImageRenderer substitutes yellow placeholders for AppKit text fields and steppers.
+    private static func render(_ view: some View, dark: Bool) -> CGImage? {
+        // ImageRenderer substitutes yellow placeholders for native pickers, fields and steppers.
         let hosting = NSHostingView(rootView: view)
         hosting.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         hosting.frame = CGRect(origin: .zero, size: hosting.fittingSize)

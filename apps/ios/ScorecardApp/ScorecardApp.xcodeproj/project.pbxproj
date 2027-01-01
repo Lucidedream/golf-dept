@@ -7,6 +7,14 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		CADD1E000000000000000041 /* SwingThoughtsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CADD1E000000000000000042 /* SwingThoughtsView.swift */; };
+		CADD1E000000000000000051 /* SwingVideosView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CADD1E000000000000000052 /* SwingVideosView.swift */; };
+		CADD1E000000000000000053 /* SwingVideoCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = CADD1E000000000000000054 /* SwingVideoCapture.swift */; };
+		CADD1E000000000000000055 /* SwingVideoAnalyzer.swift in Sources */ = {isa = PBXBuildFile; fileRef = CADD1E000000000000000056 /* SwingVideoAnalyzer.swift */; };
+		CADD1E000000000000000057 /* SwingVideoReview.swift in Sources */ = {isa = PBXBuildFile; fileRef = CADD1E000000000000000058 /* SwingVideoReview.swift */; };
+		CADD1E000000000000000061 /* SwingPositionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CADD1E000000000000000062 /* SwingPositionsView.swift */; };
+		CADD1E000000000000000063 /* SwingComparisonView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CADD1E000000000000000064 /* SwingComparisonView.swift */; };
+		CADD1E000000000000000065 /* SwingTrendsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CADD1E000000000000000066 /* SwingTrendsView.swift */; };
 		CADD1E000000000000000011 /* MyGameView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CADD1E000000000000000012 /* MyGameView.swift */; };
 		CADD1E000000000000000021 /* CoachingViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = CADD1E000000000000000022 /* CoachingViews.swift */; };
 		CADD1E000000000000000031 /* CaddieDesign.swift in Sources */ = {isa = PBXBuildFile; fileRef = CADD1E000000000000000032 /* CaddieDesign.swift */; };
@@ -47,6 +55,14 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		CADD1E000000000000000042 /* SwingThoughtsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwingThoughtsView.swift; sourceTree = "<group>"; };
+		CADD1E000000000000000052 /* SwingVideosView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwingVideosView.swift; sourceTree = "<group>"; };
+		CADD1E000000000000000054 /* SwingVideoCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwingVideoCapture.swift; sourceTree = "<group>"; };
+		CADD1E000000000000000056 /* SwingVideoAnalyzer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwingVideoAnalyzer.swift; sourceTree = "<group>"; };
+		CADD1E000000000000000058 /* SwingVideoReview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwingVideoReview.swift; sourceTree = "<group>"; };
+		CADD1E000000000000000062 /* SwingPositionsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwingPositionsView.swift; sourceTree = "<group>"; };
+		CADD1E000000000000000064 /* SwingComparisonView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwingComparisonView.swift; sourceTree = "<group>"; };
+		CADD1E000000000000000066 /* SwingTrendsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwingTrendsView.swift; sourceTree = "<group>"; };
 		CADD1E000000000000000012 /* MyGameView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MyGameView.swift; sourceTree = "<group>"; };
 		CADD1E000000000000000022 /* CoachingViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachingViews.swift; sourceTree = "<group>"; };
 		CADD1E000000000000000032 /* CaddieDesign.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaddieDesign.swift; sourceTree = "<group>"; };
@@ -115,6 +131,14 @@
 			isa = PBXGroup;
 			children = (
 				CADD1E000000000000000012 /* MyGameView.swift */,
+				CADD1E000000000000000042 /* SwingThoughtsView.swift */,
+				CADD1E000000000000000052 /* SwingVideosView.swift */,
+				CADD1E000000000000000054 /* SwingVideoCapture.swift */,
+				CADD1E000000000000000056 /* SwingVideoAnalyzer.swift */,
+				CADD1E000000000000000058 /* SwingVideoReview.swift */,
+				CADD1E000000000000000062 /* SwingPositionsView.swift */,
+				CADD1E000000000000000064 /* SwingComparisonView.swift */,
+				CADD1E000000000000000066 /* SwingTrendsView.swift */,
 				CADD1E000000000000000022 /* CoachingViews.swift */,
 				CADD1E000000000000000032 /* CaddieDesign.swift */,
 				CADD1E000000000000000002 /* CaddieChatUI.swift */,
@@ -267,6 +291,14 @@
 				FB11AC8EEA1749A5AA0BFE03 /* ParChatView.swift in Sources */,
 				CADD1E000000000000000001 /* CaddieChatUI.swift in Sources */,
 				CADD1E000000000000000011 /* MyGameView.swift in Sources */,
+				CADD1E000000000000000041 /* SwingThoughtsView.swift in Sources */,
+				CADD1E000000000000000051 /* SwingVideosView.swift in Sources */,
+				CADD1E000000000000000053 /* SwingVideoCapture.swift in Sources */,
+				CADD1E000000000000000055 /* SwingVideoAnalyzer.swift in Sources */,
+				CADD1E000000000000000057 /* SwingVideoReview.swift in Sources */,
+				CADD1E000000000000000061 /* SwingPositionsView.swift in Sources */,
+				CADD1E000000000000000063 /* SwingComparisonView.swift in Sources */,
+				CADD1E000000000000000065 /* SwingTrendsView.swift in Sources */,
 				CADD1E000000000000000021 /* CoachingViews.swift in Sources */,
 				CADD1E000000000000000031 /* CaddieDesign.swift in Sources */,
 				FB11AC8EEA1749A5AA0BFE04 /* ParSettings.swift in Sources */,

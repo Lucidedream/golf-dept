@@ -397,6 +397,63 @@ enum GolfSpace {
     static let target: CGFloat = 44
 }
 
+struct ClubCard<Content: View>: View {
+    @Environment(\.clubPalette) private var palette
+    let title: LocalizedStringKey
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).clubLabel().foregroundStyle(palette.graphite)
+                .background(palette.paper).accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: 0, content: content)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .foregroundStyle(palette.ink)
+                .padding(.horizontal, 16).padding(.vertical, 8)
+                .golfSurface(palette, textured: true)
+        }
+    }
+}
+
+struct ClubRoundRow<Details: View>: View {
+    @Environment(\.clubPalette) private var palette
+    @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let course: String
+    let gross: Int
+    let toPar: Int?
+    @ViewBuilder let details: () -> Details
+
+    var body: some View {
+        let layout = typeSize > .xxLarge
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(spacing: 8))
+        layout {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: course).font(.club(.headline)).foregroundStyle(palette.ink)
+                details().font(.subheadline).foregroundStyle(palette.graphite)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 8) {
+                Text("\(gross)").font(.club(.title).monospacedDigit()).accessibilityLabel("\(gross) gross")
+                if let toPar {
+                    let color = palette.scoreInk(toPar, doubleAt: 10)
+                    Text(verbatim: GolfStats.formatToPar(toPar))
+                        .accessibilityLabel(GolfStats.localizedToParWords(toPar, locale: locale))
+                        .font(.subheadline.bold()).foregroundStyle(color).padding(8)
+                        .background(color.opacity(0.12), in: Capsule())
+                }
+                Image(systemName: "chevron.forward").font(.footnote).accessibilityHidden(true)
+            }
+            .fixedSize()
+        }
+        .multilineTextAlignment(.leading)
+        .frame(minHeight: GolfSpace.target)
+        .padding(.vertical, 8)
+        .contentShape(Rectangle())
+    }
+}
+
 extension GolfField {
     var shortName: String {
         switch self {

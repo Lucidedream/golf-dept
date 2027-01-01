@@ -164,9 +164,64 @@ public struct GolfPerformanceProfile: Sendable {
     public let futureDatedCards: Int
     public let datedCards: Int
     public let courseHistory: GolfCourseHistory
+    public var latestHoleCount: Int? { (latest ?? cards.first)?.scheduled }
     private let cards: [Card]
     private let latest: Card?
     private let orderedPuttingWindows: Bool
+
+    public enum FormWindow: String, CaseIterable, Sendable {
+        case last5, last10, lifetime
+    }
+
+    public struct RecentForm: Sendable {
+        public let holes: Int
+        public let totals: Totals
+        public let scores: ScoreStatistics
+        public let grossChange: Double?
+        public let puttingChange: Double?
+        public let fairwayChange: Double?
+    }
+
+    public var defaultFormWindow: FormWindow {
+        guard let length = latestHoleCount else { return .lifetime }
+        return eligibleCards(holes: length).count >= 5 ? .last5 : .lifetime
+    }
+
+    private func eligibleCards(holes: Int) -> [Card] {
+        cards.filter { $0.scheduled == holes && $0.date.map { $0 <= referenceDay } == true }
+    }
+
+    public func recentForm(window: FormWindow, holes: Int) -> RecentForm {
+        let dated = eligibleCards(holes: holes)
+        let selected: [Card]
+        switch window {
+        case .last5: selected = Array(dated.prefix(5))
+        case .last10: selected = Array(dated.prefix(10))
+        case .lifetime: selected = cards.filter { $0.scheduled == holes }
+        }
+        let recent = Totals(selected)
+        let scores = ScoreStatistics(selected.filter(\.complete).map(\.gross))
+        guard window == .last5, Self.orderedWindows(dated) else {
+            return RecentForm(holes: holes, totals: recent, scores: scores, grossChange: nil,
+                              puttingChange: nil, fairwayChange: nil)
+        }
+        let prior = Totals(Array(dated.dropFirst(5).prefix(5)))
+        // Deltas describe the same five cards as the displayed values, never older replacements.
+        let complete = recent.partialCards == 0 && prior.partialCards == 0
+        // Counter coverage must be complete in both windows; missing answers must not look like improvement.
+        let putting = complete && recent.zoneHoles == recent.holes && prior.zoneHoles == prior.holes &&
+            recent.zoneHoles >= 30 && prior.zoneHoles >= 30
+        let fairway = complete && recent.firAnswered == recent.firEligible &&
+            prior.firAnswered == prior.firEligible && recent.firAnswered >= 20 && prior.firAnswered >= 20
+        return RecentForm(holes: holes, totals: recent, scores: scores,
+                          grossChange: complete ? Double(recent.gross - prior.gross) / 5 : nil,
+                          puttingChange: putting ? Double(recent.zonePutts) / Double(recent.zoneHoles) -
+                            Double(prior.zonePutts) / Double(prior.zoneHoles) : nil,
+                          fairwayChange: fairway ? Double(recent.firHit) / Double(recent.firAnswered) -
+                            Double(prior.firHit) / Double(prior.firAnswered) : nil)
+    }
+
+    private let referenceDay: UInt16
 
     private static func orderedWindows(_ cards: [Card]) -> Bool {
         cards.count >= 10 && cards[4].date != cards[5].date &&
@@ -188,6 +243,7 @@ public struct GolfPerformanceProfile: Sendable {
     }
 
     init(history: PlayerHistoryGroup, today: UInt16) {
+        referenceDay = today
         courseHistory = GolfCourseHistory(history: history)
         var unique: [String: (card: Card, revision: String)] = [:]
         for item in history.rounds {

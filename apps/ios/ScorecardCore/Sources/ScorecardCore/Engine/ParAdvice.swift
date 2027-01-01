@@ -124,7 +124,8 @@ public struct ParAdvice: Sendable {
     }
 
     public func context(caddie: Caddie, memory: CaddieMemory?, performance: GolfPerformanceProfile?,
-                        question: String, pastRound: Bool, courseName: String? = nil) -> String {
+                        question: String, pastRound: Bool, courseName: String? = nil,
+                        swing: SwingCueMemory.Context? = nil) -> String {
         let facts = [context] + (pastRound ? ["Earlier hole details refer to a past round, not current conditions."] : [])
         let performance = matching(performance)
         let courseEvidence = performance?.courseHistory.evidence(
@@ -132,6 +133,7 @@ public struct ParAdvice: Sendable {
             limit: memory?.onlineSummary.isEmpty == false ? 850 : 1200,
             locallySelectedOnly: courseName != nil || round != nil)
         return CaddiePersonality.context(caddie, facts: facts, memory: memory,
-                                         performance: performance, question: question, courseEvidence: courseEvidence)
+                                         performance: performance, question: question, courseEvidence: courseEvidence,
+                                         swing: swing?.matches(question, round: round, slot: slot) == true ? swing : nil)
     }
 }

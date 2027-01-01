@@ -2,6 +2,8 @@ import ScorecardCore
 import SwiftUI
 
 #if os(iOS)
+import UIKit
+
 struct MyGameView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.clubPalette) private var palette
@@ -9,9 +11,20 @@ struct MyGameView: View {
     @Environment(\.dismiss) private var dismiss
     private let tabRoot: Bool
     @State private var golfer: String?
-    @State private var pickedGolfer = false
+    @State private var unresolved = false
+    @State private var showingThoughts = false
+    @State private var videoLibrary: VideoLibrary?
+
+    private struct VideoLibrary: Hashable {
+        let golfer: String?
+    }
     @State private var editor: MyGameSummary.Editor?
     @State private var showingCourses = false
+    @State private var showingRounds = false
+    @State private var showingPerformance = false
+    @State private var choosingGolfer = false
+    @State private var review: MyGameRound?
+    @State private var routeAnchor = MyGameRouteAnchor()
     @State private var memoryLoaded = false
     @State private var loadFailed = false
 
@@ -19,54 +32,41 @@ struct MyGameView: View {
         tabRoot = true
     }
 
-    init(golfer: String?) {
+    init(golfer: String?, needsChoice: Bool = false) {
         tabRoot = false
         _golfer = State(initialValue: golfer)
+        _unresolved = State(initialValue: needsChoice)
     }
 
-    private var defaultGolfer: String? {
-        if let round = appState.activeRound, !appState.isEditingArchivedRound {
-            let slot = appState.par?.options.slot ?? round.currentPlayer
-            if round.enabledPlayerSlots.contains(slot) { return round.players[slot].name }
-        }
-        return appState.playerGroups.first?.name ?? appState.chats.golfers.compactMap { $0 }.sorted().first
+    private var selected: String? { tabRoot ? appState.selectedGolfer : golfer }
+    private var needsChoice: Bool { tabRoot ? appState.needsGolferChoice : unresolved }
+    private var latest: MyGameRound? {
+        selected.flatMap { appState.latestRound(for: $0) }.map { MyGameRound(entry: $0.entry, slot: $0.slot) }
     }
-
-    private var golfers: [String] {
-        var names = Set(appState.playerGroups.map(\.name))
-        names.formUnion(appState.chats.golfers.compactMap { $0 })
-        names.formUnion(appState.coaching.namedGolfers)
-        if let round = appState.activeRound {
-            names.formUnion(round.enabledPlayerSlots.map { round.players[$0].name })
-        }
-        if let golfer { names.insert(golfer) }
-        return names.sorted()
+    private var pending: MyGameRound? {
+        selected.flatMap { appState.newX4Round(for: $0) }.map { MyGameRound(entry: $0.entry, slot: $0.slot) }
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            CaddieChoice(title: "Golfer", selection: Binding(get: { golfer }, set: {
-                pickedGolfer = true
-                golfer = $0
-            })) {
-                Text(verbatim: golfer ?? String(localized: "Guest · separate profile", locale: locale))
-            } choices: {
-                Text("Guest · separate profile").tag(String?.none)
-                ForEach(golfers, id: \.self) { Text(verbatim: $0).tag(Optional($0)) }
-            }
-            .padding(.horizontal, 20)
-            Divider()
             if memoryLoaded {
                 MyGameSummary(
-                    memory: appState.chats.memory(for: golfer),
-                    profile: appState.performanceProfile(for: golfer),
-                    isGuest: golfer == nil,
+                    memory: needsChoice ? CaddieMemory() : appState.golfMemory(for: selected),
+                    profile: appState.performanceProfile(for: selected),
                     editMemory: { editor = $0 },
                     showCourses: { showingCourses = true },
-                    coaching: AnyView(CoachingSection(golfer: golfer).id(golfer)),
-                    tabRoot: tabRoot
+                    coaching: AnyView(CoachingSection(golfer: selected, tabRoot: tabRoot)),
+                    tabRoot: tabRoot, golfer: selected, isMe: selected != nil && selected == appState.meGolfer,
+                    needsChoice: needsChoice,
+                    hasLiveRound: appState.activeRound != nil,
+                    chooseGolfer: { choosingGolfer = true },
+                    showThoughts: { showingThoughts = true },
+                    showVideos: openVideos,
+                    latest: latest, pending: pending, openRound: { review = $0 },
+                    allRounds: { showingRounds = true }, fullPerformance: { showingPerformance = true },
+                    scan: { route(appState.requestMyGameScan) }, score: { route(appState.requestMyGameRound) }
                 )
-                .id(golfer)
+                .id(selected.map { Data($0.utf8) })
             } else if loadFailed {
                 ContentUnavailableView {
                     Label("Couldn’t load saved chats", systemImage: "exclamationmark.triangle")
@@ -74,12 +74,19 @@ struct MyGameView: View {
                     Text("Your rounds are unaffected. Try opening Ask Caddie again.")
                 } actions: {
                     Button("Try Again", action: loadMemory)
+                    if needsChoice {
+                        Button("Choose a golfer") { choosingGolfer = true }
+                    } else {
+                        Button("Swing Thoughts") { showingThoughts = true }
+                        Button("Swing Videos", action: openVideos)
+                    }
                 }
             } else {
                 ProgressView().frame(maxHeight: .infinity)
             }
         }
         .clubPage(palette)
+        .background { if !tabRoot { routeAnchor.frame(width: 0, height: 0) } }
         .navigationTitle("My Game")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -87,33 +94,143 @@ struct MyGameView: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
         }
+        .sheet(isPresented: $choosingGolfer) {
+            NavigationStack {
+                golferChooser
+            }
+        }
+        .navigationDestination(item: $review) { item in
+            CaddieRoundReviewView(entry: item.entry, playerSlot: item.slot, caddie: .preferred(), showsClose: false)
+                .clubTabClearance(tabRoot)
+        }
+        .navigationDestination(isPresented: $showingRounds) {
+            rounds
+        }
+        .navigationDestination(isPresented: $showingThoughts) {
+            if !needsChoice {
+                SwingThoughtsView(golfer: selected, store: appState.swingThoughts)
+                    .clubTabClearance(tabRoot)
+            }
+        }
+        .navigationDestination(item: $videoLibrary) { library in
+            SwingVideosView(golfer: library.golfer, tabRoot: tabRoot)
+        }
+        .navigationDestination(isPresented: $showingPerformance) {
+            CaddiePage {
+                if let profile = appState.performanceProfile(for: selected) { MyGamePerformance(profile: profile) }
+            }.clubTabClearance(tabRoot).navigationTitle("Full performance")
+        }
         .navigationDestination(isPresented: $showingCourses) {
-            if let golfer {
-                GolferCourseHistoryView(golfer: golfer)
+            if let selected {
+                GolferCourseHistoryView(golfer: selected)
                     .clubTabClearance(tabRoot)
             }
         }
         .navigationDestination(item: $editor) { editor in
-            let memory = appState.chats.memory(for: golfer)
+            let memory = appState.golfMemory(for: selected)
             CaddieMemoryReview(
-                golfer: golfer ?? String(localized: "Guest · separate profile", locale: locale),
+                golfer: selected ?? String(localized: "Guest · separate profile", locale: locale),
                 memory: memory, summary: memory.onlineSummary, destination: nil,
                 sharingAvailable: false, showsBag: editor != .profile, showsProfile: editor != .bag,
+                swing: SwingMemorySection(golfer: selected, store: appState.swingThoughts),
                 onlinePerformance: .constant(false), onlineSummary: .constant(false),
-                clear: { try appState.chats.clearMemory(for: golfer) },
-                saveClub: { try appState.chats.saveClub($0, for: golfer) },
-                saveFact: { _ = try appState.chats.saveFact($0, value: $1, for: golfer) },
-                forget: { try appState.chats.forgetFact($0, for: golfer) }
+                clear: { try appState.clearGolfMemory(for: selected) },
+                saveClub: { try appState.chats.saveClub($0, for: selected) },
+                saveFact: { _ = try appState.chats.saveFact($0, value: $1, for: selected) },
+                forget: { try appState.chats.forgetFact($0, for: selected) }
             )
+            .id(selected.map { Data($0.utf8) })
             .clubTabClearance(tabRoot)
         }
         .onAppear(perform: loadMemory)
     }
 
+    private var golferChooser: some View {
+        let names = Set(appState.golferNames + [selected, appState.meGolfer].compactMap { $0 })
+        return List {
+            ForEach(names.sorted(), id: \.self) { name in
+                VStack(alignment: .leading, spacing: 0) {
+                    Button { choose(name) } label: {
+                        HStack {
+                            Text(verbatim: name).font(palette.displayFont(.headline))
+                            Spacer()
+                            if name == appState.meGolfer { Text("Me").clubLabel().foregroundStyle(palette.saddle) }
+                            if name == selected { Image(systemName: "checkmark").accessibilityHidden(true) }
+                        }.frame(minHeight: GolfSpace.target).contentShape(Rectangle())
+                    }
+                    .accessibilityAddTraits(name == selected ? .isSelected : [])
+                    if name == appState.meGolfer {
+                        Button("Clear Me", role: .destructive) { appState.rememberGolfer(nil) }
+                            .frame(minHeight: GolfSpace.target)
+                            .accessibilityValue(Text(verbatim: name))
+                    } else {
+                        Button("This is me") {
+                            appState.rememberGolfer(name)
+                            choose(name)
+                        }.frame(minHeight: GolfSpace.target)
+                            .accessibilityValue(Text(verbatim: name))
+                    }
+                }
+                .buttonStyle(.borderless)
+            }
+            Button { choose(nil) } label: {
+                HStack {
+                    Text("Guest · separate profile")
+                    Spacer()
+                    if selected == nil && !needsChoice {
+                        Image(systemName: "checkmark").accessibilityHidden(true)
+                    }
+                }.frame(minHeight: GolfSpace.target)
+            }
+            .accessibilityAddTraits(selected == nil && !needsChoice ? .isSelected : [])
+        }
+        .clubList(palette)
+        .navigationTitle("Choose a golfer")
+        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { choosingGolfer = false } } }
+    }
+
+    private var rounds: some View {
+        let items = appState.archivedRounds.compactMap { entry -> MyGameRound? in
+            guard let selected, let slot = GolferSelectionPolicy.scoredSlot(in: entry, golfer: selected) else { return nil }
+            return MyGameRound(entry: entry, slot: slot)
+        }
+        let newID = pending?.id
+        return CaddiePage {
+            if let selected { Text(verbatim: selected).font(palette.displayFont(.title2)) }
+            if items.isEmpty { Text("No scored saved rounds for this golfer.") }
+            LazyVStack(alignment: .leading, spacing: 14) {
+                ForEach(items) { item in
+                    NavigationLink {
+                        CaddieRoundReviewView(entry: item.entry, playerSlot: item.slot, caddie: .preferred(), showsClose: false)
+                            .clubTabClearance(tabRoot)
+                    } label: {
+                        MyGameRoundLabel(item: item, isNew: item.id == newID)
+                    }.buttonStyle(.plain).accessibilityHint("Review round")
+                    Divider()
+                }
+            }
+        }.clubTabClearance(tabRoot).navigationTitle("All rounds")
+    }
+
+    private func openVideos() {
+        guard !needsChoice else { return }
+        appState.voice.stop()
+        videoLibrary = VideoLibrary(golfer: selected)
+    }
+
+    private func choose(_ name: String?) {
+        unresolved = false
+        if tabRoot { appState.selectGolfer(name) } else { golfer = name }
+        choosingGolfer = false
+    }
+
+    private func route(_ action: @escaping () -> Void) {
+        if tabRoot { action() } else { routeAnchor.returnHome(action) }
+    }
+
     private func loadMemory() {
         do {
             try appState.chats.load()
-            if tabRoot && !pickedGolfer { golfer = defaultGolfer }
             memoryLoaded = true
             loadFailed = false
         } catch {
@@ -122,31 +239,83 @@ struct MyGameView: View {
     }
 }
 
+// Ask Caddie can itself be a sheet over full-screen scoring. Unwind just this
+// presentation chain before Home presents the scanner or resumes the round.
+private struct MyGameRouteAnchor: UIViewControllerRepresentable {
+    private let controller = UIViewController()
+
+    func makeUIViewController(context: Context) -> UIViewController { controller }
+    func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
+
+    func returnHome(_ action: @escaping () -> Void) {
+        var host = controller
+        while let presenter = host.presentingViewController { host = presenter }
+        if host === controller { action() }
+        else { host.dismiss(animated: true, completion: action) }
+    }
+}
+
 struct CoachingSection: View {
     @Environment(AppState.self) private var appState
     let golfer: String?
+    let tabRoot: Bool
     @State private var editing: CoachingPlan?
-    @State private var removing: CoachingPlan?
-    @State private var failed = false
+    @State private var logging: CoachingPlan?
+    @State private var managing = false
     @State private var loaded = false
     @State private var loadFailed = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if loaded {
-                CoachingOverview(plans: appState.coaching.plans(for: golfer),
-                                 edit: { editing = $0 }, remove: { removing = $0 },
-                                 evidence: { appState.coachingEvidence($0, golfer: golfer) })
+                CoachingDashboard(plans: appState.coaching.plans(for: golfer),
+                                  edit: { editing = $0 }, log: { logging = $0 },
+                                  manage: { managing = true })
             } else if loadFailed {
-                CaddieHeading(title: "Coaching")
-                Text("Couldn’t load coaching plans.")
-                Button("Try Again", action: load)
+                ClubCard(title: "Practice") {
+                    Text("Couldn’t load coaching plans.")
+                    Button("Try Again", action: load).frame(minHeight: GolfSpace.target)
+                }
             } else {
                 ProgressView()
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .onAppear(perform: load)
+        .sheet(item: $editing) { plan in
+            NavigationStack { CoachingPlanEditor(golfer: golfer, plan: plan) }
+        }
+        .sheet(item: $logging) { plan in
+            NavigationStack {
+                CoachingPracticeForm(golfer: golfer, plan: plan) { minutes, note in
+                    try appState.coaching.recordPractice(planID: plan.id, for: golfer, minutes: minutes, reflection: note)
+                }
+            }
+        }
+        .navigationDestination(isPresented: $managing) {
+            CoachingPlanList(golfer: golfer).clubTabClearance(tabRoot)
+        }
+    }
+
+    private func load() {
+        do { try appState.coaching.load(); loaded = true } catch { loadFailed = true }
+    }
+}
+
+private struct CoachingPlanList: View {
+    @Environment(AppState.self) private var appState
+    let golfer: String?
+    @State private var editing: CoachingPlan?
+    @State private var removing: CoachingPlan?
+    @State private var failed = false
+
+    var body: some View {
+        CaddiePage {
+            CoachingOverview(plans: appState.coaching.plans(for: golfer),
+                             edit: { editing = $0 }, remove: { removing = $0 },
+                             evidence: { appState.coachingEvidence($0, golfer: golfer) })
+        }
+        .navigationTitle("Practice plans")
         .sheet(item: $editing) { plan in
             NavigationStack { CoachingPlanEditor(golfer: golfer, plan: plan) }
         }
@@ -159,11 +328,6 @@ struct CoachingSection: View {
         }
         .alert("Couldn’t save coaching changes", isPresented: $failed) { Button("OK", role: .cancel) {} }
     }
-
-    private func load() {
-        do { try appState.coaching.load(); loaded = true } catch { loadFailed = true }
-    }
-
 }
 
 struct CoachingPlanEditor: View {
@@ -198,6 +362,15 @@ struct CoachingPlanForm: View {
     @State private var practiceNote = ""
     @State private var editingPractice: UUID?
     @State private var failed = false
+    @State private var discarding = false
+    @State private var discardingEntry = false
+
+    private var pendingPractice: Bool { editingPractice != nil || minutes != 10 || !practiceNote.isEmpty }
+    private var hasChanges: Bool {
+        title != plan.title || recommendation != plan.recommendation || focus != plan.focus ||
+        target != plan.targetSessions || status != plan.status || reflection != plan.reflection ||
+        working.practice != plan.practice || pendingPractice
+    }
 
     init(golfer: String?, plan: CoachingPlan, evidence: CoachingEvidence, save: @escaping (CoachingPlan) throws -> Void) {
         self.golfer = golfer
@@ -231,9 +404,11 @@ struct CoachingPlanForm: View {
                 if editingPractice != nil { scroll.scrollTo("practice", anchor: .top) }
             }
         }
-        .navigationTitle("Coaching")
+        .navigationTitle("Practice plan")
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Cancel") { if hasChanges { discarding = true } else { dismiss() } }
+            }
             ToolbarItem(placement: .confirmationAction) {
                 Button("Save") {
                     working.edit(title: title, recommendation: recommendation, focus: focus,
@@ -244,17 +419,23 @@ struct CoachingPlanForm: View {
                     } catch { failed = true }
                 }
                 .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
-                          editingPractice != nil || !practiceNote.isEmpty)
+                          pendingPractice)
             }
+        }
+        .interactiveDismissDisabled(hasChanges)
+        .confirmationDialog("Discard unsaved changes?", isPresented: $discarding, titleVisibility: .visible) {
+            Button("Discard changes", role: .destructive) { dismiss() }
+            Button("Keep editing", role: .cancel) {}
         }
         .alert("Couldn’t save coaching changes", isPresented: $failed) { Button("OK", role: .cancel) {} }
     }
 
     private var fields: some View {
-        CaddieSection(title: "Coaching plan") {
+        CaddieSection(title: "Practice plan") {
             CaddieValue(title: "Golfer", value: golfer ?? String(localized: "Guest · separate profile", locale: locale))
-            CaddieField(title: "Goal") {
-                TextField("", text: $title, axis: .vertical).font(palette.displayFont(.headline))
+            CaddieField(title: "Plan title") {
+                TextField("", text: $title, axis: .vertical).lineLimit(1...3).font(palette.displayFont(.headline))
+                    .onChange(of: title) { title = String(title.prefix(120)) }
             }
             CaddieChoice(title: "Focus", selection: $focus) {
                 Text(LocalizedStringKey("coaching.focus." + focus.rawValue))
@@ -273,6 +454,7 @@ struct CoachingPlanForm: View {
                     Text(LocalizedStringKey("coaching.status." + $0.rawValue)).tag($0)
                 }
             }
+            .disabled(pendingPractice)
             Text("Completing the target does not complete the plan automatically.")
                 .font(.footnote).foregroundStyle(palette.graphite)
             CaddieField(title: "Recommendation or practice steps") {
@@ -282,7 +464,7 @@ struct CoachingPlanForm: View {
             Group {
                 if let caddie = plan.caddie { Text("Saved from \(caddie.rawValue)") }
                 else if plan.sourceTurn != nil { Text("Caddie") }
-                else { Text("Your own goal") }
+                else { Text("Your own plan") }
             }.font(.subheadline).foregroundStyle(palette.saddle)
         }
     }
@@ -290,31 +472,35 @@ struct CoachingPlanForm: View {
     private var practiceSection: some View {
         CaddieSection(title: "Completed practice") {
             VStack(alignment: .leading, spacing: 8) {
-                if status == .active || editingPractice != nil || !practiceNote.isEmpty {
+                if status == .active || pendingPractice {
                     CaddieStepper(title: "Practice: \(minutes) minutes", value: $minutes, range: 1...600)
                     CaddieField(title: "Private practice note") {
                         TextField("", text: $practiceNote, axis: .vertical)
                     }
                 }
                 if let editingPractice {
-                    CaddieAction(title: "Update practice entry", symbol: "checkmark") {
+                    CaddieAction(title: "Update entry in draft", symbol: "checkmark") {
                         if working.editPractice(editingPractice, minutes: minutes, reflection: practiceNote) {
-                            self.editingPractice = nil
-                            practiceNote = ""
+                            clearPendingPractice()
                         } else { failed = true }
                     }
-                    CaddieAction(title: "Cancel") { self.editingPractice = nil; practiceNote = "" }
                 } else if status == .active {
-                    CaddieAction(title: "Add completed practice", symbol: "plus") {
+                    CaddieAction(title: "Add entry to draft", symbol: "plus") {
                         working.edit(title: title, recommendation: recommendation, focus: focus,
                                      targetSessions: target, status: status, reflection: reflection)
-                        if working.recordPractice(minutes: minutes, reflection: practiceNote) { practiceNote = "" }
+                        if working.recordPractice(minutes: minutes, reflection: practiceNote) { clearPendingPractice() }
                         else { failed = true }
                     }
                     .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
-                if editingPractice == nil && !practiceNote.isEmpty {
-                    CaddieAction(title: "Cancel") { practiceNote = "" }
+                if pendingPractice {
+                    Text("Pending entry: add or update it before saving the plan.")
+                        .font(.footnote).foregroundStyle(palette.saddle)
+                    CaddieAction(title: "Discard pending entry", destructive: true) { discardingEntry = true }
+                        .confirmationDialog("Discard pending entry?", isPresented: $discardingEntry, titleVisibility: .visible) {
+                            Button("Discard changes", role: .destructive, action: clearPendingPractice)
+                            Button("Keep editing", role: .cancel) {}
+                        }
                 }
                 Text("Practice entries and edits are saved only when you tap Save.")
                     .font(.footnote).foregroundStyle(palette.graphite)
@@ -337,10 +523,16 @@ struct CoachingPlanForm: View {
                             working.removePractice(practice.id)
                         }
                     }
-                    .disabled(editingPractice != nil || !practiceNote.isEmpty)
+                    .disabled(pendingPractice)
                 }
             }
         }
+    }
+
+    private func clearPendingPractice() {
+        editingPractice = nil
+        practiceNote = ""
+        minutes = 10
     }
 }
 
@@ -395,81 +587,265 @@ struct MyGameSummary: View {
     @Environment(\.clubPalette) private var palette
     let memory: CaddieMemory
     let profile: GolfPerformanceProfile?
-    let isGuest: Bool
     let editMemory: (Editor) -> Void
     let showCourses: () -> Void
-    var coaching: AnyView? = nil
+    let coaching: AnyView
     var tabRoot = false
+    var golfer: String? = nil
+    var isMe = false
+    var needsChoice = false
+    var hasLiveRound = false
+    let chooseGolfer: () -> Void
+    let showThoughts: () -> Void
+    let showVideos: () -> Void
+    var latest: MyGameRound? = nil
+    var pending: MyGameRound? = nil
+    let openRound: (MyGameRound) -> Void
+    let allRounds: () -> Void
+    let fullPerformance: () -> Void
+    let scan: () -> Void
+    let score: () -> Void
+
     var body: some View {
         CaddiePage(tabRoot: tabRoot) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Your game, in good company.").font(palette.displayFont(.title2)).foregroundStyle(palette.accent)
-                Text("A local view of your recorded golf, goals and caddie memory. Nothing is sent by opening My Game.")
-                    .font(.subheadline).foregroundStyle(palette.graphite)
-                if isGuest {
+            if needsChoice {
+                ClubCard(title: "Golfer") {
+                    CaddieAction(title: "Choose a golfer", symbol: "person.2", disclosure: true, action: chooseGolfer)
                     Text("Guest memory is separate from every named golfer. Choose an exact name to see saved scores.")
-                        .font(.footnote).foregroundStyle(palette.graphite)
+                        .font(.subheadline).foregroundStyle(palette.graphite).padding(.bottom, 8)
+                    Divider()
+                    sharing
                 }
+            } else {
+                identity
+                if let latest {
+                    roundSection(latest)
+                } else {
+                    startCard
+                }
+                ClubCard(title: "My Swing") {
+                    CaddieAction(title: "Swing Videos", symbol: "video.fill", disclosure: true, action: showVideos)
+                    Divider()
+                    CaddieAction(title: "Swing Thoughts", symbol: "square.and.pencil", disclosure: true, action: showThoughts)
+                }
+                if latest != nil, let profile, profile.roundCount > 0 {
+                    MyGameRecentForm(profile: profile, fullPerformance: fullPerformance)
+                        .id(profile.defaultFormWindow)
+                }
+                coaching
+                details
             }
-            if let coaching { coaching }
-            CaddieSection(title: "Goals & profile") {
-                if memory.profileFacts.isEmpty {
-                    Text("No goals or profile facts yet. Add only what you want Caddie to remember.")
-                        .font(.subheadline).foregroundStyle(palette.graphite)
-                } else if let fact = memory.profileFacts.first(where: { $0.id == "goal" }) ?? memory.profileFacts.first {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(LocalizedStringKey(fact.id)).font(.subheadline).foregroundStyle(palette.graphite)
-                        Text(LocalizedStringKey(fact.value)).font(palette.displayFont(.title3))
-                        Text(fact.source == .confirmed ? "User-confirmed" : "From conversation · not confirmed")
-                            .font(.footnote).foregroundStyle(palette.graphite)
-                    }
-                    .accessibilityElement(children: .combine)
-                }
-                CaddieAction(title: "Edit goals and profile", symbol: "square.and.pencil", disclosure: true) {
-                    editMemory(.profile)
-                }
+            Text("On this phone. Nothing is sent by opening My Game.")
+                .font(.footnote).foregroundStyle(palette.graphite)
+        }
+    }
+
+    private var identity: some View {
+        Button(action: chooseGolfer) {
+            let name = HStack(alignment: .firstTextBaseline) {
+                if let golfer { Text(verbatim: golfer) } else { Text("Guest · separate profile") }
+                if isMe { Text("Me").clubLabel().foregroundStyle(palette.saddle) }
+            }.font(palette.displayFont(.title2))
+            let change = Text("Change").font(.subheadline.weight(.semibold)).foregroundStyle(palette.accent)
+            ViewThatFits(in: .horizontal) {
+                HStack { name.fixedSize(); Spacer(); change.fixedSize() }
+                VStack(alignment: .leading, spacing: 4) { name; change }
+            }
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, minHeight: GolfSpace.target, alignment: .leading)
+            .contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityHint("Choose a golfer")
+    }
+
+    private func roundSection(_ latest: MyGameRound) -> some View {
+        ClubCard(title: "Last Round") {
+            Button { openRound(latest) } label: {
+                MyGameRoundLabel(item: latest, isNew: latest.id == pending?.id)
+            }.buttonStyle(.plain).accessibilityHint("Review round")
+            if let pending, pending.id != latest.id {
                 Divider()
-                CaddieAction(title: memory.clubs.isEmpty ? "Edit bag" : "My bag · \(memory.clubs.count) clubs",
-                             symbol: "pencil", disclosure: true) { editMemory(.bag) }
-                if memory.clubs.isEmpty {
-                    Text("No clubs saved. Add your usual carry, not total distance.")
-                        .font(.subheadline).foregroundStyle(palette.graphite)
-                }
+                Button { openRound(pending) } label: {
+                    MyGameRoundLabel(item: pending, isNew: true)
+                }.buttonStyle(.plain).accessibilityHint("Review round")
             }
-            VStack(alignment: .leading, spacing: 8) {
-                CaddieHeading(title: "Performance")
-                if let profile, profile.roundCount > 0 {
-                    MyGamePerformance(profile: profile)
-                        .padding(.horizontal, 14).padding(.vertical, 10).golfSurface(palette, textured: true)
-                } else {
-                    Text("No scored saved rounds for this golfer.")
-                    Text("Finish and save a round, or import an X4 scorecard, using this exact golfer name.")
-                        .font(.footnote).foregroundStyle(palette.graphite)
-                }
-            }
-            VStack(alignment: .leading, spacing: 6) {
-                CaddieHeading(title: "Course & hole knowledge")
-                if let profile, !profile.courseHistory.courses.isEmpty, !isGuest {
-                    CaddieAction(title: "Explore course and hole history", symbol: "map",
-                                 disclosure: true, action: showCourses)
-                } else {
-                    Text("No saved course history")
-                    Text("Score and save a round for this golfer to build course and hole history.")
-                        .font(.footnote).foregroundStyle(palette.graphite)
-                }
-            }
-            VStack(alignment: .leading, spacing: 6) {
-                CaddieHeading(title: "Memory & privacy")
-                CaddieAction(title: "Review and edit memory", symbol: "brain", disclosure: true) { editMemory(.memory) }
-                Text("Online sharing is off by default. Review permissions in Ask Caddie.")
-                    .font(.subheadline).foregroundStyle(palette.graphite)
-                DisclosureGroup("How sharing works") {
-                    Text("Memory, performance, comparison and coaching progress each require separate permission.")
-                    Text("Off by default. For this golfer and this destination only, during this chat visit. Changing golfer or destination turns sharing off.")
-                    Text("Names are the archive’s golfer identity. Keep different golfers under distinct names; duplicate same-name slots on one card are excluded. Edits and deletions update this history.")
-                }.font(.subheadline).foregroundStyle(palette.graphite)
+            Divider()
+            CaddieAction(title: "All rounds", symbol: "rectangle.stack", disclosure: true, action: allRounds)
+            if golfer != nil, profile?.courseHistory.courses.isEmpty == false {
+                Divider()
+                CaddieAction(title: "Course history", symbol: "map", disclosure: true, action: showCourses)
             }
         }
+    }
+
+    private var startCard: some View {
+        ClubCard(title: "Start your game book") {
+            Text("A round, a few clubs, a little practice. Start anywhere.")
+                .font(.subheadline).foregroundStyle(palette.graphite).padding(.vertical, 8)
+            Divider()
+            CaddieAction(title: "Scan an X4 card", symbol: "qrcode.viewfinder", disclosure: true, action: scan)
+            Divider()
+            CaddieAction(title: hasLiveRound ? "Resume Round" : "Score a round", symbol: "flag", disclosure: true, action: score)
+            if memory.clubs.isEmpty {
+                Divider()
+                CaddieAction(title: "Set up my bag", symbol: "bag", disclosure: true) { editMemory(.bag) }
+            }
+        }
+    }
+
+    private var details: some View {
+        ClubCard(title: "Profile") {
+            if latest != nil || !memory.clubs.isEmpty {
+                CaddieAction(title: "My bag · \(memory.clubs.count) clubs", symbol: "bag", disclosure: true) {
+                    editMemory(.bag)
+                }
+                Divider()
+            }
+            CaddieAction(title: "Target & profile", symbol: "person.crop.circle", disclosure: true) { editMemory(.profile) }
+            Divider()
+            sharing
+        }
+    }
+
+    private var sharing: some View {
+        DisclosureGroup {
+            if !needsChoice {
+                CaddieAction(title: "Review and edit memory", symbol: "brain", disclosure: true) { editMemory(.memory) }
+                Text("Guest memory is separate from every named golfer. Choose an exact name to see saved scores.")
+            }
+            Text("Online sharing is off by default. Review permissions in Ask Caddie.")
+            Text("Golf summary, swing cues, performance, comparison and coaching progress each require separate permission.")
+            Text("Off by default. For this golfer and this destination only, during this chat visit. Changing golfer or destination turns sharing off.")
+            Text("Names are the archive’s golfer identity. Keep different golfers under distinct names; duplicate same-name slots on one card are excluded. Edits and deletions update this history.")
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "lock").frame(width: 22).foregroundStyle(palette.accent).accessibilityHidden(true)
+                Text("Memory & sharing").foregroundStyle(palette.ink)
+            }.font(.body)
+        }.font(.subheadline).foregroundStyle(palette.graphite)
+    }
+}
+
+struct MyGameRound: Identifiable, Hashable {
+    let entry: ArchivedRoundEntry
+    let slot: Int
+    var id: String { "\(entry.filename)|\(slot)" }
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.entry == rhs.entry && lhs.slot == rhs.slot }
+    func hash(into hasher: inout Hasher) { hasher.combine(id) }
+}
+
+struct MyGameRoundLabel: View {
+    @Environment(\.clubPalette) private var palette
+    @Environment(\.locale) private var locale
+    let item: MyGameRound
+    let isNew: Bool
+
+    var body: some View {
+        let round = item.entry.round
+        let score = round.players[item.slot].score
+        let entered = (0..<round.holeCount).filter { score.isEntered(hole: $0) }
+        let known = entered.filter { (3...6).contains(round.par[$0]) }
+        let relative = known.isEmpty ? nil : known.reduce(0) { $0 + GolfStats.scoreVsPar(round, score, hole: $1) }
+        VStack(alignment: .leading, spacing: 0) {
+            ClubRoundRow(course: round.courseName, gross: GolfStats.score(round, score), toPar: relative) {
+                if isNew {
+                    Text("New from X4").clubLabel().foregroundStyle(palette.saddle)
+                }
+                Text(verbatim: round.displayDate(locale: locale))
+                Text("Thru \(entered.count) of \(round.holeCount)").monospacedDigit()
+            }
+            if !known.isEmpty && known.count != entered.count {
+                Text("\(known.count) entered holes with known par").font(.footnote).foregroundStyle(palette.graphite)
+                    .padding(.bottom, 8)
+            }
+            if entered.count != round.holeCount {
+                Text("Partial card · entered holes only").font(.footnote).foregroundStyle(palette.saddle)
+                    .padding(.bottom, 8)
+            }
+        }
+        .multilineTextAlignment(.leading).contentShape(Rectangle())
+    }
+}
+
+struct MyGameRecentForm: View {
+    @Environment(\.clubPalette) private var palette
+    @Environment(\.locale) private var locale
+    let profile: GolfPerformanceProfile
+    let fullPerformance: () -> Void
+    @State private var window: GolfPerformanceProfile.FormWindow
+
+    init(profile: GolfPerformanceProfile, fullPerformance: @escaping () -> Void) {
+        self.profile = profile
+        self.fullPerformance = fullPerformance
+        _window = State(initialValue: profile.defaultFormWindow)
+    }
+
+    var body: some View {
+        let length = profile.latestHoleCount ?? 18
+        let form = profile.recentForm(window: window, holes: length)
+        ClubCard(title: "Recent Form") {
+            VStack(alignment: .leading, spacing: 8) {
+                Picker("Performance window", selection: $window) {
+                    Text("Last 5").tag(GolfPerformanceProfile.FormWindow.last5)
+                    Text("Last 10").tag(GolfPerformanceProfile.FormWindow.last10)
+                    Text("Lifetime").tag(GolfPerformanceProfile.FormWindow.lifetime)
+                }.pickerStyle(.segmented).labelsHidden()
+                Text("\(form.totals.cards) cards · \(length) holes each · \(form.totals.holes) entered holes")
+                    .font(.footnote).foregroundStyle(palette.graphite)
+                if form.grossChange != nil {
+                    Text("Changes: last 5 vs previous 5").font(.footnote).foregroundStyle(palette.accent)
+                }
+                metrics(form)
+            }
+            .padding(.vertical, 8)
+            Divider()
+            CaddieAction(title: "Full performance", symbol: "chart.bar", disclosure: true, action: fullPerformance)
+        }
+    }
+
+    private func metrics(_ form: GolfPerformanceProfile.RecentForm) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let average = form.scores.average {
+                CaddieValue(title: "Average gross", value: number(average))
+                Text("\(form.scores.count) complete cards").font(.footnote).foregroundStyle(palette.graphite)
+                if let delta = form.grossChange { change(delta, unit: "strokes") }
+            } else if form.totals.holes > 0 {
+                CaddieValue(title: "Gross per entered hole",
+                            value: number(Double(form.totals.gross) / Double(form.totals.holes)))
+            }
+            if form.totals.zoneHoles > 0 {
+                Divider()
+                CaddieValue(title: "Putts / valid putting hole",
+                            value: number(Double(form.totals.zonePutts) / Double(form.totals.zoneHoles)))
+                Text("\(form.totals.zoneHoles) holes with valid putting counters").font(.footnote).foregroundStyle(palette.graphite)
+                if let delta = form.puttingChange { change(delta, unit: "putts per hole") }
+            }
+            if form.totals.firAnswered > 0 {
+                Divider()
+                CaddieValue(title: "Fairways hit / answered", value: "\(form.totals.firHit) / \(form.totals.firAnswered)")
+                if let delta = form.fairwayChange { change(delta * 100, unit: "percentage points") }
+            }
+            if window == .last5 && form.grossChange == nil {
+                Text("Changes need two sets of five complete cards with distinct date boundaries.")
+                    .font(.footnote).foregroundStyle(palette.saddle)
+            } else if window == .last5 && (form.puttingChange == nil || form.fairwayChange == nil) {
+                Text("Rate changes need enough valid counters in both sets of five.")
+                    .font(.footnote).foregroundStyle(palette.saddle)
+            } else if form.scores.count < 5 {
+                Text("Limited sample, not a reliable trend.").font(.footnote).foregroundStyle(palette.saddle)
+            }
+        }.font(.subheadline)
+    }
+
+    private func number(_ value: Double) -> String {
+        value.formatted(.number.locale(locale).precision(.fractionLength(1)))
+    }
+
+    private func change(_ delta: Double, unit: String.LocalizationValue) -> some View {
+        let value = delta.formatted(.number.locale(locale).precision(.fractionLength(1...2))
+            .sign(strategy: .always(includingZero: false)))
+        let unit = String(localized: unit, locale: locale)
+        return Text("\(value) \(unit)")
+            .font(.footnote.monospacedDigit()).foregroundStyle(palette.accent)
     }
 }
 
@@ -497,14 +873,18 @@ struct MyGamePerformance: View {
                 .font(.subheadline).foregroundStyle(palette.graphite)
             if totals.cards < 5 { Text("Limited sample, not a reliable trend.").font(.footnote).foregroundStyle(palette.saddle) }
             Divider()
-            scoring("9-hole complete cards", scoring: profile.scoring9)
-            Divider()
-            scoring("18-hole complete cards", scoring: profile.scoring18)
+            if scores(profile.scoring9).count > 0 {
+                scoring("9-hole complete cards", scoring: profile.scoring9)
+            }
+            if scores(profile.scoring18).count > 0 {
+                scoring("18-hole complete cards", scoring: profile.scoring18)
+            }
             Divider()
             DisclosureGroup("Recorded hole measures") { holeMeasures }
             DisclosureGroup("How scores are counted") {
                 Text("Recorded · saved phone and X4 scorecards")
                 Text("Recent windows exclude undated and future cards. Each complete-card window uses the latest eligible 9- or 18-hole cards; hole measures use the latest scored cards of either length. Same-day order is unknown.")
+                Text("Recent Form uses one card length. Changes require ten complete cards, with no tied dates across windows and complete counters for each rate.")
                 Text("\(profile.undatedCards) undated cards · \(profile.futureDatedCards) future cards excluded from recent windows")
             }.font(.subheadline).foregroundStyle(palette.graphite)
         }
@@ -576,8 +956,12 @@ struct MyGamePerformance: View {
         .font(.subheadline)
     }
 
+    private func scores(_ scoring: GolfPerformanceProfile.Scoring) -> GolfPerformanceProfile.ScoreStatistics {
+        window == 0 ? scoring.lifetime : window == 1 ? scoring.last10 : scoring.last5
+    }
+
     private func scoring(_ title: LocalizedStringKey, scoring: GolfPerformanceProfile.Scoring) -> some View {
-        let stats = window == 0 ? scoring.lifetime : window == 1 ? scoring.last10 : scoring.last5
+        let stats = scores(scoring)
         return VStack(alignment: .leading, spacing: 8) {
             Text(title).font(palette.displayFont(.headline))
             if typeSize.isAccessibilitySize {

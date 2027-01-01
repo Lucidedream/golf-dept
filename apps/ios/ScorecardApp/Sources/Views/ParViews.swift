@@ -193,6 +193,8 @@ struct BringParView: View {
     @Environment(\.dismiss) private var dismiss
     let round: GolfRound
     @State private var options: ParOptions
+    @State private var changedSlot = false
+    @State private var showingMyGame = false
 
     init(round: GolfRound) {
         self.round = round
@@ -228,8 +230,20 @@ struct BringParView: View {
         .clubPage(palette)
         .navigationTitle("Bring Caddie")
         .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: options.slot) { changedSlot = true }
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            ToolbarItem(placement: .topBarTrailing) { Button("My Game") { showingMyGame = true } }
+        }
+        .sheet(isPresented: $showingMyGame) {
+            NavigationStack {
+                if changedSlot {
+                    let golfer = GolferSelectionPolicy.liveGolfer(in: round, caddieSlot: options.slot)
+                    MyGameView(golfer: golfer, needsChoice: golfer == nil)
+                } else {
+                    MyGameView(golfer: appState.selectedGolfer, needsChoice: appState.needsGolferChoice)
+                }
+            }
         }
     }
 }

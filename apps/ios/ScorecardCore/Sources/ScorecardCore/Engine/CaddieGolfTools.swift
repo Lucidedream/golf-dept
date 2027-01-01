@@ -57,13 +57,14 @@ public struct CaddieGolfTools: Sendable {
                 performance: GolfPerformanceProfile? = nil, round: GolfRound? = nil,
                 slot: Int = 0, review: CaddieRoundReview? = nil,
                 comparison: CaddieRoundComparison? = nil, courseName: String? = nil,
-                coaching: CoachingProgress? = nil, pastRound: Bool = false) {
+                coaching: CoachingProgress? = nil, pastRound: Bool = false,
+                swing: SwingCueMemory.Context? = nil) {
         context = CaddiePersonality.context(caddie, facts: [
             review != nil ? "Selected saved scorecard review, not a live round. Use reviewed_round for card facts." :
                 pastRound ? "Earlier hole details refer to a past round, not current conditions." :
                 round != nil ? "Live round. Use current_round for current scorecard facts." :
                 "Off-course golf conversation. Request only relevant offered facts."
-        ], memory: nil)
+        ], memory: nil, swing: review == nil && swing?.matches(question, round: round, slot: slot) == true ? swing : nil)
         var values: [Result] = []
         func add(_ name: Name, _ text: String?) {
             guard let text, !text.isEmpty else { return }

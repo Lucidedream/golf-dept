@@ -38,6 +38,67 @@ final class GolfPerformanceProfileTests: XCTestCase {
             [card(day: 22, holes: 9), card(day: 23, holes: 9, adjustment: 9), card(day: 24, played: 3)]
     }
 
+    func testFormUsesActualSamplesOfLatestLengthAndExcludesUnreliableDatesFromRecentWindows() {
+        var undated = card(day: 1, holes: 9)
+        undated.round.dateYmd = 0
+        var future = card(day: 2, holes: 9)
+        future.round.dateYmd = today + 1
+        var cards = [undated, future, card(day: 3)] + (4...7).map { card(day: $0, holes: 9) }
+        let limited = GolfPerformanceProfile(history: group(cards), today: today)
+        XCTAssertEqual(limited.latestHoleCount, 9)
+        XCTAssertEqual(limited.defaultFormWindow, .lifetime)
+        XCTAssertEqual(limited.recentForm(window: .lifetime, holes: 9).totals.cards, 6)
+        XCTAssertEqual(limited.recentForm(window: .last10, holes: 9).scores.count, 4)
+        cards.append(card(day: 8, holes: 9, played: 3))
+        let profile = GolfPerformanceProfile(history: group(cards), today: today)
+        XCTAssertEqual(profile.defaultFormWindow, .last5)
+        let form = profile.recentForm(window: .last5, holes: 9)
+        XCTAssertEqual(form.totals.cards, 5)
+        XCTAssertEqual(form.totals.holes, 39)
+        XCTAssertEqual(form.scores.count, 4)
+        XCTAssertEqual(form.scores.average, 36)
+        XCTAssertNil(form.grossChange)
+        XCTAssertNil(form.puttingChange)
+    }
+
+    func testFormDeltasRequireTwoOrderedComparableWindowsAndValidCounters() {
+        let cards = (1...11).map { day in
+            var item = card(day: day, holes: 9, adjustment: day > 6 ? 0 : 2)
+            item.round.players[1].score.fairways = Array(repeating: day > 6 ? .hit : .missed, count: 9)
+            item.round.players[1].score.putts = Array(repeating: day > 6 ? 1 : 2, count: 9)
+            return item
+        }
+        func form(_ entries: [Fixture], _ window: GolfPerformanceProfile.FormWindow = .last5)
+            -> GolfPerformanceProfile.RecentForm {
+            GolfPerformanceProfile(history: group(entries), today: today).recentForm(window: window, holes: 9)
+        }
+        let valid = form(cards)
+        XCTAssertEqual(valid.grossChange, -2)
+        XCTAssertEqual(valid.puttingChange, -1)
+        XCTAssertEqual(valid.fairwayChange, 1)
+        for window in [GolfPerformanceProfile.FormWindow.last10, .lifetime] {
+            XCTAssertNil(form(cards, window).grossChange)
+            XCTAssertNil(form(cards, window).puttingChange)
+            XCTAssertNil(form(cards, window).fairwayChange)
+        }
+        for boundary in [0, 5] {
+            var tied = cards
+            tied[boundary].round.dateYmd = cards[boundary + 1].round.dateYmd
+            let result = form(tied)
+            XCTAssertNil(result.grossChange)
+            XCTAssertNil(result.puttingChange)
+            XCTAssertNil(result.fairwayChange)
+        }
+        var incomplete = cards
+        incomplete[3].round.players[1].score.putts[1] = 0
+        incomplete[8].round.players[1].score.fairways[1] = .none
+        XCTAssertEqual(form(incomplete).grossChange, -2)
+        XCTAssertNil(form(incomplete).puttingChange)
+        XCTAssertNil(form(incomplete).fairwayChange)
+        incomplete[10] = card(day: 11, holes: 9, played: 8)
+        XCTAssertNil(form(incomplete).grossChange, "Do not substitute an older complete card for a partial one")
+    }
+
     func testEveryCardContributesAndComparableScoringWindowsNeverMixNineEighteenOrPartialCards() throws {
         let profile = GolfPerformanceProfile(history: group(entries()), today: today)
         XCTAssertEqual(profile.roundCount, 24)

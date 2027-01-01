@@ -21,9 +21,9 @@
 	<key>CFBundleVersion</key>
 	<string>1</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Camera access is used to scan round QR codes from your X4 Pro.</string>
+	<string>Use the camera to record swing videos or scan round QR codes from your X4 Pro.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Use the microphone only when you tap the mic to ask Caddie a question.</string>
+	<string>Use the microphone for sound in swing videos and to dictate questions to Caddie.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Turn your spoken golf question into editable text on this device.</string>
 	<key>UIApplicationSceneManifest</key>

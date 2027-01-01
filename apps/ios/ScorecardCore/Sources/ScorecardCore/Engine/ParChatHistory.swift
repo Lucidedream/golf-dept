@@ -24,6 +24,7 @@ public struct ParChat: Identifiable, Codable, Sendable {
     public struct Turn: Identifiable, Codable, Sendable {
         public let id: UUID
         public let question: String
+        public let displayQuestion: String?
         public let hole: Int?
         public let holePar: Int?
         public let caddie: Caddie?
@@ -42,17 +43,24 @@ public struct ParChat: Identifiable, Codable, Sendable {
     public private(set) var updated: Date
     public private(set) var turns: [Turn]
     public var pinned = false
+    public var hasDefaultReviewTitle: Bool {
+        guard origin.reviewID != nil, turns.first?.question == CaddieRoundReview.instruction else { return false }
+        return title == "Review round" || title == String(CaddieRoundReview.instruction.prefix(59)) + "…"
+    }
 
-    public init?(question: String, scope: Scope, caddie: Caddie? = nil, reviewComparison: Bool = false, now: Date = .now) {
+    public init?(question: String, scope: Scope, caddie: Caddie? = nil, reviewComparison: Bool = false,
+                 displayQuestion: String? = nil, now: Date = .now) {
         let text = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return nil }
         id = UUID()
         origin = scope
         updated = now
-        turns = [Turn(id: UUID(), question: text, hole: scope.hole, holePar: scope.holePar, caddie: caddie,
+        turns = [Turn(id: UUID(), question: text, displayQuestion: displayQuestion,
+                      hole: scope.hole, holePar: scope.holePar, caddie: caddie,
                       reviewComparison: reviewComparison)]
         let subject = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         switch subject {
+        case CaddieRoundReview.instruction where scope.reviewID != nil: title = "Review round"
         case "How should I play this hole?": title = scope.hole.map { "Hole \($0) strategy" } ?? "Tee strategy"
         case "What’s my score?": title = "Round score"
         case "What should I practice for ten minutes?": title = "10-minute practice plan"
@@ -68,7 +76,8 @@ public struct ParChat: Identifiable, Codable, Sendable {
     }
 
     public func visible(in scope: Scope) -> Bool {
-        guard origin.golfer == scope.golfer, origin.reviewID == scope.reviewID else { return false }
+        guard origin.golfer.map({ Data($0.utf8) }) == scope.golfer.map({ Data($0.utf8) }),
+              origin.reviewID == scope.reviewID else { return false }
         if let roundID = scope.roundID { return origin.roundID == roundID }
         if scope.reviewID != nil { return true }
         if let course = scope.course { return origin.roundID == nil && origin.course == course }
@@ -76,10 +85,11 @@ public struct ParChat: Identifiable, Codable, Sendable {
     }
 
     public mutating func ask(_ question: String, in scope: Scope, caddie: Caddie? = nil,
-                             reviewComparison: Bool = false, now: Date = .now) {
+                             reviewComparison: Bool = false, displayQuestion: String? = nil, now: Date = .now) {
         let text = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, visible(in: scope) else { return }
-        turns.append(Turn(id: UUID(), question: text, hole: scope.hole, holePar: scope.holePar, caddie: caddie,
+        turns.append(Turn(id: UUID(), question: text, displayQuestion: displayQuestion,
+                          hole: scope.hole, holePar: scope.holePar, caddie: caddie,
                           reviewComparison: reviewComparison))
         updated = now
     }
@@ -205,6 +215,7 @@ public struct ParChatHistory {
             return query.isEmpty || chat.title.localizedStandardContains(query) ||
                 chat.origin.course?.localizedStandardContains(query) == true ||
                 chat.turns.contains { $0.question.localizedStandardContains(query) ||
+                    $0.displayQuestion?.localizedStandardContains(query) == true ||
                     $0.answer?.localizedStandardContains(query) == true }
         }.sorted {
             if pinsFirst && $0.pinned != $1.pinned { return $0.pinned }
@@ -257,6 +268,12 @@ public struct ParChatHistory {
 
     public func memory(for golfer: String?) -> CaddieMemory {
         memoryProfiles[Self.golferKey(golfer)] ?? CaddieMemory()
+    }
+
+    @MainActor public func memory(for golfer: String?, swingThoughts: SwingThoughtStore) -> CaddieMemory {
+        var profile = memory(for: golfer)
+        profile.swing = swingThoughts.memory(for: golfer)
+        return profile
     }
 
     public mutating func clearMemory(for golfer: String?) throws {

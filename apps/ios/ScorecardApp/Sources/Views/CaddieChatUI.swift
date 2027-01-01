@@ -9,14 +9,110 @@ struct CaddieReviewHeader: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            CaddieHeading(title: "Reviewing saved round")
-            Text(verbatim: entry.round.courseName).font(palette.displayFont(.title2))
-            Text("\(entry.round.displayDate(locale: locale)) · \(entry.round.players[slot].name)")
+            CaddieHeading(title: "Review round")
+            let player = entry.round.players[slot]
+            Group {
+                if GolferSelectionPolicy.uniqueSlot(in: entry.round, golfer: player.name) == nil {
+                    Text("\(player.name) · \(player.tee) · Player \(slot + 1)")
+                } else {
+                    Text(verbatim: player.name)
+                }
+            }.font(palette.displayFont(.title2)).accessibilityAddTraits(.isHeader)
+            let score = player.score
+            Text("\(GolfStats.score(entry.round, score)) gross · \(GolfStats.thru(entry.round, score))/\(entry.round.holeCount) holes scored")
+                .font(palette.displayFont(.title2).monospacedDigit())
+            Text("\(entry.round.courseName) · \(entry.round.displayDate(locale: locale))")
                 .font(.subheadline.monospacedDigit()).foregroundStyle(palette.saddle)
-            Text("Only this golfer’s scored-hole totals and patterns from this card are included. Names, course name, date and the full scorecard are not added. Follow-up questions use this same reviewed card, not a live round.")
-                .font(.subheadline).foregroundStyle(palette.graphite)
         }
         .foregroundStyle(palette.ink)
+    }
+}
+
+extension ParChat.Turn {
+    func label(reviewCourse: String?, locale: Locale) -> String {
+        if question == CaddieRoundReview.instruction, let reviewCourse {
+            return String(localized: "Review my round at \(reviewCourse)", locale: locale)
+        }
+        return displayQuestion ?? question
+    }
+}
+
+struct CaddieUserBubble: View {
+    @Environment(\.locale) private var locale
+    @Environment(\.clubPalette) private var palette
+    let turn: ParChat.Turn
+    let reviewCourse: String?
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 5) {
+            if let hole = turn.hole {
+                Text("Hole \(hole)").font(.caption).foregroundStyle(palette.graphite)
+            }
+            Text(verbatim: turn.label(reviewCourse: reviewCourse, locale: locale))
+                .textSelection(.enabled)
+                .padding(.horizontal, 16).padding(.vertical, 12)
+                .foregroundStyle(palette.ink)
+                .background(palette.wash, in: RoundedRectangle(cornerRadius: 22))
+        }
+        .padding(.leading, 34)
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+}
+
+struct CaddieReviewSharing: View {
+    @Environment(\.locale) private var locale
+    @Environment(\.clubPalette) private var palette
+    let destination: String?
+    let comparisons: Bool
+    let memory: Bool
+
+    var body: some View {
+        let on = String(localized: "On", locale: locale)
+        let off = String(localized: "Off", locale: locale)
+        let endpoint = destination ?? String(localized: "Not connected", locale: locale)
+        VStack(alignment: .leading, spacing: 3) {
+            Text("OpenClaw: \(endpoint)").fontWeight(.medium)
+            Text("Selected card stats, your question and eligible online messages")
+                .foregroundStyle(palette.graphite)
+            Text("Comparisons: \(comparisons ? on : off) · Memory: \(memory ? on : off)")
+                .fontWeight(.semibold)
+        }
+        .font(.caption).foregroundStyle(palette.ink)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct CaddieLocalComparison: View {
+    @Environment(\.locale) private var locale
+    @Environment(\.clubPalette) private var palette
+    let evidence: CaddieRoundComparison
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Local comparison").font(palette.displayFont(.headline)).foregroundStyle(palette.ink)
+            Text("\(evidence.baselineCards) earlier complete cards · \(evidence.scheduledHoles) holes")
+            if let gross = evidence.metrics.first(where: { $0.kind == .gross }),
+               let selected = gross.selected, let baseline = gross.baseline {
+                let current = selected.formatted(.number.locale(locale).precision(.fractionLength(2)))
+                let earlier = baseline.formatted(.number.locale(locale).precision(.fractionLength(2)))
+                Text("Gross per scored hole: \(current) (n=\(gross.selectedCount)) · Earlier \(earlier) (n=\(gross.baselineCount))")
+                    .monospacedDigit()
+            }
+            if evidence.scoredHoles < evidence.scheduledHoles {
+                Text("Partial card: compare rates only, not a projected round total.").foregroundStyle(palette.saddle)
+            }
+            if !evidence.hasReliableDate {
+                Text("This card has no reliable past date. Comparisons are unavailable.")
+            } else if evidence.baselineCards == 0 {
+                Text("No earlier complete cards of this length for this golfer.")
+            } else if evidence.isSmallSample {
+                Text("Fewer than five earlier cards: limited evidence, not a reliable trend.").foregroundStyle(palette.saddle)
+            }
+        }
+        .font(.subheadline).foregroundStyle(palette.graphite)
+        .padding(14).golfSurface(palette, textured: true)
     }
 }
 
@@ -27,48 +123,43 @@ struct CaddieRoundComparisonPanel: View {
     @Binding var consent: Bool
     var destination: String?
     @State var expanded = false
+    var showsSummary = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("This card: \(evidence.scoredHoles)/\(evidence.scheduledHoles) holes scored")
-                .font(palette.displayFont(.headline).monospacedDigit())
-            Text("\(evidence.baselineCards) earlier complete cards · \(evidence.scheduledHoles) holes")
-                .monospacedDigit()
-            if evidence.scoredHoles < evidence.scheduledHoles {
-                Text("Partial card: compare rates only, not a projected round total.").foregroundStyle(palette.saddle)
+            if showsSummary {
+                CaddieLocalComparison(evidence: evidence)
+                CaddieDestination(endpoint: destination)
             }
-            if !evidence.hasReliableDate {
-                Text("This card has no reliable past date. Comparisons are unavailable.").foregroundStyle(palette.saddle)
-            } else if evidence.isSmallSample {
-                Text("Fewer than five earlier cards: limited evidence, not a reliable trend.").foregroundStyle(palette.saddle)
-            }
-            DisclosureGroup("Earlier comparable rounds", isExpanded: $expanded) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Only earlier complete cards of the same length for this golfer. Same-day, later, undated and partial cards are excluded. No course or tee adjustment.")
-                    Text("Per-hole rates, not full-round totals. Zero or invalid putts and unanswered fairways are excluded from putts/GIR and FIR.")
-                    ForEach(evidence.metrics) { metric in
-                        Divider()
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(label(metric.kind)).fontWeight(.semibold).foregroundStyle(palette.ink)
-                            Text("This card \(number(metric.selected)) (n=\(metric.selectedCount)) · Earlier \(number(metric.baseline)) (n=\(metric.baselineCount)) · Δ \(number(metric.delta, signed: true))")
-                                .monospacedDigit()
-                        }
-                        .accessibilityElement(children: .combine)
-                    }
-                }
-                .foregroundStyle(palette.graphite)
-            }
-            Divider()
-            CaddieDestination(endpoint: destination)
             CaddieToggle(title: "Share these comparisons with Caddie", isOn: $consent)
                 .disabled(evidence.baselineCards == 0 || destination == nil)
                 .font(.body)
             Text("Off by default. Only these anonymous aggregates are added when you send or retry. Consent lasts for this card, visit and destination; memory has its own switch. No names, exact dates, other golfers or raw cards.")
                 .font(.footnote).foregroundStyle(palette.graphite)
+            DisclosureGroup("Earlier comparable rounds", isExpanded: $expanded) {
+                details
+            }
         }
         .font(.subheadline).foregroundStyle(palette.ink).tint(palette.accent)
         .disclosureGroupStyle(CaddieDisclosureStyle())
         .padding(14).golfSurface(palette, textured: true)
+    }
+
+    private var details: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Only earlier complete cards of the same length for this golfer. Same-day, later, undated and partial cards are excluded. No course or tee adjustment.")
+            Text("Per-hole rates, not full-round totals. Zero or invalid putts and unanswered fairways are excluded from putts/GIR and FIR.")
+            ForEach(evidence.metrics) { metric in
+                Divider()
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(label(metric.kind)).fontWeight(.semibold).foregroundStyle(palette.ink)
+                    Text("This card \(number(metric.selected)) (n=\(metric.selectedCount)) · Earlier \(number(metric.baseline)) (n=\(metric.baselineCount)) · Δ \(number(metric.delta, signed: true))")
+                        .monospacedDigit()
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .foregroundStyle(palette.graphite)
     }
 
     private func label(_ kind: CaddieRoundComparison.Metric.Kind) -> LocalizedStringKey {
@@ -204,6 +295,36 @@ struct CaddieComposerBar: View {
     }
 }
 
+private struct MemoryDraftGuard: ViewModifier {
+    @Environment(\.dismiss) private var dismiss
+    let changed: Bool
+    var pushed = false
+    var done = false
+    @State private var confirming = false
+
+    func body(content: Content) -> some View {
+        content
+            .interactiveDismissDisabled(changed)
+            #if os(iOS)
+            .navigationBarBackButtonHidden(pushed && changed)
+            .preference(key: ClubTabsHidden.self, value: pushed && changed)
+            #endif
+            .toolbar {
+                if !pushed || changed {
+                    ToolbarItem(placement: done ? .confirmationAction : .cancellationAction) {
+                        Button(done ? "Done" : "Cancel") {
+                            if changed { confirming = true } else { dismiss() }
+                        }
+                    }
+                }
+            }
+            .confirmationDialog("Discard unsaved changes?", isPresented: $confirming, titleVisibility: .visible) {
+                Button("Discard changes", role: .destructive) { dismiss() }
+                Button("Keep editing", role: .cancel) {}
+            }
+    }
+}
+
 struct CaddieMemoryReview: View {
     @Environment(\.locale) private var locale
     @Environment(\.clubPalette) private var palette
@@ -214,6 +335,7 @@ struct CaddieMemoryReview: View {
     var sharingAvailable = true
     var showsBag = true
     var showsProfile = true
+    var swing: SwingMemorySection?
     var performanceRoundCount: Int? = nil
     var performancePreview = ""
     @Binding var onlinePerformance: Bool
@@ -236,6 +358,27 @@ struct CaddieMemoryReview: View {
     }
     @State private var editor: Editor?
     @State private var failed = false
+    @State private var addingClub = ""
+    @State private var quickCarry = ""
+    @State private var bagUnit = CaddieMemory.Unit.yards
+    @State private var quickMiss = ""
+    @State private var quickConfidence = ""
+    @State private var detailsExpanded = false
+    @State private var forgetting: String?
+    @State private var pendingChange: (() -> Void)?
+    @FocusState private var enteringCarry: Bool
+
+    private var availableClubs: [String] { memory.unsavedClubNames }
+    private var hasDraft: Bool { !quickCarry.isEmpty || !quickMiss.isEmpty || !quickConfidence.isEmpty }
+    private var selectedClub: String {
+        availableClubs.contains(addingClub) ? addingClub : availableClubs.first ?? ""
+    }
+    private var quickEntry: CaddieMemory.Club? {
+        guard availableClubs.contains(addingClub), let carry = Int(quickCarry) else { return nil }
+        return CaddieMemory.Club(name: addingClub, carry: carry, unit: bagUnit,
+                                 miss: quickMiss.isEmpty ? nil : quickMiss,
+                                 confidence: quickConfidence.isEmpty ? nil : quickConfidence)
+    }
 
     var body: some View {
         CaddiePage {
@@ -245,27 +388,25 @@ struct CaddieMemoryReview: View {
                     .font(.subheadline).foregroundStyle(palette.graphite)
             }
             if sharingAvailable { sharing }
+            if showsBag && showsProfile { swing }
             if showsBag {
                 CaddieSection(title: "Golf bag") {
-                    CaddieAction(title: "Add club", symbol: "plus") { editor = .club(nil) }
-                    let clubs = memory.clubs
-                    ForEach(clubs.prefix(3)) { clubRow($0) }
-                    if clubs.count > 3 {
-                        Divider()
-                        DisclosureGroup("More clubs (\(clubs.count - 3))") {
-                            ForEach(clubs.dropFirst(3)) { clubRow($0) }
-                        }
+                    if availableClubs.isEmpty {
+                        Text("All clubs have saved carries. Edit a club below.")
+                    } else {
+                        quickEditor
                     }
+                    ForEach(memory.clubs) { clubRow($0) }
                 }
             }
             if showsProfile {
-                CaddieSection(title: "Golf memory on this device") {
+                CaddieSection(title: "Target & profile") {
                     CaddieAction(title: "Add golf fact", symbol: "plus") { editor = .fact(nil) }
                     if memory.profileFacts.isEmpty {
                         Text("No golf facts remembered yet.").foregroundStyle(palette.graphite)
                     } else {
                         ForEach(memory.profileFacts) { fact in
-                            memoryRow(title: Text(LocalizedStringKey(fact.id)), source: fact.source,
+                            memoryRow(title: Text(LocalizedStringKey(fact.id == "goal" ? "Target" : fact.id)), source: fact.source,
                                       edit: .fact(fact), key: fact.id) {
                                 Text(LocalizedStringKey(fact.value))
                             }
@@ -281,29 +422,117 @@ struct CaddieMemoryReview: View {
                         .font(.subheadline)
                 }
                 CaddieAction(title: "Clear this golfer’s memory", symbol: "trash", destructive: true) { confirming = true }
-                    .disabled(memory.facts.isEmpty)
+                    .disabled(memory.facts.isEmpty && memory.swing.cues.isEmpty)
+                if swing != nil {
+                    Text("Clear also forgets this golfer’s swing cues. Original notes stay in Swing Thoughts.")
+                        .font(.footnote).foregroundStyle(palette.graphite)
+                }
                 Text("Deleting a chat removes its learned contributions, but keeps manual edits. Forget blocks that fact from chat learning, including old and future messages, until you add it manually. Clear removes all bag and profile values and keeps chats and scorecards. New statements can be learned; old messages and individually forgotten facts stay blocked.")
                     .font(.footnote).foregroundStyle(palette.graphite)
             }
         }
-        .navigationTitle("Golf Memory")
+        .navigationTitle(showsBag && showsProfile ? "Golf Memory" : showsBag ? "Golf bag" : "Target & profile")
+        .modifier(MemoryDraftGuard(changed: hasDraft, pushed: !sharingAvailable, done: sharingAvailable))
+        .onChange(of: availableClubs, initial: true) { _, names in
+            if addingClub.isEmpty, !memory.clubs.isEmpty, memory.clubs.allSatisfy({ $0.unit == .metres }) {
+                bagUnit = .metres
+            }
+            if !names.contains(addingClub) { addingClub = names.first ?? "" }
+        }
+        .onChange(of: bagUnit) { quickCarry = "" }
+        .onChange(of: addingClub) {
+            quickCarry = ""
+            quickMiss = ""
+            quickConfidence = ""
+            detailsExpanded = false
+        }
+        .toolbar {
+            #if os(iOS)
+            ToolbarItemGroup(placement: .keyboard) {
+                Button(action: saveNextClub) {
+                    Text(availableClubs.count == 1 ? "Save" : "Save & add next")
+                }.disabled(quickEntry == nil)
+                Spacer()
+                Button("Done") { enteringCarry = false }
+            }
+            #endif
+        }
+        .confirmationDialog("Discard pending entry?", isPresented: Binding(
+            get: { pendingChange != nil }, set: { if !$0 { pendingChange = nil } }
+        ), titleVisibility: .visible, presenting: pendingChange) { change in
+            Button("Discard changes", role: .destructive, action: change)
+            Button("Keep editing", role: .cancel) {}
+        }
+        .confirmationDialog("Forget this golf value?", isPresented: Binding(
+            get: { forgetting != nil }, set: { if !$0 { forgetting = nil } }
+        ), titleVisibility: .visible, presenting: forgetting) { key in
+            Button("Forget", role: .destructive) { forgetValue(key) }
+            Button("Cancel", role: .cancel) {}
+        }
         .confirmationDialog("Clear this golfer’s memory?", isPresented: $confirming, titleVisibility: .visible) {
             Button("Clear Memory", role: .destructive) {
                 do { try clear() } catch { failed = true }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Only this golfer’s remembered golf facts will be forgotten. Saved conversations stay on this device.")
+            if swing != nil {
+                Text("Forget this golfer’s bag, profile and swing cues? Notes, chats and scorecards stay on this device.")
+            } else {
+                Text("Only this golfer’s remembered golf facts will be forgotten. Saved conversations stay on this device.")
+            }
         }
         .sheet(item: $editor) { item in
             NavigationStack {
                 switch item {
-                case .club(let club): CaddieClubEditor(club: club, save: saveClub)
+                case .club(let club): CaddieClubEditor(club: club, existingClubs: Set(memory.bag.keys), save: saveClub)
                 case .fact(let fact): CaddieFactEditor(fact: fact, save: saveFact)
                 }
             }
         }
         .alert("Couldn’t update golf memory", isPresented: $failed) { Button("OK", role: .cancel) {} }
+    }
+
+    @ViewBuilder private var quickEditor: some View {
+        CaddieChoice(title: "Distance unit", selection: Binding(get: { bagUnit }, set: { unit in
+            guard unit != bagUnit else { return }
+            if quickCarry.isEmpty { bagUnit = unit } else { pendingChange = { bagUnit = unit } }
+        })) {
+            Text(LocalizedStringKey(bagUnit.rawValue))
+        } choices: {
+            Text("yards").tag(CaddieMemory.Unit.yards)
+            Text("metres").tag(CaddieMemory.Unit.metres)
+        }
+        Text("Unit applies to new entries only. Saved clubs keep their original values and units.")
+            .font(.footnote).foregroundStyle(palette.graphite)
+        Divider()
+        CaddieChoice(title: "Add club", selection: Binding(get: { selectedClub }, set: { club in
+            guard club != selectedClub else { return }
+            if hasDraft { pendingChange = { addingClub = club } } else { addingClub = club }
+        })) {
+            CaddieClubLabel(name: selectedClub)
+        } choices: {
+            ForEach(CaddieMemory.clubNames, id: \.self) { name in
+                CaddieClubLabel(name: name).tag(name).disabled(memory.bag[name] != nil)
+            }
+        }
+        CaddieField(title: "Usual carry (20–400)") {
+            TextField("Carry", text: $quickCarry)
+                .monospacedDigit().focused($enteringCarry)
+                .submitLabel(.next).onSubmit(saveNextClub)
+                #if os(iOS)
+                .keyboardType(.numberPad)
+                #endif
+        }
+        .accessibilityHint(Text("\(CaddieClubLabel(name: selectedClub).title) · \(Text(LocalizedStringKey(bagUnit.rawValue)))"))
+        DisclosureGroup("Details", isExpanded: $detailsExpanded) {
+            CaddieClubDetails(miss: $quickMiss, confidence: $quickConfidence)
+        }
+        .disclosureGroupStyle(CaddieDisclosureStyle())
+        Button(action: saveNextClub) {
+            Text(availableClubs.count == 1 ? "Save" : "Save & add next")
+                .frame(maxWidth: .infinity, minHeight: GolfSpace.target)
+        }
+        .buttonStyle(.borderedProminent).tint(palette.accent).disabled(quickEntry == nil)
     }
 
     @ViewBuilder private var sharing: some View {
@@ -374,7 +603,7 @@ struct CaddieMemoryReview: View {
                     Text("Edit").frame(minWidth: GolfSpace.target, minHeight: GolfSpace.target)
                 }.foregroundStyle(palette.accent).accessibilityLabel(Text("Edit: \(title)"))
                 Spacer(minLength: 0)
-                Button(role: .destructive) { forgetValue(key) } label: {
+                Button(role: .destructive) { forgetting = key } label: {
                     Text("Forget").foregroundStyle(palette.claret)
                         .frame(minWidth: GolfSpace.target, minHeight: GolfSpace.target)
                 }.accessibilityLabel(Text("Forget: \(title)"))
@@ -386,6 +615,37 @@ struct CaddieMemoryReview: View {
     private func forgetValue(_ key: String) {
         do { try forget(key) } catch { failed = true }
     }
+
+    private func saveNextClub() {
+        guard let entry = quickEntry else { return }
+        do {
+            try saveClub(entry)
+            addingClub = memory.nextUnsavedClub(after: entry.name) ?? ""
+            quickCarry = ""
+            enteringCarry = !addingClub.isEmpty
+        } catch { failed = true }
+    }
+}
+
+private struct CaddieClubDetails: View {
+    @Binding var miss: String
+    @Binding var confidence: String
+
+    var body: some View {
+        CaddieChoice(title: "Typical miss (optional)", selection: $miss) {
+            Text(LocalizedStringKey(miss.isEmpty ? "Not set" : miss))
+        } choices: {
+            Text("Not set").tag("")
+            ForEach(CaddieMemory.misses, id: \.self) { Text(LocalizedStringKey($0)).tag($0) }
+        }
+        Divider()
+        CaddieChoice(title: "Confidence (optional)", selection: $confidence) {
+            Text(LocalizedStringKey(confidence.isEmpty ? "Not set" : confidence))
+        } choices: {
+            Text("Not set").tag("")
+            ForEach(CaddieMemory.confidences, id: \.self) { Text(LocalizedStringKey($0)).tag($0) }
+        }
+    }
 }
 
 struct CaddieClubEditor: View {
@@ -393,17 +653,21 @@ struct CaddieClubEditor: View {
     @Environment(\.clubPalette) private var palette
     let club: CaddieMemory.Club?
     let save: (CaddieMemory.Club) throws -> Void
+    let existingClubs: Set<String>
     @State private var name = "driver"
     @State private var carry = ""
     @State private var unit = CaddieMemory.Unit.yards
     @State private var miss = ""
     @State private var confidence = ""
     @State private var failed = false
+    @FocusState private var enteringCarry: Bool
 
-    init(club: CaddieMemory.Club?, save: @escaping (CaddieMemory.Club) throws -> Void) {
+    init(club: CaddieMemory.Club?, existingClubs: Set<String> = [],
+         save: @escaping (CaddieMemory.Club) throws -> Void) {
         self.club = club
         self.save = save
-        _name = State(initialValue: club?.name ?? "driver")
+        self.existingClubs = existingClubs
+        _name = State(initialValue: club?.name ?? CaddieMemory.clubNames.first { !existingClubs.contains($0) } ?? "")
         _carry = State(initialValue: club.map { String($0.carry) } ?? "")
         _unit = State(initialValue: club?.unit ?? .yards)
         _miss = State(initialValue: club?.miss ?? "")
@@ -411,7 +675,7 @@ struct CaddieClubEditor: View {
     }
 
     private var entry: CaddieMemory.Club? {
-        guard let number = Int(carry) else { return nil }
+        guard let number = Int(carry), club != nil || !existingClubs.contains(name) else { return nil }
         return .init(name: name, carry: number, unit: unit, miss: miss.isEmpty ? nil : miss,
                      confidence: confidence.isEmpty ? nil : confidence)
     }
@@ -421,13 +685,16 @@ struct CaddieClubEditor: View {
             CaddieSection(title: "Golf bag") {
                 if club == nil {
                     CaddieChoice(title: "Club", selection: $name) { CaddieClubLabel(name: name) } choices: {
-                        ForEach(CaddieMemory.clubNames, id: \.self) { CaddieClubLabel(name: $0).tag($0) }
+                        ForEach(CaddieMemory.clubNames.filter { !existingClubs.contains($0) }, id: \.self) {
+                            CaddieClubLabel(name: $0).tag($0)
+                        }
                     }
                 } else {
                     CaddieClubLabel(name: name).font(palette.displayFont(.title2)).foregroundStyle(palette.accent)
                 }
                 CaddieField(title: "Usual carry (20–400)") {
-                    TextField("", text: $carry).monospacedDigit()
+                    TextField("", text: $carry).monospacedDigit().focused($enteringCarry)
+                        .accessibilityLabel("Usual carry (20–400)")
                         #if os(iOS)
                         .keyboardType(.numberPad)
                         #endif
@@ -438,33 +705,38 @@ struct CaddieClubEditor: View {
                     Text("yards").tag(CaddieMemory.Unit.yards)
                     Text("metres").tag(CaddieMemory.Unit.metres)
                 }
-                Divider()
-                CaddieChoice(title: "Typical miss (optional)", selection: $miss) {
-                    Text(LocalizedStringKey(miss.isEmpty ? "Not set" : miss))
-                } choices: {
-                    Text("Not set").tag("")
-                    ForEach(CaddieMemory.misses, id: \.self) { Text(LocalizedStringKey($0)).tag($0) }
+                if let club, unit != club.unit {
+                    Text("Enter a carry in the selected unit. The saved value is unchanged until you save.")
+                        .font(.footnote).foregroundStyle(palette.graphite)
                 }
-                Divider()
-                CaddieChoice(title: "Confidence (optional)", selection: $confidence) {
-                    Text(LocalizedStringKey(confidence.isEmpty ? "Not set" : confidence))
-                } choices: {
-                    Text("Not set").tag("")
-                    ForEach(CaddieMemory.confidences, id: \.self) { Text(LocalizedStringKey($0)).tag($0) }
+                DisclosureGroup("Details") {
+                    CaddieClubDetails(miss: $miss, confidence: $confidence)
                 }
+                .disclosureGroupStyle(CaddieDisclosureStyle())
             }
-            Text("Saving confirms this club’s values. Adding an existing club replaces its saved values.")
+            Text("Saving confirms only this club’s values. Other clubs are unchanged.")
                 .font(.subheadline).foregroundStyle(palette.graphite)
         }
         .navigationTitle(club == nil ? "Add club" : "Edit club")
+        .modifier(MemoryDraftGuard(changed: carry != (club.map { String($0.carry) } ?? "") ||
+            unit != (club?.unit ?? .yards) || miss != (club?.miss ?? "") || confidence != (club?.confidence ?? "")))
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
                 Button("Save") {
                     guard let entry else { return }
                     do { try save(entry); dismiss() } catch { failed = true }
                 }.disabled(entry == nil)
             }
+            #if os(iOS)
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") { enteringCarry = false }
+            }
+            #endif
+        }
+        .onChange(of: unit) {
+            if let club, unit == club.unit { carry = String(club.carry) }
+            else { carry = "" }
         }
         .alert("Couldn’t update golf memory", isPresented: $failed) { Button("OK", role: .cancel) {} }
     }
@@ -491,15 +763,18 @@ struct CaddieFactEditor: View {
 
     var body: some View {
         CaddiePage {
-            CaddieSection(title: "Goals & profile") {
+            CaddieSection(title: "Target & profile") {
                 if fact == nil {
-                    CaddieChoice(title: "Golf fact", selection: $key) { Text(LocalizedStringKey(key)) } choices: {
+                    CaddieChoice(title: "Golf fact", selection: $key) {
+                        Text(LocalizedStringKey(key == "goal" ? "Target" : key))
+                    } choices: {
                         ForEach((Array(CaddieMemory.factChoices.keys) + ["handicap"]).sorted(), id: \.self) {
-                            Text(LocalizedStringKey($0)).tag($0)
+                            Text(LocalizedStringKey($0 == "goal" ? "Target" : $0)).tag($0)
                         }
                     }
                 } else {
-                    Text(LocalizedStringKey(key)).font(palette.displayFont(.title2)).foregroundStyle(palette.accent)
+                    Text(LocalizedStringKey(key == "goal" ? "Target" : key))
+                        .font(palette.displayFont(.title2)).foregroundStyle(palette.accent)
                 }
                 Divider()
                 if key == "handicap" {
@@ -520,8 +795,8 @@ struct CaddieFactEditor: View {
             Text("Saving confirms this golf fact.").font(.subheadline).foregroundStyle(palette.graphite)
         }
         .navigationTitle(fact == nil ? "Add golf fact" : "Edit golf fact")
+        .modifier(MemoryDraftGuard(changed: key != (fact?.id ?? "goal") || value != (fact?.value ?? "break 90")))
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
                 Button("Save") {
                     do { try save(key, value); dismiss() } catch { failed = true }

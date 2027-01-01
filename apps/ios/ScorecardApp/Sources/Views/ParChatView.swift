@@ -3,26 +3,45 @@ import SwiftUI
 
 struct ParChatView: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.caddie) private var inheritedCaddie
     @AppStorage(Caddie.preferenceKey) private var defaultCaddie = Caddie.hound
     var showsClose = true
     var historyGolfer: String? = nil
     var courseHistoryName: String? = nil
-    @State private var selected: String?
+    @State private var historySelection: String?
     @State private var loaded = false
     @State private var failed = false
-    @State private var showingMyGame = false
 
     @ViewBuilder private var content: some View {
         if !appState.isEditingArchivedRound {
             if historyGolfer == nil, let round = appState.activeRound, appState.par == nil {
                 BringParView(round: round)
+            } else if loaded, historyGolfer == nil, appState.activeRound == nil, appState.needsGolferChoice {
+                CaddiePage {
+                    CaddieSection(title: "Choose a golfer") {
+                        ForEach(appState.golferNames, id: \.self) { name in
+                            Button { appState.selectGolfer(name) } label: {
+                                Text(verbatim: name).frame(maxWidth: .infinity, minHeight: GolfSpace.target, alignment: .leading)
+                            }
+                            Divider()
+                        }
+                        CaddieAction(title: "Guest · separate profile", symbol: "person") { appState.selectGolfer(nil) }
+                    }
+                }
+                .navigationTitle("Ask Caddie")
+                .toolbar {
+                    if showsClose {
+                        ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
+                    }
+                }
             } else if loaded {
                 chat
             } else {
                 ProgressView().onAppear {
                     do { try appState.chats.load() } catch { failed = true }
-                    selected = historyGolfer ?? appState.playerGroups.first?.name ?? appState.chats.golfers.compactMap { $0 }.sorted().first
+                    try? appState.coaching.load()
+                    historySelection = historyGolfer
                     loaded = true
                 }
             }
@@ -38,32 +57,34 @@ struct ParChatView: View {
         .preference(key: ClubTabsHidden.self, value: true)
         .toolbar(.hidden, for: .tabBar)
         .environment(\.caddie, historyGolfer == nil ? inheritedCaddie : defaultCaddie)
-        .toolbar {
-            if !appState.isEditingArchivedRound, historyGolfer == nil,
-               appState.activeRound != nil, appState.par == nil {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("My Game") { showingMyGame = true }
-                }
+    }
+
+    @ViewBuilder private var chat: some View {
+        let round = historyGolfer == nil ? appState.activeRound : nil
+        if let round {
+            if let slot = appState.par?.options.slot, round.enabledPlayerSlots.contains(slot) {
+                conversation(round: round, slot: slot)
+            } else {
+                ContentUnavailableView("Choose a golfer", systemImage: "person.crop.circle.badge.questionmark")
             }
-        }
-        .sheet(isPresented: $showingMyGame) {
-            NavigationStack {
-                MyGameView(golfer: appState.activeRound.map { $0.players[$0.currentPlayer].name })
-            }
+        } else {
+            conversation(round: nil, slot: 0)
         }
     }
 
-    private var chat: some View {
-        let round = historyGolfer == nil ? appState.activeRound : nil
-        let slot = appState.par?.options.slot ?? 0
-        let golfer = round?.players[slot].name ?? selected
+    private func conversation(round: GolfRound?, slot: Int) -> some View {
+        let selection = historyGolfer == nil
+            ? Binding(get: { appState.selectedGolfer }, set: { appState.selectGolfer($0) }) : $historySelection
+        let golfer = round?.players[slot].name ?? selection.wrappedValue
         let history = appState.playerGroups.first { $0.name == golfer }
         let scope = ParChat.Scope(golfer: golfer, roundID: round == nil ? nil : appState.par?.id,
                                   course: round?.courseName ?? courseHistoryName,
                                   hole: round.map { $0.courseHoleNumber(for: $0.currentHole) }, holePar: round?.currentPar)
-        return ParConversation(round: round, slot: slot, history: history, scope: scope, selected: $selected,
-                               showsClose: showsClose, historyCourseName: courseHistoryName)
+        return ParConversation(round: round, slot: slot, history: history, scope: scope, selected: selection,
+                               showsClose: showsClose, historyCourseName: courseHistoryName,
+                               followsSharedGolfer: historyGolfer == nil)
             .id(scope)
+            .id(golfer.map { Data($0.utf8) })
             .navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -78,6 +99,7 @@ struct CaddieRoundReviewView: View {
     @State private var caddie: Caddie
     @State private var loaded = false
     @State private var failed = false
+    @State private var openedReviews: Set<String> = []
 
     init(entry: ArchivedRoundEntry, playerSlot: Int? = nil, caddie: Caddie = .preferred(), showsClose: Bool = false) {
         self.requestedEntry = entry
@@ -97,7 +119,7 @@ struct CaddieRoundReviewView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if let entry, slots.count > 1 {
+            if loaded, let entry, !slots.isEmpty, slot == nil {
                 Picker("Golfer", selection: $slot) {
                     Text("Choose a golfer").tag(Int?.none)
                     ForEach(slots, id: \.self) { index in
@@ -113,8 +135,14 @@ struct CaddieRoundReviewView: View {
                                           reviewID: CaddieRoundReview.reviewID(for: entry, slot: slot))
                 ParConversation(round: nil, slot: slot, history: nil, scope: scope,
                                 selected: .constant(scope.golfer), showsClose: showsClose,
-                                review: review, reviewEntry: entry, caddieSelection: $caddie)
+                                review: review, reviewEntry: entry, caddieSelection: $caddie,
+                                reviewPlayerSelection: slots.count > 1 ? $slot : nil)
                     .id(scope)
+                    .onAppear {
+                        if let id = scope.reviewID, openedReviews.insert(id).inserted {
+                            appState.markRoundOpened(entry, slot: slot)
+                        }
+                    }
             } else if loaded {
                 ContentUnavailableView(slots.isEmpty ? "No scored holes to review" : "Choose a golfer",
                                        systemImage: slots.isEmpty ? "list.bullet.clipboard" : "person.crop.circle.badge.questionmark",
@@ -130,27 +158,38 @@ struct CaddieRoundReviewView: View {
         }
         .environment(\.caddie, caddie)
         .clubPage(palette)
-        .navigationTitle("Review Round")
+        .navigationTitle("Review round")
         .navigationBarTitleDisplayMode(.inline)
         .preference(key: ClubTabsHidden.self, value: true)
         .toolbar(.hidden, for: .tabBar)
         .onAppear {
             guard !loaded else { return }
             do { try appState.chats.load() } catch { failed = true }
-            if let slot, !slots.contains(slot) { self.slot = nil }
-            if slot == nil, slots.count == 1 { slot = slots[0] }
+            if let slot {
+                if !slots.contains(slot) { self.slot = nil }
+            } else if slots.count == 1 {
+                slot = slots.first
+            } else if let golfer = appState.selectedGolfer, let entry {
+                slot = GolferSelectionPolicy.scoredSlot(in: entry, golfer: golfer)
+            }
             loaded = true
         }
         .onChange(of: slots) {
             if let slot, !slots.contains(slot) { self.slot = nil }
-            if slots.count == 1 { slot = slots.first }
         }
         .alert("Couldn’t load saved chats", isPresented: $failed) { Button("OK", role: .cancel) {} }
     }
 }
 
+private extension ParChat {
+    func displayTitle(locale: Locale) -> String {
+        hasDefaultReviewTitle ? String(localized: "Review round", locale: locale) : title
+    }
+}
+
 struct ParChatRow: View {
     @Environment(\.clubPalette) private var palette
+    @Environment(\.locale) private var locale
     let chat: ParChat
 
     var body: some View {
@@ -160,7 +199,8 @@ struct ParChatRow: View {
                     Image(systemName: "pin.fill").font(.caption).foregroundStyle(palette.saddle)
                         .accessibilityLabel("Pinned")
                 }
-                Text(chat.title).font(.headline).foregroundStyle(palette.ink).lineLimit(2)
+                Text(verbatim: chat.displayTitle(locale: locale))
+                    .font(.headline).foregroundStyle(palette.ink).lineLimit(2)
                 Spacer(minLength: 6)
                 Text(chat.updated, format: .dateTime.month(.abbreviated).day())
                     .font(.caption).layoutPriority(1)
@@ -175,7 +215,7 @@ struct ParChatRow: View {
             }
             if let last = chat.turns.last {
                 Text(verbatim: last.answer.map { ParMarkdown($0).plainText.replacingOccurrences(of: "\n", with: " · ") }
-                     ?? last.question)
+                     ?? last.label(reviewCourse: chat.origin.reviewID == nil ? nil : chat.origin.course, locale: locale))
                     .font(.subheadline).lineLimit(1)
             }
         }
@@ -187,6 +227,7 @@ struct ParChatRow: View {
 
 struct ParHistoryView: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.locale) private var locale
     @Environment(\.clubPalette) private var palette
     @Environment(\.dismiss) private var dismiss
     let scope: ParChat.Scope
@@ -217,14 +258,14 @@ struct ParHistoryView: View {
                             update(copy)
                         }
                         Button("Rename", systemImage: "pencil") {
-                            title = chat.title
+                            title = chat.displayTitle(locale: locale)
                             rename = chat
                         }
                         Button("Delete", systemImage: "trash", role: .destructive) { deleting = chat }
                     } label: {
                         Image(systemName: "ellipsis").frame(width: 44, height: 44)
                     }
-                    .accessibilityLabel("Actions for \(chat.title)")
+                    .accessibilityLabel("Actions for \(chat.displayTitle(locale: locale))")
                 }
                 .listRowBackground(palette.stock)
             }
@@ -255,7 +296,7 @@ struct ParHistoryView: View {
                 } catch { failed = true }
             }
         } message: { chat in
-            Text("“\(chat.title)” will be removed from this device. This can’t be undone.")
+            Text("“\(chat.displayTitle(locale: locale))” will be removed from this device. This can’t be undone.")
         }
         .alert("Couldn’t update this chat", isPresented: $failed) { Button("OK", role: .cancel) {} }
     }
@@ -391,24 +432,14 @@ struct ParTranscript: View {
     var retryID: UUID?
     var retry: ((UUID) -> Void)?
     var saveCoaching: ((ParChat.Turn) -> Void)?
+    var reviewCourse: String? = nil
 
     var body: some View {
         LazyVStack(alignment: .leading, spacing: 30) {
             ForEach(turns) { turn in
                 let streaming = waiting && turn.id == turns.last?.id && !partial.isEmpty
                 let awaiting = waiting && turn.id == turns.last?.id && partial.isEmpty && turn.answer == nil
-                VStack(alignment: .trailing, spacing: 5) {
-                    if let hole = turn.hole {
-                        Text("Hole \(hole)").font(.caption).foregroundStyle(palette.graphite)
-                    }
-                    Text(verbatim: turn.question)
-                        .textSelection(.enabled)
-                        .padding(.horizontal, 16).padding(.vertical, 12)
-                        .foregroundStyle(palette.ink)
-                        .background(palette.wash, in: RoundedRectangle(cornerRadius: 22))
-                }
-                .padding(.leading, 34)
-                .frame(maxWidth: .infinity, alignment: .trailing)
+                CaddieUserBubble(turn: turn, reviewCourse: reviewCourse)
                 if turn.answer != nil || streaming || awaiting {
                     VStack(alignment: .leading, spacing: 9) {
                         HStack(spacing: 8) {
@@ -493,6 +524,8 @@ private struct ParConversation: View {
     let reviewEntry: ArchivedRoundEntry?
     let caddieSelection: Binding<Caddie>?
     let historyCourseName: String?
+    let followsSharedGolfer: Bool
+    let reviewPlayerSelection: Binding<Int?>?
     @Binding var selected: String?
     @State private var conversation: ParChat?
     @State private var pending: Task<Void, Never>?
@@ -504,13 +537,13 @@ private struct ParConversation: View {
     @State private var draft = ""
     @State private var browsing = false
     @State private var failed = false
-    @State private var memoryFailure = false
     @State private var settings = false
     @State private var needsConnection = false
     @State private var homeSpeech = false
     @State private var reviewingMemory = false
     @State private var showingMyGame = false
     @State private var summaryConsent = false
+    @State private var swingConsent: SwingCueMemory.Permission?
     @State private var consentGolfer: String?
     @State private var consentConnection: ParConnection?
     private var consentDestination: String? { consentConnection?.endpoint }
@@ -528,12 +561,14 @@ private struct ParConversation: View {
     @State private var comparison: CaddieRoundComparison?
     @State private var snapshotRevision: UUID?
     @State private var coachingRevision: UUID?
+    @State private var reviewOptions = false
     @FocusState private var typing: Bool
 
     init(round: GolfRound?, slot: Int, history: PlayerHistoryGroup?, scope: ParChat.Scope,
          selected: Binding<String?>, showsClose: Bool, review: CaddieRoundReview? = nil,
          reviewEntry: ArchivedRoundEntry? = nil, caddieSelection: Binding<Caddie>? = nil,
-         historyCourseName: String? = nil) {
+         historyCourseName: String? = nil, followsSharedGolfer: Bool = false,
+         reviewPlayerSelection: Binding<Int?>? = nil) {
         self.round = round
         self.slot = slot
         self.history = history
@@ -543,6 +578,8 @@ private struct ParConversation: View {
         self.reviewEntry = reviewEntry
         self.caddieSelection = caddieSelection
         self.historyCourseName = historyCourseName
+        self.followsSharedGolfer = followsSharedGolfer
+        self.reviewPlayerSelection = reviewPlayerSelection
         _selected = selected
     }
 
@@ -553,6 +590,27 @@ private struct ParConversation: View {
     }
     private var performanceProfile: GolfPerformanceProfile? {
         review == nil ? appState.performanceProfile(for: scope.golfer) : nil
+    }
+
+    private var ambiguousGolfer: Bool {
+        guard let card = round ?? reviewEntry?.round else { return false }
+        guard let name = scope.golfer else { return true }
+        return GolferSelectionPolicy.uniqueSlot(in: card, golfer: name) != slot
+    }
+
+    private var allowsSwingMemory: Bool { review == nil && !ambiguousGolfer }
+
+    private var currentSwingPermission: SwingCueMemory.Permission? {
+        guard allowsSwingMemory, currentScopeIsValid else { return nil }
+        return appState.swingThoughts.memory(for: scope.golfer).permission(in: scope, destination: consentDestination)
+    }
+
+    private func swingSharing(_ displayed: SwingCueMemory) -> Binding<Bool> {
+        let offered = displayed.permission(in: scope, destination: consentDestination)
+        return Binding(get: { swingConsent != nil && swingConsent == currentSwingPermission }, set: { enabled in
+            stop()
+            swingConsent = enabled && offered == currentSwingPermission ? offered : nil
+        })
     }
     private func refreshEvidence() {
         snapshotRevision = appState.evidenceRevision
@@ -570,10 +628,25 @@ private struct ParConversation: View {
     }
     private var currentReviewIsValid: Bool {
         guard let reviewEntry else { return true }
+        if let reviewPlayerSelection, reviewPlayerSelection.wrappedValue != slot { return false }
         return appState.archivedRounds.contains {
             $0.filename == reviewEntry.filename &&
                 CaddieRoundReview.reviewID(for: $0, slot: slot) == scope.reviewID
         }
+    }
+
+    private func saveCoaching(_ turn: ParChat.Turn) {
+        stop()
+        let title: String
+        if let course = reviewEntry?.round.courseName, !course.isEmpty, course.count <= 48 {
+            title = String(localized: "Practice after \(course)", locale: locale)
+        } else if review != nil || turn.question.count > 70 {
+            title = String(localized: "My practice priority", locale: locale)
+        } else {
+            title = ClubL10n.text(turn.question, locale: locale)
+        }
+        savingCoaching = CoachingPlan(title: title, recommendation: turn.answer ?? "",
+                                     caddie: turn.caddie, sourceTurn: turn.id)
     }
 
     var body: some View {
@@ -608,14 +681,8 @@ private struct ParConversation: View {
                         ParTranscript(turns: conversation.turns, waiting: pending != nil,
                                       partial: partial, interrupted: interrupted,
                                       retryID: retryableTurn?.id, retry: retry,
-                                      saveCoaching: { turn in
-                                          stop()
-                                          savingCoaching = CoachingPlan(
-                                              title: turn.question, recommendation: turn.answer ?? "",
-                                              caddie: turn.caddie, sourceTurn: turn.id
-                                          )
-                                      })
-                    } else {
+                                      saveCoaching: saveCoaching, reviewCourse: reviewEntry?.round.courseName)
+                    } else if review == nil {
                         welcome
                     }
                     Color.clear.frame(height: 1).id("end")
@@ -706,7 +773,9 @@ private struct ParConversation: View {
             }
         }
         .sheet(isPresented: $showingMyGame) {
-            NavigationStack { MyGameView(golfer: scope.golfer) }
+            NavigationStack {
+                MyGameView(golfer: ambiguousGolfer ? nil : scope.golfer, needsChoice: ambiguousGolfer)
+            }
         }
         .sheet(item: $savingCoaching) { plan in
             NavigationStack { CoachingPlanEditor(golfer: scope.golfer, plan: plan) }
@@ -721,13 +790,17 @@ private struct ParConversation: View {
             }
         }
         .sheet(isPresented: $reviewingMemory) {
-            let memory = appState.chats.memory(for: scope.golfer)
+            let memory = allowsSwingMemory ? appState.golfMemory(for: scope.golfer) : appState.chats.memory(for: scope.golfer)
             NavigationStack {
                 CaddieMemoryReview(
                     golfer: scope.golfer ?? String(localized: "Guest · separate profile", locale: locale),
                     memory: memory,
                     summary: memory.onlineSummary,
                     destination: consentDestination,
+                    swing: allowsSwingMemory ? SwingMemorySection(
+                        golfer: scope.golfer, store: appState.swingThoughts,
+                        sharing: consentDestination == nil ? nil : swingSharing(memory.swing)
+                    ) : nil,
                     performanceRoundCount: review == nil ? performanceProfile?.roundCount ?? 0 : nil,
                     performancePreview: performanceProfile?.summary(for: "") ?? "",
                     onlinePerformance: Binding(
@@ -739,23 +812,15 @@ private struct ParConversation: View {
                         set: { summaryConsent = $0; consentGolfer = scope.golfer }
                     ),
                     clear: {
-                        do {
-                            try appState.chats.clearMemory(for: scope.golfer)
-                            summaryConsent = false
-                        } catch {
-                            memoryFailure = true
-                            failed = true
-                        }
+                        swingConsent = nil
+                        summaryConsent = false
+                        if allowsSwingMemory { try appState.clearGolfMemory(for: scope.golfer) }
+                        else { try appState.chats.clearMemory(for: scope.golfer) }
                     },
                     saveClub: { try appState.chats.saveClub($0, for: scope.golfer) },
                     saveFact: { _ = try appState.chats.saveFact($0, value: $1, for: scope.golfer) },
                     forget: { try appState.chats.forgetFact($0, for: scope.golfer) }
                 )
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") { reviewingMemory = false }
-                    }
-                }
             }
         }
         .sheet(isPresented: $browsing) {
@@ -768,7 +833,7 @@ private struct ParConversation: View {
                 }
             }
         }
-        .alert(memoryFailure ? "Couldn’t clear golf memory" : "Couldn’t save this conversation", isPresented: $failed) {
+        .alert("Couldn’t save this conversation", isPresented: $failed) {
             Button("OK", role: .cancel) {}
         }
         .alert("Connect your Caddie bridge", isPresented: $needsConnection) {
@@ -799,11 +864,17 @@ private struct ParConversation: View {
             refreshEvidence()
         }
         .onChange(of: scope.golfer) { stop(); revokeSharing(); savingCoaching = nil }
+        .onChange(of: appState.swingThoughts.revision) {
+            if let swingConsent, swingConsent != currentSwingPermission {
+                stop()
+                self.swingConsent = nil
+            }
+        }
         .onChange(of: appState.coaching.revision) {
             if coachingConsent { stop(); coachingConsent = false }
             refreshCoaching()
         }
-        .onChange(of: caddie) { stop() }
+        .onChange(of: caddie) { stop(); swingConsent = nil }
         .onChange(of: appState.evidenceRevision) {
             if review != nil || performanceConsent || coachingConsent { stop() }
             comparisonConsent = false
@@ -827,6 +898,7 @@ private struct ParConversation: View {
                 ForEach(Caddie.allCases, id: \.self) { option in
                     Button {
                         stop()
+                        swingConsent = nil
                         if let caddieSelection { caddieSelection.wrappedValue = option }
                         else { defaultCaddie = option }
                     } label: {
@@ -853,6 +925,7 @@ private struct ParConversation: View {
     private func refreshDestination() {
         let connection = ParConnection.load()
         if connection != consentConnection {
+            stop()
             revokeSharing()
             consentConnection = connection
         }
@@ -863,10 +936,46 @@ private struct ParConversation: View {
             VStack(alignment: .leading, spacing: 14) {
                 CaddieReviewHeader(entry: reviewEntry, slot: slot)
                 if let comparison {
-                    CaddieRoundComparisonPanel(evidence: comparison, consent: $comparisonConsent,
-                                               destination: consentDestination)
-                        .onChange(of: comparisonConsent) { stop() }
+                    CaddieLocalComparison(evidence: comparison)
                 }
+                if conversation == nil, let review {
+                    Button("Ask Caddie", systemImage: "bubble.left.and.bubble.right") { send(review.question) }
+                        .buttonStyle(.borderedProminent).tint(palette.accent).frame(minHeight: 44)
+                        .disabled(voice.listening || voice.requesting || voice.finishing)
+                    Text("Nothing is sent until you ask. You can also type a question about this card.")
+                        .font(.footnote).foregroundStyle(palette.graphite)
+                }
+                DisclosureGroup("Change", isExpanded: $reviewOptions) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text("Follow-ups use this saved card, not a live round. Names, course, date and raw scorecards are not added.")
+                            .font(.footnote).foregroundStyle(palette.graphite)
+                        if let reviewPlayerSelection {
+                            CaddieChoice(title: "Golfer", selection: reviewPlayerSelection) {
+                                Text(verbatim: reviewEntry.round.players[slot].name)
+                            } choices: {
+                                ForEach(reviewEntry.round.enabledPlayerSlots.filter {
+                                    CaddieRoundReview(round: reviewEntry.round, slot: $0) != nil
+                                }, id: \.self) { index in
+                                    Text("\(index + 1) · \(reviewEntry.round.players[index].name)").tag(Optional(index))
+                                }
+                            }
+                        }
+                        if let comparison {
+                            CaddieRoundComparisonPanel(evidence: comparison, consent: $comparisonConsent,
+                                                       destination: consentDestination, showsSummary: false)
+                                .onChange(of: comparisonConsent) { stop() }
+                        }
+                        CaddieToggle(title: "Share golf summary online", isOn: Binding(
+                            get: { summaryConsent && consentGolfer == scope.golfer },
+                            set: { stop(); consentGolfer = scope.golfer; summaryConsent = $0 }
+                        )).disabled(consentDestination == nil)
+                        Text("Memory is independent of comparisons and off by default. Only saved carries and profile facts, not names or transcripts, are added.")
+                            .font(.footnote).foregroundStyle(palette.graphite)
+                        Button("Preview online summary") { stop(); refreshDestination(); reviewingMemory = true }
+                    }
+                    .padding(.top, 10)
+                }
+                .disclosureGroupStyle(CaddieDisclosureStyle())
             }
             .id("start")
         } else if let round {
@@ -881,17 +990,31 @@ private struct ParConversation: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading).padding().clubCover(palette).id("start")
         } else {
-            let golfers = Set(appState.playerGroups.map(\.name)).union(appState.chats.golfers.compactMap { $0 })
-                .union(appState.coaching.namedGolfers)
+            let golfers = appState.golferNames
             HStack {
                 Menu {
-                    ForEach(golfers.sorted(), id: \.self) { name in
-                        Button(name) {
+                    if followsSharedGolfer, let golfer = scope.golfer, golfer != appState.meGolfer {
+                        Button("This is me", systemImage: "person.crop.circle.badge.checkmark") {
+                            appState.rememberGolfer(golfer)
+                        }
+                        Divider()
+                    }
+                    ForEach(golfers, id: \.self) { name in
+                        Button {
                             stop()
+                            revokeSharing()
                             selected = name
+                        } label: {
+                            if name == appState.meGolfer {
+                                Text("\(name) · \(Text("Me"))")
+                            } else {
+                                Text(verbatim: name)
+                            }
                         }
                     }
-                    Button("Guest · separate profile") { stop(); selected = nil }
+                    Button("Guest · separate profile") {
+                        stop(); revokeSharing(); selected = nil
+                    }
                 } label: {
                     Label(scope.golfer ?? String(localized: "Guest · separate profile", locale: locale), systemImage: "person.circle")
                 }
@@ -912,24 +1035,15 @@ private struct ParConversation: View {
 
     private var welcome: some View {
         VStack(alignment: .leading, spacing: 24) {
-            if review == nil {
-                CaddieChatWelcome(portrait: caddie.portrait(in: palette.theme), name: caddie.rawValue,
-                                  accent: palette.accent)
-            }
+            CaddieChatWelcome(portrait: caddie.portrait(in: palette.theme), name: caddie.rawValue,
+                              accent: palette.accent)
             suggestions
         }
     }
 
     private var suggestions: some View {
         VStack(alignment: .leading, spacing: 9) {
-            if let review {
-                Button("Ask Caddie to summarize", systemImage: "bubble.left.and.bubble.right") {
-                    send(review.question)
-                }
-                .frame(minHeight: 44)
-                Text("Nothing is sent until you ask. You can also type a question about this card.")
-                    .font(.footnote).foregroundStyle(palette.graphite)
-            } else if round != nil {
+            if round != nil {
                 prompt("How should I play this hole?")
                 prompt("What’s my score?")
                 prompt("What does my saved history show about this hole?")
@@ -961,10 +1075,8 @@ private struct ParConversation: View {
                     .buttonStyle(.plain)
                 }
             }
-            if review == nil {
-                Text("Caddie uses your scorecard, not GPS. Share a measured target and your usual carries for club advice.")
-                    .font(.footnote).foregroundStyle(palette.graphite)
-            }
+            Text("Caddie uses your scorecard, not GPS. Share a measured target and your usual carries for club advice.")
+                .font(.footnote).foregroundStyle(palette.graphite)
         }
     }
 
@@ -983,6 +1095,19 @@ private struct ParConversation: View {
 
     private var composer: some View {
         VStack(spacing: 8) {
+            if review != nil {
+                CaddieReviewSharing(destination: consentDestination,
+                                    comparisons: comparisonConsent && (comparison?.baselineCards ?? 0) > 0,
+                                    memory: summaryConsent && consentGolfer == scope.golfer && !failed)
+            } else if allowsSwingMemory, !draft.isEmpty, draft.unicodeScalars.count <= 2000 {
+                let cues = appState.golfMemory(for: scope.golfer).swing.localCues(for: draft)
+                if !cues.isEmpty {
+                    DisclosureGroup("My cues on this device") {
+                        Text(verbatim: cues.joined(separator: "\n"))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }.font(.subheadline).disclosureGroupStyle(CaddieDisclosureStyle())
+                }
+            }
             if let notice = voice.notice {
                 Text(ClubL10n.text(notice, locale: locale)).font(.footnote).foregroundStyle(palette.graphite)
             }
@@ -1036,6 +1161,7 @@ private struct ParConversation: View {
     }
 
     private func revokeSharing() {
+        swingConsent = nil
         coachingConsent = false
         coachingGolfer = nil
         summaryConsent = false
@@ -1072,18 +1198,20 @@ private struct ParConversation: View {
         conversation = chat
         do { try appState.chats.save(chat) }
         catch {
-            memoryFailure = false
             failed = true
         }
     }
 
     private func send(_ input: String) {
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, text.unicodeScalars.count <= 2000, currentReviewIsValid, pending == nil,
+        guard !text.isEmpty, text.unicodeScalars.count <= 2000, currentScopeIsValid, pending == nil,
               !voice.listening, !voice.requesting, !voice.finishing else { return }
+        let isReviewPrompt = review?.question == text
         guard let connection = ParConnection.load(),
+              connection == consentConnection,
               let service = ParChatService(endpoint: connection.endpoint, token: connection.token) else {
-            draft = input
+            refreshDestination()
+            if !isReviewPrompt { draft = input }
             typing = false
             needsConnection = true
             return
@@ -1092,9 +1220,15 @@ private struct ParConversation: View {
         typing = false
         draft = ""
         var active = conversation
-        refreshDestination()
-        if active == nil { active = ParChat(question: text, scope: scope, caddie: caddie, reviewComparison: comparisonConsent) }
-        else { active?.ask(text, in: scope, caddie: caddie, reviewComparison: comparisonConsent) }
+        let displayQuestion = isReviewPrompt
+            ? reviewEntry.map { String(localized: "Review my round at \($0.round.courseName)", locale: locale) } : nil
+        if active == nil {
+            active = ParChat(question: text, scope: scope, caddie: caddie,
+                             reviewComparison: comparisonConsent, displayQuestion: displayQuestion)
+        } else {
+            active?.ask(text, in: scope, caddie: caddie, reviewComparison: comparisonConsent,
+                        displayQuestion: displayQuestion)
+        }
         guard let chat = active, let turn = chat.turns.last else { return }
         keep(chat)
         request(chat, turn: turn, connection: connection, service: service)
@@ -1107,11 +1241,13 @@ private struct ParConversation: View {
     }
 
     private func retry(_ id: UUID) {
-        guard currentReviewIsValid, pending == nil, !voice.listening, !voice.requesting, !voice.finishing,
+        guard currentScopeIsValid, pending == nil, !voice.listening, !voice.requesting, !voice.finishing,
               let chat = conversation, let turn = retryableTurn, turn.id == id else { return }
         guard let connection = ParConnection.load(),
+              connection == consentConnection,
               let service = ParChatService(endpoint: connection.endpoint, token: connection.token) else {
-            if draft.isEmpty { draft = turn.question }
+            refreshDestination()
+            if draft.isEmpty, turn.question != review?.question { draft = turn.question }
             typing = false
             needsConnection = true
             return
@@ -1125,9 +1261,11 @@ private struct ParConversation: View {
     private func request(_ chat: ParChat, turn: ParChat.Turn, connection: ParConnection, service: ParChatService) {
         interrupted = nil
         partial = ""
-        let memory = appState.chats.memory(for: scope.golfer)
+        let memory = allowsSwingMemory ? appState.golfMemory(for: scope.golfer) : appState.chats.memory(for: scope.golfer)
         let past = scope.roundID == nil && chat.origin.roundID != nil
         refreshDestination()
+        let grant = swingConsent
+        let swing = memory.swing.context(for: turn.question, in: scope, destination: consentDestination, permission: grant)
         let sharesComparison = comparisonConsent && consentDestination == connection.endpoint && (comparison?.baselineCards ?? 0) > 0
         let advice = ParAdvice(round: round, slot: slot)
         let liveContext = round == nil ? nil : advice.context
@@ -1147,14 +1285,14 @@ private struct ParConversation: View {
                        ?? advice.context(
                         caddie: turn.caddie ?? caddie, memory: consent ? memory : nil,
                         performance: sharesPerformance ? performanceProfile : nil,
-                        question: turn.question, pastRound: past, courseName: selectedCourse)
+                        question: turn.question, pastRound: past, courseName: selectedCourse, swing: swing)
         let tools = CaddieGolfTools(caddie: turn.caddie ?? caddie, question: turn.question,
                                    memory: consent ? memory : nil,
                                    performance: sharesPerformance ? performanceProfile : nil,
                                    round: round, slot: slot, review: review,
                                    comparison: sharesComparison ? comparison : nil,
-                                   courseName: selectedCourse, coaching: sharesCoaching ? coachingProgress : nil,
-                                   pastRound: past)
+                                   courseName: review == nil ? selectedCourse : nil, coaching: sharesCoaching ? coachingProgress : nil,
+                                   pastRound: past, swing: swing)
         requestCaddie = caddie
         pending = Task {
             let config = URLSessionConfiguration.ephemeral
@@ -1164,10 +1302,10 @@ private struct ParConversation: View {
             config.httpCookieStorage = nil
             let session = URLSession(configuration: config)
             defer { session.invalidateAndCancel() }
-            let reply = await service.reply(messages: request, context: context, session: session,
-                                            tools: tools, toolContext: tools.context, authorized: {
+            let authorized: @MainActor @Sendable () -> Bool = {
                 accepts(turn.id) && conversation?.id == chat.id &&
                     ParConnection.load() == connection && consentConnection == connection &&
+                    grant == swingConsent && (swing == nil || grant == currentSwingPermission) &&
                     (!(sharesPerformance || sharesCoaching || review != nil) || currentEvidence == appState.evidenceRevision) &&
                     consent == (summaryConsent && consentGolfer == scope.golfer &&
                         consentDestination == connection.endpoint && !failed) &&
@@ -1179,17 +1317,19 @@ private struct ParConversation: View {
                     sharesComparison == (comparisonConsent && consentDestination == connection.endpoint &&
                         (comparison?.baselineCards ?? 0) > 0) &&
                     (round == nil || appState.activeRound == round)
-            }) { snapshot in
+            }
+            let reply = await service.reply(messages: request, context: context, session: session,
+                                            tools: tools, toolContext: tools.context, authorized: authorized) { snapshot in
                 if accepts(turn.id) { partial = snapshot }
             }
             guard !Task.isCancelled, conversation?.turns.last?.id == turn.id else { return }
-            let current = accepts(turn.id)
+            let current = authorized()
             pending = nil
             partial = ""
             guard current else { return }
             if let reply {
                 answer(reply, turnID: turn.id, endpoint: connection.endpoint, reviewComparison: sharesComparison,
-                       sharedGolfEvidence: consent || sharesPerformance || sharesComparison || sharesCoaching,
+                       sharedGolfEvidence: swing != nil || consent || sharesPerformance || sharesComparison || sharesCoaching,
                        liveContext: liveContext)
             } else {
                 interrupted = turn.id
@@ -1197,12 +1337,22 @@ private struct ParConversation: View {
         }
     }
 
+    private var currentScopeIsValid: Bool {
+        if review != nil { return currentReviewIsValid }
+        if let round {
+            guard let name = scope.golfer else { return false }
+            return appState.par?.id == scope.roundID && appState.par?.options.slot == slot &&
+                appState.activeRound == round && round.enabledPlayerSlots.contains(slot) &&
+                round.players[slot].name.utf8.elementsEqual(name.utf8)
+        }
+        return selected.map { Data($0.utf8) } == scope.golfer.map { Data($0.utf8) } &&
+            (!followsSharedGolfer || (!appState.needsGolferChoice && appState.activeRound == nil))
+    }
+
     private func accepts(_ turnID: UUID) -> Bool {
-        !Task.isCancelled && currentReviewIsValid && pending != nil && requestCaddie == caddie && scene == .active &&
-            !browsing && !settings && !reviewingMemory &&
-            conversation?.turns.last?.id == turnID &&
-            (review != nil || (round == nil ? selected == scope.golfer :
-                appState.par?.id == scope.roundID && appState.activeRound?.currentHole == round?.currentHole))
+        !Task.isCancelled && currentScopeIsValid && pending != nil && requestCaddie == caddie && scene == .active &&
+            !browsing && !settings && !reviewingMemory && !showingMyGame &&
+            conversation?.turns.last?.id == turnID
     }
 
     private func answer(_ text: String, turnID: UUID, endpoint: String, reviewComparison: Bool,

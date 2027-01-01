@@ -12,6 +12,8 @@ final class AppState {
     let store: GolfLocalStore
     let voice = ParVoice()
     var chats: ParChatHistory
+    let swingThoughts: SwingThoughtStore
+    let swingVideos: SwingVideoStore
     var coaching: CaddieCoachingStore
     private let parStore: ParRoundStore
     private(set) var par: ParRound?
@@ -32,15 +34,99 @@ final class AppState {
     private var evidenceDay: UInt16?
     var lastError: String?
     var locale = ClubLanguage.system.locale()
+    private static let preferencesKey = "clubhouse.myGame.identity.v1"
+    private var myGamePreferences: GolferPreferences {
+        didSet {
+            if oldValue.me != myGamePreferences.me || oldValue.receipts != myGamePreferences.receipts {
+                saveMyGamePreferences()
+            }
+        }
+    }
+    private let myGamePreferencesURL: URL
+    private let identityDefaults: UserDefaults?
+
+    enum MyGameHomeAction { case scan, round }
+    struct MyGameHomeRequest: Identifiable {
+        let id = UUID()
+        let action: MyGameHomeAction
+    }
+    var myGameHomeRequest: MyGameHomeRequest?
+
+    var golferNames: [String] {
+        var names = Set(playerGroups.map(\.name))
+        if let round = activeRound, !isEditingArchivedRound {
+            names.formUnion(round.enabledPlayerSlots.map { round.players[$0].name })
+        }
+        names.formUnion(coaching.namedGolfers)
+        names.formUnion(swingThoughts.namedGolfers)
+        names.formUnion(swingVideos.namedGolfers)
+        names.formUnion(chats.golfers.compactMap { $0 })
+        return names
+            .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            .sorted()
+    }
+
+    var meGolfer: String? { myGamePreferences.me }
+    private var golferChoice: GolferSessionChoice {
+        let live = isEditingArchivedRound ? nil : activeRound.flatMap {
+            GolferSelectionPolicy.liveGolfer(in: $0, caddieSlot: par?.options.slot)
+        }
+        if !isEditingArchivedRound, activeRound != nil, live == nil,
+           myGamePreferences.session == .unresolved, meGolfer == nil { return .unresolved }
+        return GolferSelectionPolicy.resolve(session: myGamePreferences.session, live: live, me: meGolfer, names: golferNames)
+    }
+    var selectedGolfer: String? {
+        if case .named(let name) = golferChoice { return name }
+        return nil
+    }
+    var needsGolferChoice: Bool { golferChoice == .unresolved }
+
+    func selectGolfer(_ name: String?) { myGamePreferences.select(name) }
+    func rememberGolfer(_ name: String?) { myGamePreferences.remember(name) }
+    func latestRound(for golfer: String) -> (entry: ArchivedRoundEntry, slot: Int)? {
+        GolferSelectionPolicy.latestRound(for: golfer, entries: archivedRounds)
+    }
+    func newX4Round(for golfer: String) -> (entry: ArchivedRoundEntry, slot: Int)? {
+        myGamePreferences.receipts.pending(for: golfer, entries: archivedRounds)
+    }
+    func markRoundOpened(_ entry: ArchivedRoundEntry, slot: Int) {
+        myGamePreferences.receipts.opened(entry, slot: slot)
+    }
+    func requestMyGameScan() { myGameHomeRequest = MyGameHomeRequest(action: .scan) }
+    func requestMyGameRound() { myGameHomeRequest = MyGameHomeRequest(action: .round) }
+
+    private func saveMyGamePreferences() {
+        guard let data = try? JSONEncoder().encode(myGamePreferences) else { return }
+        if let identityDefaults {
+            identityDefaults.set(data, forKey: Self.preferencesKey)
+        } else {
+            do {
+                try FileManager.default.createDirectory(at: myGamePreferencesURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try data.write(to: myGamePreferencesURL, options: .atomic)
+            } catch { lastError = error.localizedDescription }
+        }
+    }
 
     var isEditingArchivedRound: Bool { editingFilename != nil }
 
-    init(store: GolfLocalStore = .defaultDocumentsStore(), support: URL = .applicationSupportDirectory) {
+    init(store: GolfLocalStore = .defaultDocumentsStore(), support: URL = .applicationSupportDirectory,
+         defaults: UserDefaults? = nil) {
         self.store = store
+        identityDefaults = defaults
+        myGamePreferencesURL = support.appendingPathComponent("my-game-identity-v1.json")
         chats = ParChatHistory(directory: support)
+        swingThoughts = SwingThoughtStore(directory: support)
+        swingVideos = SwingVideoStore(directory: support)
         coaching = CaddieCoachingStore(directory: support)
         parStore = ParRoundStore(directory: support, active: store.activeRoundURL)
         reactionStore = ScoreReaction.History.Store(directory: support, active: store.activeRoundURL)
+        let preferencesData: Data?
+        if let defaults { preferencesData = defaults.data(forKey: Self.preferencesKey) }
+        else { preferencesData = try? Data(contentsOf: myGamePreferencesURL) }
+        myGamePreferences = preferencesData.flatMap { try? JSONDecoder().decode(GolferPreferences.self, from: $0) }
+            ?? GolferPreferences()
+        try? coaching.load()
+        try? chats.load()
         reloadAll()
     }
 
@@ -51,10 +137,20 @@ final class AppState {
             par = parStore.load(for: saved)
         }
         archivedRounds = store.listArchivedRounds()
+        myGamePreferences.receipts.reconcile(archivedRounds)
         courses = store.listCourses()
         recentCourses = store.recentCourses(limit: 5, archived: archivedRounds, courses: courses)
         playerGroups = store.playerHistoryGroups(archived: archivedRounds)
         refreshProfiles()
+    }
+
+    func golfMemory(for golfer: String?) -> CaddieMemory {
+        chats.memory(for: golfer, swingThoughts: swingThoughts)
+    }
+
+    func clearGolfMemory(for golfer: String?) throws {
+        try swingThoughts.clearMemory(for: golfer)
+        try chats.clearMemory(for: golfer)
     }
 
     func refreshProfilesIfNeeded() {
@@ -106,14 +202,15 @@ final class AppState {
         }
     }
 
-    func beginEditingArchivedRound(_ entry: ArchivedRoundEntry) {
+    func beginEditingArchivedRound(_ entry: ArchivedRoundEntry, playerSlot: Int? = nil) {
         scoreReactions.cancelPending()
         promptedFairways.removeAll()
         resetPar(clear: false)
         editingFilename = entry.filename
         var copy = entry.round
         copy.currentHole = 0
-        copy.currentPlayer = copy.enabledPlayerSlots.first ?? 0
+        if let playerSlot, copy.enabledPlayerSlots.contains(playerSlot) { copy.currentPlayer = playerSlot }
+        else { copy.currentPlayer = copy.enabledPlayerSlots.first ?? 0 }
         activeRound = copy
     }
 
@@ -222,8 +319,10 @@ final class AppState {
 
     @discardableResult
     func finishActiveRound(theme: ClubTheme) -> (entry: ArchivedRoundEntry, reaction: ScoreReaction?)? {
-        guard let round = activeRound else { return nil }
+        guard var round = activeRound else { return nil }
         do {
+            // The archive omits the cursor; the returned summary retains the round's Caddie slot.
+            if let par { round.currentPlayer = par.options.slot }
             let entry = try store.archiveRound(round, replacingFilename: editingFilename, themeID: theme.rawValue)
             let reaction = leavingHole(round)
             if !isEditingArchivedRound {
@@ -274,6 +373,7 @@ final class AppState {
     @discardableResult
     func importFromQR(_ linkOrFragment: String, theme: ClubTheme) throws -> QrSyncResult {
         let result = try store.syncFromQR(linkOrFragment, themeID: theme.rawValue)
+        myGamePreferences.receipts.record(result)
         reloadAll()
         return result
     }

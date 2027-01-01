@@ -3,7 +3,8 @@ import Foundation
 
 /// Anonymous facts for an OpenClaw review of one selected scorecard, never a local answer.
 public struct CaddieRoundReview: Sendable {
-    public let question = "Review this selected scorecard: identify strengths, avoidable recorded losses, one practical practice priority and a measurable next-round goal supported by the evidence. Use only supplied facts, flag missing data and small samples, and do not treat a partial scorecard as complete."
+    public static let instruction = "Review this selected scorecard: identify strengths, avoidable recorded losses, one practical practice priority and a measurable next-round goal supported by the evidence. Use only supplied facts, flag missing data and small samples, and do not treat a partial scorecard as complete."
+    public let question = CaddieRoundReview.instruction
     private let facts: [String]
 
     /// Local chat scope only: v6 excludes the transient round ID and cursor.

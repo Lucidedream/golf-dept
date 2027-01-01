@@ -23,10 +23,12 @@ extension GolfStats {
 
 /// The paper card: holes run across, one row per player.
 struct ScorecardTableView: View {
+    @Environment(AppState.self) private var appState
     @Environment(\.locale) private var locale
     @Environment(\.clubPalette) private var palette
     let round: GolfRound
     let edition: CardEdition?
+    let playerSlot: Int?
     var onSelectHole: ((Int) -> Void)?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.displayScale) private var displayScale
@@ -34,9 +36,10 @@ struct ScorecardTableView: View {
     @State private var shareSheet: CardShareSheet?
     @State private var exportFailed = false
 
-    init(round: GolfRound, edition: CardEdition? = nil, onSelectHole: ((Int) -> Void)? = nil) {
+    init(round: GolfRound, edition: CardEdition? = nil, playerSlot: Int? = nil, onSelectHole: ((Int) -> Void)? = nil) {
         self.round = round
         self.edition = edition
+        self.playerSlot = playerSlot
         self.onSelectHole = onSelectHole
     }
 
@@ -73,6 +76,11 @@ struct ScorecardTableView: View {
         .clubPage(palette)
         .navigationTitle("Scorecard")
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            guard onSelectHole == nil, let filename = round.filename,
+                  let slot = playerSlot ?? (slots.count == 1 ? slots.first : nil) else { return }
+            appState.markRoundOpened(ArchivedRoundEntry(filename: filename, round: round, edition: edition), slot: slot)
+        }
         .toolbar {
             if onSelectHole == nil {
                 ToolbarItem(placement: .topBarLeading) {
@@ -171,6 +179,7 @@ struct ScorecardTableView: View {
                 Divider().gridCellUnsizedAxes(.horizontal)
                 GridRow {
                     Text(player.name)
+                        .fontWeight(slot == playerSlot ? .bold : .regular)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Text(played ? "\(GolfStats.score(round, score))" : "—")
                         .font(.club(.title2))
@@ -503,14 +512,28 @@ struct RoundSummaryView: View {
                         }
                     }
                 }
-                if entry.round.enabledPlayerSlots.contains(where: { CaddieRoundReview(round: entry.round, slot: $0) != nil }) {
+                let reviewSlots = entry.round.enabledPlayerSlots.filter { CaddieRoundReview(round: entry.round, slot: $0) != nil }
+                if reviewSlots.contains(entry.round.currentPlayer) {
                     NavigationLink {
-                        CaddieRoundReviewView(entry: entry, caddie: caddie)
+                        CaddieRoundReviewView(entry: entry, playerSlot: entry.round.currentPlayer, caddie: caddie)
                     } label: {
                         Label("Ask Caddie to summarize", systemImage: "bubble.left.and.bubble.right")
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }
                     .buttonStyle(.bordered)
+                } else if !reviewSlots.isEmpty {
+                    Text("Choose a golfer").font(.headline)
+                    ForEach(reviewSlots, id: \.self) { slot in
+                        let player = entry.round.players[slot]
+                        NavigationLink {
+                            CaddieRoundReviewView(entry: entry, playerSlot: slot, caddie: caddie)
+                        } label: {
+                            Text("\(player.name) · \(player.tee) · Player \(slot + 1)")
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityHint("Review my round")
+                    }
                 }
             }
             .padding()
