@@ -13,13 +13,16 @@ The Menu keeps three courses side by side, and can save one as a file to share.
 A new course can be at the Harbour, in the Highlands or on the Dunes. **Sketch** stops the
 clock so you can try things out and only pay if you keep them.
 
+**Every April** the club is invited to the Azalea Invitational: 18 holes at Azalea Hollow, a tribute
+to golf’s most famous spring course. Play it yourself or send a golfer. In Free build it is open all year.
+
 | File | What it holds |
 | --- | --- |
 | `rules.js` | Tile prices, combos, wishes, contests, stars, fees. Most tuning happens here |
 | `design.js` | Hole grades from D to S, advice, and what-if previews |
 | `land.js` | Curved holes, hills, the smooth edges of the ground, and the classic outlines of greens and fairways |
-| `club.js` | Projects, festivals, ageing turf, monthly history, the story and shared files |
-| `career.js` | The three places, sister clubs, the five chapters after five stars, the forecast and the museum |
+| `club.js` | Projects, festivals and their playoffs, ageing turf, monthly history, the story and shared files |
+| `career.js` | The three places, sister clubs, the five chapters after five stars, the forecast, turf policies and the museum |
 | `plan.js` | Area painting, copies, moving buildings, hole names and order, heatmap data |
 | `town.js` | The customer base: six groups of townsfolk, hole styles, invitations and word of mouth |
 | `people.js` | The 14 club golfers: talents, limits, tastes, wishes, training |
@@ -31,7 +34,8 @@ clock so you can try things out and only pay if you keep them.
 | `sky.js` | Weather, the forecast, what it does to play, and course records |
 | `bonds.js` | Friendships, rivalries and grudges between golfers |
 | `grounds.js` | The buildings finished projects put beside the drive, and the golfers who use them |
-| `range.js` | The practice range: its field, what each shot did, and the eight lessons |
+| `range.js` | The practice range: its field, what each shot did, the eleven lessons, the coach’s advice and your records |
+| `azalea.js` | The Azalea Invitational: its 18 holes, the field, the prizes and our record there |
 | `golfers.js` | The club golfers, townsfolk, staff and rivals, one letter per pixel. Edit the letters to change a face |
 | `pixel.js` | Poses, trees, flowers, buildings, signs and icons, all drawn in code |
 | `hallart.js` | Clubhouse stalls, furniture, walls, porch and floors |
@@ -44,5 +48,6 @@ Guests, contest rivals and you all use the same ball physics. A tile is 30 yards
 step of height makes a hole play about 7 yards longer or shorter.
 
 Everything is painted at low resolution and enlarged by whole numbers, so pixels stay
-square. All sprites are original, and the characters are redrawn from the iOS art. The
+square. Azalea Hollow’s routing is based on map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, under the ODbL.
+It is a tribute, not connected with any real club or tournament. All sprites are original, and the characters are redrawn from the iOS art. The
 font is [Jersey 15](https://github.com/scfried/soft-type-jersey), under the licence in `font/OFL.txt`.

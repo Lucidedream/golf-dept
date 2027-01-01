@@ -31,6 +31,8 @@
     const way = mould(club, shape), d = (club.carry * way.carry * power * lie(from)) / YARDS, time = 0.7 + d * 0.24, high = d * club.loft * way.high;
     return { d, time, speed: d / time, rise: (4 * high) / time, fall: (8 * high) / (time * time) };
   }
+  /** How far a shot flies before it first lands, in tiles. */
+  const flight = (club, power, from, shape = 0) => (club.putt ? 0 : launch(club, power, from, shape).d);
   /** Carry plus run on flat, even ground. */
   function reach(club, power, from, ground = 'fairway', soil = 1, shape = 0) {
     if (club.putt) return (club.putt * power * drag('green')) / drag(from);
@@ -180,5 +182,5 @@
   const NAMES = { '-3': 'Albatross', '-2': 'Eagle', '-1': 'Birdie', 0: 'Par', 1: 'Bogey', 2: 'Double bogey', 3: 'Triple bogey' };
   const scoreName = (score, par) => (score === 1 ? 'Hole in one' : NAMES[score - par] || `${score - par} over`);
 
-  Object.assign(G, { SHAPES, bends, curve, blocked, shotName, PLANS, CLUBS, PUTTER, slope, uphill, reach, powerFor, pickClub, strike, guestShot, simHole, advise, scoreName, limit, lie });
+  Object.assign(G, { SHAPES, bends, curve, blocked, shotName, PLANS, CLUBS, PUTTER, slope, uphill, flight, reach, powerFor, pickClub, strike, guestShot, simHole, advise, scoreName, limit, lie });
 })();

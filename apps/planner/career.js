@@ -39,21 +39,25 @@
   function turnPage(s) { const c = chapter(s); if (!c || !c.goals.every(G.met)) return []; const d = CHAPTERS[c.n]; s.chapters = c.n + 1; s.feast = c.n + 1; s.hearts += PRIZE.hearts; G.book(s, 'prizes', PRIZE.money); G.moment(s, d.end); snap(s, d.name); return [{ big: true, title: `Chapter ${c.n + 1} complete: ${d.name}`, text: `+${PRIZE.hearts} hearts · +${gold(PRIZE.money)} G · a plaque for the museum` }]; }
 
   // ---- What the next months should bring
-  const KEEP = 5000; // what the crew leaves in hand when it relays turf by itself
+  const KEEP = 5000; // what the crew leaves in hand when it relays turf by itself, unless told otherwise
+  /** Which hole the crew relays first. Contests are played from hole 1, so the early holes are the championship ones. */
+  const TURF = { old: ['Oldest', 'The longest laid comes first, and a cheaper one goes ahead if the next can’t be paid for.'], busy: ['Busiest', 'The holes most golfers play come first, and the crew saves up for them.'], cup: ['Championship', 'Contests start from hole 1, so those holes come first, and the crew saves up for them.'] }, KEEPS = [0, 5000, 10000, 20000];
+  const turfKeep = (s) => s.turfKeep ?? KEEP, turfBy = (s) => (Object.hasOwn(TURF, s.turfBy) ? s.turfBy : 'old');
+  const turfOrder = (s) => { const by = turfBy(s), old = (a, b) => a.laid - b.laid; return [...s.holes].sort(by === 'busy' ? (a, b) => G.plays(s, b).n - G.plays(s, a).n || old(a, b) : by === 'cup' ? (a, b) => s.holes.indexOf(a) - s.holes.indexOf(b) : old); };
   const comes = (s, m) => G.forecast(s, m).reduce((n, k) => n + G.SKIES[k].come, 0) / G.forecast(s, m).length;
   function outlook(s, months = 6) {
-    const past = s.log.slice(-4); if (past.length < 2) return null; const mean = (f) => past.reduce((n, q) => n + f(q), 0) / past.length, paid0 = s.turfed || 0, base = mean((q) => q.sales) / mean((q) => comes(s, q.m)), other = mean((q) => q.other ?? Math.max(0, q.costs - G.upkeep(s) - G.payroll(s))), p = G.underWay(s), out = [], mend = [...s.holes].sort((a, b) => a.laid - b.laid).map((h) => ({ id: h.id, cost: G.relayCost(s, h), when: Math.max(0, G.AGE + (s.autoRelay ? 1 : 0) - G.age(s, h)) })); let money = s.money, turf = 0;
+    const past = s.log.slice(-4); if (past.length < 2) return null; const mean = (f) => past.reduce((n, q) => n + f(q), 0) / past.length, paid0 = s.turfed || 0, base = mean((q) => q.sales) / mean((q) => comes(s, q.m)), other = mean((q) => q.other ?? Math.max(0, q.costs - G.upkeep(s) - G.payroll(s))), p = G.underWay(s), out = [], hold = s.autoRelay && turfBy(s) !== 'old', mend = (s.autoRelay ? turfOrder(s) : [...s.holes].sort((a, b) => a.laid - b.laid)).map((h) => ({ id: h.id, cost: G.relayCost(s, h), when: Math.max(0, G.AGE + (s.autoRelay ? 1 : 0) - G.age(s, h)) })); let money = s.money, turf = 0;
     for (let i = 0; i < months; i++) {
       const m = s.month + i, b = s.books; let sales = base * comes(s, m), costs = G.upkeep(s) + G.payroll(s) + other + (p && i >= s.projects[p.id] ? p.up : 0);
       if (!i) { const got = b.fees + b.shops + b.dues, paid = -(b.stock + b.repairs + b.events + b.promotion) - paid0; sales = Math.max(got, got + sales * (1 - s.clock)); costs = Math.max(paid, costs); money += sales - got - (costs - paid); } else money += sales - costs;
       // Turf: when the crew relays it, this is when the bill comes. Otherwise it's when each hole begins to tire
-      let now = 0, wait = 0; for (const q of mend) { if (q.done || q.when > i) continue; if (s.autoRelay && money - turf - now - q.cost < KEEP) { wait++; continue; } q.done = true; now += q.cost; } turf += now;
+      let now = 0, wait = 0; for (const q of mend) { if (q.done || q.when > i) continue; if (s.autoRelay && ((hold && wait) || money - turf - now - q.cost < turfKeep(s))) { wait++; continue; } q.done = true; now += q.cost; } turf += now;
       const old = s.holes.filter((h) => G.AGE - G.age(s, h) === i || (!i && G.age(s, h) > G.AGE)); out.push({ m, sales: Math.round(sales), costs: Math.round(costs), money: Math.round(money), sky: [...new Set(G.forecast(s, m))], turf: now, after: Math.round(money - turf), wait, relay: old.map((h) => h.id), relayCost: old.reduce((n, h) => n + G.relayCost(s, h), 0) });
     }
     return out;
   }
-  /** Relays every hole whose turf has started to tire, oldest first, as far as the money goes. */
-  function relayDue(s, keep = 0) { let n = 0, cost = 0, why = ''; for (const h of s.holes.filter((q) => G.tired(s, q) > 0).sort((a, b) => a.laid - b.laid)) { const c = G.relayCost(s, h); if (!s.sandbox && s.money - c < keep) { why = `The next one needs ${gold(c)} G`; continue; } const r = G.relay(s, h.id); if (r.ok) { n++; cost += c; } } return n ? { ok: true, count: n, cost } : no(why || 'No turf has begun to tire'); }
+  /** Relays every hole whose turf has started to tire, in the order asked for, as far as the money goes. */
+  function relayDue(s, keep = 0) { let n = 0, cost = 0, why = ''; for (const h of turfOrder(s).filter((q) => G.tired(s, q) > 0)) { const c = G.relayCost(s, h); if (!s.sandbox && s.money - c < keep) { why = `The next one needs ${gold(c)} G`; if (turfBy(s) === 'old') continue; break; } const r = G.relay(s, h.id); if (r.ok) { n++; cost += c; } } return n ? { ok: true, count: n, cost } : no(why || 'No turf has begun to tire'); }
 
   // ---- Where shots finish
   const SAND = new Set(['bunker', 'heather', 'reeds']);
@@ -70,8 +74,8 @@
   /** Keeps the scorecard of a win: always the first of each cup, and the latest few. */
   function keepCard(s, entry, name, scores) { s.cards.push({ m: s.month, c: entry.contest.id, who: name, holes: entry.holes.map((h) => s.holes.indexOf(h) + 1), pars: entry.holes.map((h) => G.rate(s, h).par), scores: [...scores], extra: entry.extra ? 1 : 0 }); if (s.cards.length > 16) { const i = s.cards.findIndex((q, n) => s.cards.findIndex((z) => z.c === q.c) < n); s.cards.splice(Math.max(0, i), 1); } }
   function adoptCareer(s) {
-    if (!Object.hasOwn(SITES, s.site || '')) s.site = 'harbour'; s.chapters = s.chapters || 0; for (const k of ['cards', 'alumni', 'fairLog']) if (!Array.isArray(s[k])) s[k] = []; s.total = Math.max(s.total || 0, s.holes.reduce((n, h) => n + h.played, 0)); s.heat.land = s.heat.land || Array(N * N).fill(0);
+    G.adoptAzalea?.(s); if (!Object.hasOwn(SITES, s.site || '')) s.site = 'harbour'; s.chapters = s.chapters || 0; for (const k of ['cards', 'alumni', 'fairLog']) if (!Array.isArray(s[k])) s[k] = []; s.total = Math.max(s.total || 0, s.holes.reduce((n, h) => n + h.played, 0)); s.heat.land = s.heat.land || Array(N * N).fill(0);
     if (!Array.isArray(s.album)) { s.album = []; snap(s, s.month ? 'The museum opens' : 'Opening day'); }
   }
-  Object.assign(G, { SITES, siteOf, settleSite, SISTER, sisterOff, foundSister, CHAPTERS, PRIZE, chapter, turnPage, slam, finished, KEEP, outlook, relayDue, landed, picture, snap, keepCard, adoptCareer });
+  Object.assign(G, { SITES, siteOf, settleSite, SISTER, sisterOff, foundSister, CHAPTERS, PRIZE, chapter, turnPage, slam, finished, KEEP, KEEPS, TURF, turfKeep, turfBy, turfOrder, outlook, relayDue, landed, picture, snap, keepCard, adoptCareer });
 })();

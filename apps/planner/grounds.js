@@ -57,7 +57,7 @@
       const free = () => { const list = VIEWS.map((_, n) => n).filter((n) => n !== p.spot && !w.on.some((q) => q !== p && q.outing?.[0] === k && q.spot === n)); return list[Math.floor(random(s) * list.length)]; };
       if (p.leg === 2) { const n = free(); if (n === undefined) return next(); const pay = ticket(s); G.book(s, 'shops', pay); p.spent += pay; tally(s, 'tickets', pay); tally(s, 'visitors'); w.pops.push({ x: p.x, y: p.y, text: `+${pay} G`, age: 0 }); p.spot = n; return walk([28, -5.3], VIEWS[n]); }
       if (p.leg === 3) return wait(2.4); if (p.leg === 4) { const n = free(); if (n === undefined) return wait(1.5); p.spot = n; return walk(VIEWS[n]); }
-      if (p.leg === 5) { g.joy = Math.min(100, g.joy + Math.min(3, 0.5 + exhibits(s) / 14)); if (random(s) < 0.5) G.say(p, LINES[Math.floor(random(s) * LINES.length)], true); return wait(2.4); } if (p.leg === 6) return walk([28, -5.3], lot.door); return next();
+      if (p.leg === 5) { const was = g.joy; g.joy = Math.min(100, g.joy + Math.min(3, 0.5 + exhibits(s) / 14)); tally(s, 'joy', g.joy - was); if (random(s) < 0.5) G.say(p, LINES[Math.floor(random(s) * LINES.length)], true); return wait(2.4); } if (p.leg === 6) return walk([28, -5.3], lot.door); return next();
     }
     if (k === 'stand') {
       if (p.leg === 2) { const list = Array.from({ length: ROWS * SEATS }, (_, n) => n).filter((n) => !w.on.some((q) => q !== p && q.outing?.[0] === k && q.spot === n)); if (!list.length) return next(); p.spot = list[Math.floor(random(s) * list.length)]; const q = seat(p.spot); return walk([q.x, -4.9], [q.x, q.y]); }
@@ -69,6 +69,6 @@
   /** Where a guest starts the day. */
   function wake(w, i) { const n = w.inn ? w.inn.indexOf(i) : -1; if (n < 0) return G.porch(w.s); w.inn.splice(n, 1); return LOTS.rooms.door; }
   /** Keeps last month's figures for the buildings' own pages. */
-  function groundsMonth(s) { s.tallied = s.tally || {}; s.tally = {}; if (G.done(s, 'school')) classDay(s); }
+  function groundsMonth(s) { s.tallied = s.tally || {}; s.tally = {}; if (G.done(s, 'museum')) { const g = (s.gate ||= { months: 0, visitors: 0, tickets: 0, joy: 0 }); g.months++; for (const k of ['visitors', 'tickets', 'joy']) g[k] += s.tallied[k] || 0; } if (G.done(s, 'school')) classDay(s); }
   Object.assign(G, { LOTS, SPOTS, BEDS, lotAt, lotOf: centre, builtKey, stageAt, seat, rake, watching, exhibits, ticket, weakest, enrol, lessons, outings, outing, wake, groundsMonth });
 })();

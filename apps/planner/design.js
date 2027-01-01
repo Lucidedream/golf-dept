@@ -86,8 +86,8 @@
   const blocks = (s, cells) => s.holes.filter((h) => cells.some(([x, y, k]) => { const o = G.offHole(h, x + 0.5, y + 0.5); return (KINDS[k].shop ? o.off < 1.7 : (KINDS[k].tall || 0) > 0.25 && o.off < 0.9) && o.t > 0.03 && o.t < 0.98; }));
   /** Rounds a hole gets in a month. One with a history goes by its own. A new one, or one not built yet, goes by what the others get, shared out with it. */
   function plays(s, h = null) {
-    const own = (q) => q.usual ?? q.lately, sure = !!h && own(h) !== undefined, old = s.holes.filter((q) => own(q) !== undefined), n = sure ? own(h) : (old.length ? old.reduce((m, q) => m + own(q), 0) : s.guests.filter((g) => g.known).length) / (s.holes.length + (h ? 0 : 1));
-    const low = Math.max(0, Math.round(n - Math.sqrt(n))); return { n, low, high: Math.max(low + 1, Math.round(n + Math.sqrt(n))), sure };
+    const own = (q) => q.usual ?? q.lately, known = (q) => own(q) !== undefined && (q.seen ?? 9) >= 2, sure = !!h && known(h), old = s.holes.filter((q) => own(q) !== undefined), share = (old.length ? old.reduce((m, q) => m + own(q), 0) : s.guests.filter((g) => g.known).length) / (s.holes.length + (h ? 0 : 1)), n = sure ? own(h) : Math.max(h ? own(h) ?? share : share, share / 2);
+    const low = Math.max(0, Math.round(n - Math.sqrt(n))); return { n, low, high: Math.max(low + (sure ? 1 : 2), Math.round(n + Math.sqrt(n))), sure };
   }
   const rounds = (s, h) => Math.round(plays(s, h).n);
   /** What a hole between two tiles would cost, score and earn. Adding one spreads the same golfers over more holes. */

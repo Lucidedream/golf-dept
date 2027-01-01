@@ -51,16 +51,25 @@
   }
   function holdFair(s, n) { const why = fairOff(s, n), f = FAIRS[n]; if (why) return no(why); G.spend(s, 'events', fairCost(s)); if (!s.sandbox) s.hearts -= FAIR_HEARTS; s.fairs[f.id] = year(s); s.fair = { n, m: s.month }; for (const i of crowd(s, n)) { const g = s.guests[i]; g.joy = Math.min(100, g.joy + 10); g.away = Math.min(g.away, 1 + G.random(s) * 6); } return { ok: true, fair: f }; }
   /** The last day of a festival: its own little competition, over the holes that group likes best. */
+  // A playoff is kept shot by shot, so it can be watched: every fourth point of each ball's flight, rounded, and the rest filled in when it's shown
+  const KEEP4 = 4, trim = (n, k) => Math.round(n * k) / k, pack = (q) => ({ c: q.club, s: q.shape || 0, m: trim(q.miss || 0, 100), e: q.end, x: q.x, y: q.y, ev: q.events, n: q.path.length, p: q.path.filter((_, i) => i % KEEP4 === 0 || i === q.path.length - 1).flatMap(([x, y, z]) => [trim(x, 1000), trim(y, 1000), trim(z, 100)]) });
+  function unpack(q) {
+    const last = q.p.length / 3 - 1, point = (i) => q.p.slice(i * 3, i * 3 + 3), path = Array.from({ length: q.n }, (_, i) => { const k = Math.min(last - 1, Math.floor(i / KEEP4)); if (last < 1) return point(0); const a = k * KEEP4, b = Math.min(q.n - 1, a + KEEP4), t = b > a ? Math.min(1, (i - a) / (b - a)) : 1, u = point(k), v = point(k + 1); return u.map((n, j) => n + (v[j] - n) * t); });
+    return { club: q.c, shape: q.s, miss: q.m, end: q.e, x: q.x, y: q.y, events: q.ev, path };
+  }
+  const where = (h) => [h.tee, h.bend || 0, h.bend2 || 0, h.cup].join('|');
+  /** The hole of the last playoff, if it still lies where it was played. */
+  const duelHole = (s) => (s.duel && s.holes.find((h) => h.id === s.duel.hole && where(h) === s.duel.at)) || null;
   function closeFair(s) {
     const { n } = s.fair, f = FAIRS[n], q = G.GROUPS[n], who = crowd(s, n), liked = s.holes.filter((h) => q.style && G.styleOf(s, h).id === q.style), holes = [...new Set([...liked, ...s.holes])].slice(0, 3); s.fair = null; if (!who.length) return [];
-    const cards = who.map((i) => { const r = holes.map((h) => G.simHole(s, h, G.player(s, i))), scores = r.map((q) => q.score); return { i, scores, low: scores.reduce((a, b) => a + b, 0), last: r.at(-1), stay: 0 }; }).sort((a, b) => a.low - b.low), duel = [];
+    const cards = who.map((i) => { const r = holes.map((h) => G.simHole(s, h, G.player(s, i))), scores = r.map((q) => q.score); return { i, scores, low: scores.reduce((a, b) => a + b, 0), last: r.at(-1), stay: 0 }; }).sort((a, b) => a.low - b.low), duel = [], film = [];
     // Level at the top: they play the last hole again, until one of them is left
-    for (let left = cards.filter((q) => q.low === cards[0].low); left.length > 1 && duel.length < 20; ) { const got = left.map((q) => { const r = G.simHole(s, holes.at(-1), G.player(s, q.i)); q.last = r; return [q, r.score]; }), best = Math.min(...got.map((q) => q[1])); duel.push(got.map(([q, n]) => [q.i, n])); left = got.filter((q) => q[1] === best).map((q) => q[0]); for (const q of left) q.stay++; }
+    for (let left = cards.filter((q) => q.low === cards[0].low); left.length > 1 && duel.length < 20; ) { const got = left.map((q) => { const r = G.simHole(s, holes.at(-1), G.player(s, q.i)); q.last = r; return [q, r.score]; }), best = Math.min(...got.map((q) => q[1])); film.push(got.map(([q, n]) => ({ i: q.i, n, holed: q.last.holed, shots: q.last.shots.map(pack) }))); duel.push(got.map(([q, n]) => [q.i, n])); left = got.filter((q) => q[1] === best).map((q) => q[0]); for (const q of left) q.stay++; }
     cards.sort((a, b) => a.low - b.low || b.stay - a.stay); const table = cards.map((q) => [q.i, q.low]), [win, low] = table[0], extra = duel.at(-1), end = cards[0].last.shots.at(-1), feet = Math.round(Math.hypot(end.path[0][0] - holes.at(-1).cup[0] - 0.5, end.path[0][1] - holes.at(-1).cup[1] - 0.5) * 90), g = s.guests[win], name = GUESTS[win].name, news = [];
     g.fairs = (g.fairs || 0) + 1; g.joy = Math.min(100, g.joy + 12); G.note(s, win, `Won the ${f.name} with ${low}${extra ? ', after a playoff' : ''}`); for (const i of who) if (i !== win) G.note(s, i, `Played in the ${f.name}`); s.guests.forEach((z) => { if (z.known) z.joy = Math.min(100, z.joy + 3); });
-    s.fairLog.push({ m: s.month, id: f.id, win, low, holes: holes.map((h) => G.called(s, h)), pars: holes.map((h) => G.rate(s, h).par), table: cards.slice(0, 5).map((q) => [q.i, q.scores]), ...(extra ? { duel } : {}), say: extra ? `${name} beat ${join(extra.filter(([i]) => i !== win).map(([i]) => GUESTS[i].name))} in a playoff at ${G.called(s, holes.at(-1))}${duel.length > 1 ? `, at the ${['', '', 'second', 'third', 'fourth', 'fifth'][duel.length] || 'umpteenth'} time of asking` : ''}.` : cards[0].last.holed && feet > 2 ? `${name} holed ${feet < 90 ? `a ${feet}-foot putt` : `out from ${Math.round(feet / 3)} yards`} at ${G.called(s, holes.at(-1))} to ${table[1] && table[1][1] - low < 2 ? 'win by a whisker' : 'finish in style'}.` : `${name} was never in doubt.` }); if (s.fairLog.length > 30) s.fairLog.shift(); s.fairEnd = s.fairLog.length;
+    s.fairLog.push({ m: s.month, id: f.id, win, low, holes: holes.map((h) => G.called(s, h)), pars: holes.map((h) => G.rate(s, h).par), table: cards.slice(0, 5).map((q) => [q.i, q.scores]), ...(extra ? { duel } : {}), say: extra ? `${name} beat ${join(extra.filter(([i]) => i !== win).map(([i]) => GUESTS[i].name))} in a playoff at ${G.called(s, holes.at(-1))}${duel.length > 1 ? `, at the ${['', '', 'second', 'third', 'fourth', 'fifth'][duel.length] || 'umpteenth'} time of asking` : ''}.` : cards[0].last.holed && feet > 2 ? `${name} holed ${feet < 90 ? `a ${feet}-foot putt` : `out from ${Math.round(feet / 3)} yards`} at ${G.called(s, holes.at(-1))} to ${table[1] && table[1][1] - low < 2 ? 'win by a whisker' : 'finish in style'}.` : `${name} was never in doubt.` }); if (s.fairLog.length > 30) s.fairLog.shift(); s.fairEnd = s.fairLog.length; if (film.length) s.duel = { m: s.month, id: f.id, low, hole: holes.at(-1).id, at: where(holes.at(-1)), skip: Math.max(0, film.length - 6), rounds: film.slice(-6) };
     s.hearts += 6; const first = !gift(s, f.id); if (first) { s.gifts[f.id] = 1; s.rev++; moment(s, `The first ${f.name}, won by ${name}`); }
-    s.fairLog.at(-1).first = first ? 1 : 0; news.push({ big: true, title: `${name} wins the ${f.name}`, text: `${low} over ${holes.length} hole${holes.length > 1 ? 's' : ''}, ${extra ? 'and a playoff with' : 'ahead of'} ${table[1] ? GUESTS[table[1][0]].name : 'nobody'} · +6 hearts${first ? ` · ${f.gift}: ${f.does}` : ''}` }); return news;
+    s.fairLog.at(-1).first = first ? 1 : 0; news.push(extra ? { big: true, title: `The ${f.name} ends level`, text: `${join(duel[0].map(([i]) => GUESTS[i].name))} all square on ${low}. It goes to a playoff · +6 hearts${first ? ` · ${f.gift}: ${f.does}` : ''}` } : { big: true, title: `${name} wins the ${f.name}`, text: `${low} over ${holes.length} hole${holes.length > 1 ? 's' : ''}, ahead of ${table[1] ? GUESTS[table[1][0]].name : 'nobody'} · +6 hearts${first ? ` · ${f.gift}: ${f.does}` : ''}` }); return news;
   }
 
   /** Course milestones, noted the moment they count, so the story of a star always has them. */
@@ -78,7 +87,7 @@
     if (p && !--s.projects[p.id]) { s.rev++; moment(s, `${p.name} finished`); news.push({ big: true, title: `${p.name}: finished`, text: `${p.does}.` }); }
     G.groundsMonth(s);
     if (s.fair) news.push(...closeFair(s));
-    milestones(s); if (s.autoRelay) { const r = G.relayDue(s, 5000); if (r.ok) news.push({ title: `${r.count} hole${r.count > 1 ? 's' : ''} relaid`, text: `Fresh turf for ${gold(r.cost)} G, as you asked.` }); }
+    milestones(s); if (s.autoRelay) { const r = G.relayDue(s, G.turfKeep(s)); if (r.ok) news.push({ title: `${r.count} hole${r.count > 1 ? 's' : ''} relaid`, text: `Fresh turf for ${gold(r.cost)} G, as you asked.` }); }
     jot(s); const old = s.autoRelay ? [] : s.holes.filter((h) => age(s, h) === AGE); if (old.length) news.push({ title: old.length > 1 ? `${old.length} holes are getting old` : `${G.called(s, old[0])} is getting old`, text: 'The turf begins to tire after fifteen months. Relay it from its page or from Books before the fee slips.' });
     return news;
   }
@@ -91,12 +100,12 @@
     // The chart used to miss the last day of each month, and a first cup won in a playoff was written down twice
     for (let n = 1; n <= Math.min(s.log.length, (s.moods || []).length); n++) s.log.at(-n).joy = s.moods.at(-n);
     for (const q of [...s.tale]) { const t = / wins? the (.+) in a playoff$/.exec(q[1]), one = t && s.tale.find((z) => z[0] === q[0] && z[1].endsWith(` the ${t[1]}, our first`)); if (one) { one[1] = one[1].replace(', our first', ' in a playoff, our first'); s.tale.splice(s.tale.indexOf(q), 1); } }
-    for (const h of s.holes) if (h.laid === undefined) h.laid = s.month; for (const k of ['raise', 'lower']) if (!s.open.includes(k)) s.open.push(k);
+    for (const h of s.holes) { if (h.laid === undefined) h.laid = s.month; if (h.seen === undefined && (h.usual !== undefined || h.lately !== undefined)) h.seen = (h.usual ?? h.lately) >= 0.5 ? 9 : 0; } for (const k of ['raise', 'lower']) if (!s.open.includes(k)) s.open.push(k);
     if (s.guests.some((g) => g.life)) s.firsts.life = 1;
   }
 
   // ---- Sharing. A file from somebody else is only ever plain data: anything that could be markup is taken out.
   const clean = (q) => (typeof q === 'string' ? q.replace(/[<>&"`]/g, '') : Array.isArray(q) ? q.map(clean) : q && typeof q === 'object' ? Object.fromEntries(Object.entries(q).map(([k, v]) => [clean(k), clean(v)])) : q);
   const receive = (text) => { try { return G.restore(JSON.stringify(clean(JSON.parse(text)))); } catch { return null; } };
-  Object.assign(G, { AGE, milestones, thrift, hearts, moment, annals, PROJECTS, done, underWay: building, projectOff, startProject, projectUpkeep, FAIRS, FAIR_HEARTS, fairCost, fairOff, holdFair, fairNews, gift, age, tired, relayCost, relay, clubMonth, adoptClub, receive });
+  Object.assign(G, { AGE, milestones, thrift, hearts, moment, annals, PROJECTS, done, underWay: building, projectOff, startProject, projectUpkeep, FAIRS, FAIR_HEARTS, fairCost, fairOff, holdFair, fairNews, gift, age, tired, relayCost, relay, clubMonth, adoptClub, receive, unpack, duelHole });
 })();

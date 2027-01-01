@@ -16,7 +16,8 @@
   const LANDS = {
     highland: { Spring: ['#74a95a', '#669a50', '#4f8044', '#9ccb74'], Summer: ['#639c55', '#568d4b', '#43743d', '#88b866'], Autumn: ['#a88f52', '#987f46', '#7b6538', '#c4aa64'] },
     dunes: { Spring: ['#c4bd72', '#b6b065', '#989152', '#ddd68f'], Summer: ['#d2be7a', '#c4b06b', '#a59253', '#e8d697'], Autumn: ['#c6a869', '#b79a5b', '#987c46', '#dec284'], Winter: ['#b9b27c', '#aaa46e', '#8d8657', '#d0ca98'] },
-  }, SEA = { highland: '#2c6d9c', dunes: '#25a5c4' }, landOf = (s) => LANDS[s.site]?.[season(s)] || LAND[season(s)], dress = (s) => (s.site === 'dunes' && season(s) === 'Winter' ? 'Autumn' : season(s)), turfOf = (s) => TURF[s.site === 'dunes' && season(s) === 'Winter' ? 'Spring' : season(s)];
+    azalea: { Spring: ['#4fb046', '#45a23e', '#33843a', '#74cc58'], Summer: ['#4aa542', '#40983a', '#307a35', '#6cc052'], Autumn: ['#5fa045', '#55933d', '#437836', '#82b95a'], Winter: ['#58a04c', '#4e9344', '#3d793a', '#7ab766'] },
+  }, SEA = { highland: '#2c6d9c', dunes: '#25a5c4', azalea: '#1d5233' }, landOf = (s) => LANDS[s.site]?.[season(s)] || LAND[season(s)], dress = (s) => (s.site === 'dunes' && season(s) === 'Winter' ? 'Autumn' : season(s)), turfOf = (s) => TURF[s.site === 'dunes' && season(s) === 'Winter' ? 'Spring' : season(s)];
   const TURF = { Spring: ['#9be04f', '#8ad445', '#6fbe3a'], Summer: ['#8fd848', '#7dca3e', '#63b134'], Autumn: ['#c3d052', '#b3c247', '#96a53b'], Winter: ['#a6d99a', '#95cb8c', '#7bb277'] };
 
   // ---- Ground: painted once, then only where tiles change.
@@ -181,16 +182,18 @@
   function stance(p) { const h = now?.holes.find((q) => q.id === p.hole); if (!h) return { x: p.x, y: p.y, lefty: !!p.lefty }; const c = mid(h.cup), lefty = heading(c[0] - p.ball[0], c[1] - p.ball[1])[0] < -0.5, o = lefty ? 0.15 : -0.15, [a, b] = V(...p.ball), [x, y] = U(a + o, b - o); return { x, y, lefty }; }
   let now = null;
 
+  /** Pine woods all the way to the horizon, for a course with no sea around it. */
+  function woods(lw, lh, when) { for (let b = Math.floor(-sy / 15) - 1; b * 15 + sy < lh + 50; b++) for (let a = Math.floor(-sx / 30) - 1; a * 30 + sx < lw + 40; a++) { const r = noise(a, b, 51), u = a * 30 + (b & 1) * 15 + sx + Math.floor(r * 9) - 4, v = b * 15 + sy + Math.floor(noise(a, b, 52) * 7); put(G.thing('pine', when, Math.floor(r * 97) % 4), u, v); } }
   /** cam = { x, y, z } with z the size of one pixel on screen; extra = what the app wants drawn on top. */
   function scene(out, size, cam, w, extra) {
     const s = w.s, [ww, hh, dpr] = size, big = Math.max(1, Math.round(cam.z * dpr)), time = extra.time || 0, when = dress(s); now = s; ground(s);
     const lw = Math.ceil((ww * dpr) / big), lh = Math.ceil((hh * dpr) / big); if (lo.width !== lw || lo.height !== lh) { lo.width = lw; lo.height = lh; }
     sx = Math.round((ww * dpr) / 2 / big - cam.x); sy = Math.round((hh * dpr) / 2 / big - cam.y);
     // Sea
-    c.fillStyle = SEA[s.site] || '#2b8fd0'; c.fillRect(0, 0, lw, lh); const beat = Math.floor(time * 2);
-    for (let y = -((((-sy) % 20) + 20) % 20); y < lh; y += 10) for (let x = -40; x < lw + 40; x += 34) { const a = Math.floor((x - sx) / 34), b = Math.floor((y - sy) / 10), r = noise(a, b, 4); if (r < 0.45) continue; const q = a * 34 + sx + Math.floor(r * 30), k = (beat + Math.floor(r * 8)) % 4; c.fillStyle = r > 0.8 ? '#7fd0f5' : '#4aa9e2'; c.fillRect(q + k, y, 9 - k, 1); c.fillRect(q + 3 + k, y + 1, 5 - k, 1); }
+    c.fillStyle = SEA[s.site] || '#2b8fd0'; c.fillRect(0, 0, lw, lh); const beat = Math.floor(time * 2), inland = s.site === 'azalea';
+    if (inland) woods(lw, lh, when); else for (let y = -((((-sy) % 20) + 20) % 20); y < lh; y += 10) for (let x = -40; x < lw + 40; x += 34) { const a = Math.floor((x - sx) / 34), b = Math.floor((y - sy) / 10), r = noise(a, b, 4); if (r < 0.45) continue; const q = a * 34 + sx + Math.floor(r * 30), k = (beat + Math.floor(r * 8)) % 4; c.fillStyle = r > 0.8 ? '#7fd0f5' : '#4aa9e2'; c.fillRect(q + k, y, 9 - k, 1); c.fillRect(q + 3 + k, y + 1, 5 - k, 1); }
     c.drawImage(hills ? raised : base, sx - OX, sy - OY);
-    const wash = Math.floor(time * 1.5) % 2, foam = (a, b) => dots([a, b], '#d8f4ff', 7, 4); { const q = 21 + wash, L = atV(N - LEFT, N), B = atV(N, N), E = atV(N, LEFT - N - (R & 1 ? DEEP : 0) - (R & 1 ? 0 : DEEP)); foam([L[0], L[1] + q], [B[0], B[1] + q]); foam([B[0], B[1] + q], [E[0], E[1] + q]); }
+    const wash = Math.floor(time * 1.5) % 2, foam = (a, b) => dots([a, b], '#d8f4ff', 7, 4); if (!inland) { const q = 21 + wash, L = atV(N - LEFT, N), B = atV(N, N), E = atV(N, LEFT - N - (R & 1 ? DEEP : 0) - (R & 1 ? 0 : DEEP)); foam([L[0], L[1] + q], [B[0], B[1] + q]); foam([B[0], B[1] + q], [E[0], E[1] + q]); }
     if (extra.heat) { heatmap(s, extra.heat); c.globalAlpha = extra.heat === 'height' ? 1 : 0.62; c.drawImage(warm, sx - OX, sy - OY); c.globalAlpha = 1; }
     // Worn turf: bare patches between tee and flag, more of them the longer it is left
     for (const h of s.holes) for (let i = 0; i < ((h.wear || 0) - 12) / 1.6; i++) { const t = noise(i, h.id, 21), o = (noise(i, h.id, 22) - 0.5) * 2.6, a = G.pointOn(h, t - 0.02), b = G.pointOn(h, t + 0.02), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, x = (a[0] + b[0]) / 2 - ((b[1] - a[1]) / l) * o, y = (a[1] + b[1]) / 2 + ((b[0] - a[0]) / l) * o, k = G.kindAt(s, x, y); if (k !== 'fairway' && k !== 'green') continue; const [u, v] = at(x, y); c.fillStyle = '#a8914a'; c.fillRect(u - 3, v - 1, 7, 2); c.fillRect(u - 1, v - 2, 4, 4); c.fillStyle = '#8a6f38'; c.fillRect(u - 1, v, 3, 1); }
