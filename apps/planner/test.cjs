@@ -1,6 +1,6 @@
 // Checks the rules without a browser: node test.cjs
 const assert = require('node:assert/strict');
-for (const f of ['rules', 'people', 'manage', 'hall', 'ball', 'live']) require(`./${f}.js`);
+for (const f of ['rules', 'design', 'plan', 'people', 'manage', 'hall', 'ball', 'live', 'crew']) require(`./${f}.js`);
 const G = globalThis.G, { mid } = G;
 const tests = {
   'the starter course is playable'() {
@@ -90,11 +90,11 @@ const tests = {
   },
   'turf wears, lowers the fee, and can be mended or tended'() {
     const s = G.fresh(20), h = s.holes[0], full = G.fee(s, h); h.wear = 50; assert.ok(G.fee(s, h) < full * 0.75); const was = s.money, cost = G.mendCost(s, h);
-    assert.ok(G.mendHole(s, h.id).ok); assert.equal(h.wear, 0); assert.equal(s.money, was - cost); h.wear = 50; G.hire(s, 'green'); G.tend(s, G.MONTH); assert.ok(h.wear < 25, `${h.wear}`);
+    assert.ok(G.mendHole(s, h.id).ok); assert.equal(h.wear, 0); assert.equal(s.money, was - cost); h.wear = 50; G.hire(s, 'green'); const w = G.world(s); w.s.guests.forEach((g) => { g.away = 1e9; }); for (let i = 0; i < 3600; i++) G.tick(w, 0.05); assert.ok(h.wear < 15, `${h.wear}`);
   },
   'shops run out, and a stall hand fills them at a cost'() {
     const s = G.fresh(21), q = G.shelves(s)[0]; for (let i = 0; i < G.SHELF; i++) G.sell(s, q); assert.equal(G.stockOf(s, q), 0);
-    const was = s.money; G.tend(s, G.MONTH); assert.equal(G.stockOf(s, q), 0, 'nobody to do it'); G.hire(s, 'hand'); for (let i = 0; i < 900; i++) G.tend(s, 0.05); assert.equal(G.stockOf(s, q), G.SHELF); assert.ok(s.money < was);
+    s.guests.forEach((g) => { g.away = 1e9; }); const w = G.world(s), run = (n) => { for (let i = 0; i < n; i++) G.tick(w, 0.05); }; run(400); assert.equal(G.stockOf(s, q), 0, 'nobody to do it'); G.hire(s, 'hand'); run(1800); assert.ok(G.stockOf(s, q) > G.SHELF - 3); assert.ok(s.year.stock < 0); delete s.stock[`${q.x},${q.y}`];
     G.sell(s, q); const moved = G.shift(s, G.itemAt(s, q.x, q.y), 5, -4); assert.ok(moved.ok, moved.why); assert.equal(G.stockOf(s, moved.item), G.SHELF - 1, 'moving is not a free refill');
   },
   'training gets dearer, needs the right room, and stops at a limit'() {
@@ -116,14 +116,62 @@ const tests = {
   },
   'every event can be answered, and one answer is always affordable'() {
     for (const id of Object.keys(G.EVENTS)) for (let n = 0; n < 3; n++) {
-      const s = G.fresh(26); s.hearts = 20; s.guests.forEach((g) => { g.joy = 75; }); s.staff.green = 2; s.money = id === 'rescue' ? -900 : 9000; G.happen(s, id); const v = G.eventView(s); if (!v.choices[n]) continue; assert.ok(v.title && v.text && !/undefined|NaN/.test(v.text + JSON.stringify(v.choices)), id);
+      const s = G.fresh(26); s.hearts = 20; s.guests.forEach((g) => { g.joy = 75; }); G.hire(s, 'green'); G.hire(s, 'green'); s.money = id === 'rescue' ? -900 : 9000; G.happen(s, id); const v = G.eventView(s); if (!v.choices[n]) continue; assert.ok(v.title && v.text && !/undefined|NaN/.test(v.text + JSON.stringify(v.choices)), id);
       assert.ok(G.choose(s, n).ok, id); assert.equal(s.event, null); assert.ok(Number.isFinite(s.money) && s.hearts >= 0); if (id === 'rescue' && n === 0) assert.ok(s.money > 0);
-      const poor = G.fresh(27); poor.money = -50; poor.hearts = 0; poor.guests.forEach((g) => { g.joy = 75; }); poor.staff.green = 2; G.happen(poor, id); assert.ok(G.eventView(poor).choices.some((c) => !c.off), id);
+      const poor = G.fresh(27); poor.money = -50; poor.hearts = 0; poor.guests.forEach((g) => { g.joy = 75; }); poor.sandbox = true; G.hire(poor, 'green'); G.hire(poor, 'green'); poor.sandbox = false; G.happen(poor, id); assert.ok(G.eventView(poor).choices.some((c) => !c.off), id);
     }
   },
   'a running club from before this update gets staff'() {
-    const s = G.fresh(28); s.month = 30; for (const k of ['staff', 'stock', 'carry', 'dear', 'event', 'lastEvent']) delete s[k]; s.guests.forEach((g) => { delete g.story; delete g.chapter; g.request = 2; }); delete s.holes[0].wear; s.won = { F: 1 };
-    const r = G.restore(JSON.stringify(s)); assert.ok(r); assert.ok(r.staff.green >= 1 && r.staff.hand >= 1); assert.equal(r.guests[0].chapter, 1); assert.equal(r.holes[0].wear, 0); const w = G.world(r); for (let i = 0; i < 1000; i++) G.tick(w, 0.05); assert.ok(Number.isFinite(r.money));
+    const s = G.fresh(28); s.month = 30; for (const k of ['staff', 'stock', 'carry', 'dear', 'event', 'lastEvent', 'heat', 'awards', 'crew', 'honours', 'rivals']) delete s[k]; delete s.holes[0].rounds; s.open = s.open.filter((k) => k !== 'birch'); s.guests.forEach((g) => { delete g.story; delete g.chapter; g.request = 2; }); delete s.holes[0].wear; s.won = { F: 1 };
+    const r = G.restore(JSON.stringify(s)); assert.ok(r); assert.ok(r.staff.green >= 1 && r.staff.hand >= 1); assert.equal(r.guests[0].chapter, 1); assert.equal(r.holes[0].wear, 0); assert.ok(r.open.includes('birch')); assert.equal(r.awards.length, 0); const w = G.world(r); for (let i = 0; i < 1000; i++) G.tick(w, 0.05); assert.ok(Number.isFinite(r.money));
+  },
+  'better design earns a better grade, and the advice works'() {
+    const s = G.fresh(30), h = s.holes[0], was = G.design(s, h), fee = G.fee(s, h); s.sandbox = true; assert.equal(was.tips.length, 3); assert.ok(was.tips.every((t) => t.gain > 0 && !/undefined|NaN/.test(t.text)));
+    const L = (a, b, k) => assert.ok(G.lay(s, G.box(a, b).map(([x, y]) => [x, y, k])).ok, k); L([11, 4], [12, 5], 'bunker'); L([10, 8], [14, 8], 'fairway'); L([19, 5], [20, 6], 'pond'); L([15, 9], [16, 9], 'flowers'); L([9, 4], [10, 4], 'birch'); L([20, 8], [20, 9], 'heather'); L([14, 9], [14, 10], 'rock'); L([16, 4], [18, 5], 'green');
+    const now = G.design(s, h); assert.ok(now.score > was.score + 15, `${was.score} to ${now.score}`); assert.ok(G.fee(s, h) > fee); assert.ok(G.atLeast('S', 'A') && !G.atLeast('C', 'B'));
+  },
+  'crossing holes are unsafe and twins lack variety'() {
+    const s = G.fresh(31); s.sandbox = true; G.addHole(s, [3, 12], [14, 20]); G.addHole(s, [14, 13], [4, 20]); const [, a, b] = s.holes.map((h) => G.design(s, h)); assert.ok(a.parts.safety.score < 60 && b.parts.safety.score < 60); assert.ok(/crosses hole/.test(a.parts.safety.tip));
+    const t = G.fresh(32); t.sandbox = true; G.addHole(t, [3, 12], [3, 18]); G.addHole(t, [8, 12], [8, 18]); assert.ok(G.design(t, t.holes[2]).parts.variety.score < 40);
+  },
+  'a preview says what will happen and changes nothing'() {
+    const s = G.fresh(33), h = s.holes[0], before = JSON.stringify(s), cells = [[12, 5, 'bunker'], [13, 5, 'bunker']], [q] = G.whatIf(s, cells), p = G.preview(s, [3, 12], [13, 17]); assert.equal(JSON.stringify(s), before);
+    assert.equal(G.lay(s, cells).cost, 40); assert.equal(G.design(s, h).score, q.now.score); assert.equal(G.fee(s, h), q.now.fee); assert.ok(p.ok && p.fee > 0 && p.earns > 0); const money = s.money; G.addHole(s, [3, 12], [13, 17]); assert.equal(money - s.money, p.cost); assert.equal(G.design(s, s.holes[1]).grade, p.design.grade);
+  },
+  'areas and stamps cost what they quote and leave tees alone'() {
+    const s = G.fresh(34), q = G.quote(s, G.box([5, 5], [7, 7]).map(([x, y]) => [x, y, 'pond'])); assert.equal(q.cells.length, 8, 'not the tee'); s.money = q.cost - 1; assert.equal(G.lay(s, q.cells).ok, false); assert.equal(G.kind(s, 5, 5), 'rough'); s.money = 900; assert.ok(G.lay(s, q.cells).ok); assert.equal(s.money, 900 - q.cost);
+    const c = G.copyArea(s, [5, 5], [7, 6]); assert.equal(c.cells.length, 5); const t = G.turned(c); assert.deepEqual([t.w, t.h], [2, 3]); assert.deepEqual(G.turned(G.turned(G.turned(t))).cells.map(String).sort(), c.cells.map(String).sort()); assert.ok(G.lay(s, G.placed(c, [3, 17])).ok); assert.equal(G.copyArea(s, [0, 20], [1, 21]), null);
+    assert.equal(G.paint(s, 9, 18, 'bridge').ok, false, 'needs water');
+  },
+  'buildings move with their stock'() {
+    const s = G.fresh(35); G.paint(s, 9, 15, 'vending'); const q = { x: 9, y: 15 }; G.sell(s, q); G.sell(s, q); const m = s.money, r = G.relocate(s, [9, 15], [11, 15]); assert.ok(r.ok); assert.equal(m - s.money, r.cost); assert.equal(G.kind(s, 9, 15), 'rough'); assert.equal(G.stockOf(s, { x: 11, y: 15 }), G.SHELF - 2); assert.equal(G.relocate(s, [11, 15], ...[s.holes[0].tee]).ok, false);
+  },
+  'holes can be named and played in any order'() {
+    const s = G.fresh(36); s.sandbox = true; G.addHole(s, [3, 12], [13, 17]); const [a, b] = s.holes.map((h) => h.id); G.rename(s, b, '  Old <Tom>  '); assert.equal(G.called(s, s.holes[1]), 'Old Tom'); assert.ok(G.reorder(s, b, -1).ok); assert.deepEqual(s.holes.map((h) => h.id), [b, a]); assert.equal(G.reorder(s, b, -1).ok, false); assert.ok(G.suggest(s, s.holes[0]).length > 3);
+  },
+  'good design is rewarded once, and stars ask for it'() {
+    const s = G.fresh(37); s.sandbox = true; for (const [x, y] of [[11, 4], [12, 4], [11, 5], [12, 5]]) G.paint(s, x, y, 'bunker'); for (let x = 9; x < 17; x++) { G.paint(s, x, 9, 'flowers'); G.paint(s, x, 3, x % 2 ? 'birch' : 'heather'); } G.lay(s, G.box([10, 8], [14, 8]).map(([x, y]) => [x, y, 'fairway'])); G.paint(s, 20, 6, 'pond'); G.paint(s, 20, 7, 'pond');
+    assert.ok(G.atLeast(G.design(s, s.holes[0]).grade, 'B'), G.design(s, s.holes[0]).grade); G.review(s); assert.ok(s.open.includes('ginkgo')); const n = s.awards.length, h = s.hearts; G.review(s); assert.equal(s.awards.length, n); assert.equal(s.hearts, h); s.rank = 1; assert.ok(G.goals(s).some((g) => /graded B/.test(g.text) && g.have >= 1));
+  },
+  'overworked staff lose heart and leave, and nobody works two jobs'() {
+    const s = G.fresh(40); s.sandbox = true; assert.ok(G.hire(s, 'hand', 0).ok); assert.ok(!G.hire(s, 'hand', 0).ok); assert.ok(G.hire(s, 'coach', 1).ok); assert.ok(!G.hire(s, 'coach', 0).ok);
+    let news = []; for (let i = 0; i < 12 && s.staff.hand; i++) { s.crew.find((c) => c.job === 'hand').busy = G.MONTH; news.push(...G.reviewCrew(s)); } assert.equal(s.staff.hand, 0); assert.ok(news.some((n) => n.title.includes('quit')));
+    const calm = G.fresh(41); calm.sandbox = true; G.hire(calm, 'green', 4); for (let i = 0; i < 20; i++) { calm.crew[0].busy = G.MONTH; G.reviewCrew(calm); } assert.equal(calm.staff.green, 1);
+  },
+  'a tie for the lead goes to a playoff, and rivals remember'() {
+    const s = G.fresh(42); s.sandbox = true; G.addHole(s, [3, 12], [13, 17]); G.addHole(s, [20, 5], [20, 12]); const c = G.CONTESTS[0], e = G.enterContest(s, c), ours = e.field[1].scores.slice(); e.field.forEach((q, i) => { if (i !== 1) q.scores = q.scores.map(() => 12); });
+    assert.deepEqual(G.level(e, ours).map((q) => q.name), [e.field[1].name]); e.ours = ours; assert.equal(G.sudden(s, e, 99), false); const r = G.settleContest(s, e, 'You', ours); assert.equal(r.table[0].name, e.field[1].name); assert.equal(r.place, 2);
+    assert.equal(s.rivals[e.field[1].name].wins, 1); assert.equal(s.honours.at(-1).ours, false);
+  },
+  'a visiting tour closes the course and the contests'() {
+    const s = G.fresh(43); s.sandbox = true; s.shut = 2; assert.ok(G.barred(s, G.CONTESTS[0])); G.endMonth(s); assert.equal(s.shut, 1); s.event = null; G.endMonth(s); assert.equal(s.shut, 0);
+  },
+  'holes that look alike count as copies even at another length'() {
+    const s = G.fresh(44), a = { par: 4, yards: 330, way: [0, 10], near: { oak: 4 } }; void s; assert.ok(G.alike(a, { ...a, yards: 372 }) >= 0.72); assert.ok(G.alike(a, { ...a, way: [10, 0], near: { pond: 5 } }) < 0.72);
+  },
+  'older saves without staff names or scoring averages still work'() {
+    const s = G.fresh(45); s.holes[0].played = 40; s.holes[0].strokes = 200; delete s.holes[0].form; delete s.crew; delete s.rivals; delete s.honours; s.staff = { green: 1, hand: 9, coach: 1 }; const r = G.restore(JSON.stringify(s));
+    assert.equal(r.holes[0].form, 5); assert.equal(r.staff.green, 1); assert.equal(r.staff.hand, 5); assert.ok(G.design(r, r.holes[0]).grade); const w = G.world(r); for (let i = 0; i < 400; i++) G.tick(w, 0.05);
   },
   'saves come back whole and damaged ones are refused'() {
     const s = G.fresh(9); G.paint(s, 2, 15, 'pond'); assert.deepEqual(G.restore(JSON.stringify(s)), s);

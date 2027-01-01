@@ -16,6 +16,12 @@
     heather: { name: 'Heather', group: 'Nature', cost: 15, up: 0.3, scenery: 3, hazard: 1.5, hint: 'Pretty, but a poor lie' },
     rock: { name: 'Rocks', group: 'Nature', cost: 28, scenery: 3, hazard: 1, tall: 0.5, hint: 'Balls bounce off' },
     maple: { name: 'Maple', group: 'Nature', cost: 40, up: 0.3, scenery: 4, hazard: 2, tall: 1.3, hint: 'The prettiest tree' },
+    birch: { name: 'Birch', group: 'Nature', cost: 30, up: 0.3, scenery: 3, hazard: 2, tall: 1.4, hint: 'Slim and white' },
+    ginkgo: { name: 'Ginkgo', group: 'Nature', cost: 55, up: 0.3, scenery: 5, hazard: 2, tall: 1.4, hint: 'Solid gold in autumn' },
+    hedge: { name: 'Hedge', group: 'Nature', cost: 16, up: 0.5, scenery: 2, hazard: 1, tall: 0.45, hint: 'A neat edge that stops a rolling ball' },
+    reeds: { name: 'Reeds', group: 'Nature', cost: 14, up: 0.1, scenery: 3, hazard: 1.5, hint: 'At home beside water' },
+    bridge: { name: 'Footbridge', group: 'Nature', cost: 60, up: 0.8, scenery: 5, hint: 'Lay it on a pond. Golfers and balls can cross' },
+    lantern: { name: 'Stone lantern', group: 'Nature', cost: 130, up: 0.5, scenery: 6, tall: 0.6, hint: 'Lovely along a path' },
     bell: { name: 'Brass bell', group: 'Nature', cost: 400, up: 2, scenery: 10, tall: 0.7, hint: 'A Bellwick landmark' },
     bench: { name: 'Bench', group: 'Shops', cost: 80, up: 2, scenery: 1, serves: ['rest'], price: 0, tall: 0.3, hint: 'A free rest' },
     vending: { name: 'Drinks stand', group: 'Shops', cost: 300, up: 12, shop: 1, serves: ['drink'], price: 9, tall: 0.8, hint: 'For thirsty guests' },
@@ -26,7 +32,8 @@
     lodge: { name: 'Lodge', group: 'Shops', cost: 6000, up: 130, shop: 1, serves: ['rest'], price: 110, tall: 1.2, hint: 'A proper rest' },
     tee: { name: 'Tee' },
   };
-  const FIRST = ['rough', 'fairway', 'green', 'bunker', 'pond', 'path', 'pine', 'flowers', 'bench', 'vending'];
+  const FIRST = ['rough', 'fairway', 'green', 'bunker', 'pond', 'path', 'pine', 'flowers', 'birch', 'hedge', 'reeds', 'bench', 'vending'];
+  const TREES = new Set(['pine', 'maple', 'birch', 'ginkgo']);
 
   // near: kinds that must sit in the 3 x 3 block around the first one (its own tile counts).
   const COMBOS = [
@@ -42,6 +49,9 @@
     { id: 'rockery', name: 'Rock Garden', hint: 'Rocks among flowers', near: { rock: 2, flowers: 3 }, fee: 6, scenery: 12 },
     { id: 'maples', name: 'Maple Walk', hint: 'Maples along a path', near: { maple: 3, path: 2 }, fee: 7, scenery: 14 },
     { id: 'view', name: 'Postcard Seat', hint: 'A bench with flowers and a water view', near: { bench: 1, flowers: 2, pond: 1 }, fee: 5, scenery: 10 },
+    { id: 'golden', name: 'Golden Avenue', hint: 'Ginkgos along a path', near: { ginkgo: 3, path: 2 }, fee: 8, scenery: 15 },
+    { id: 'garden2', name: 'Water Garden', hint: 'A footbridge through reeds', near: { bridge: 1, pond: 2, reeds: 2 }, fee: 9, scenery: 16, challenge: 3 },
+    { id: 'lights', name: 'Lantern Walk', hint: 'A lantern, a path and flowers', near: { lantern: 1, path: 2, flowers: 2 }, fee: 7, scenery: 13 },
     { id: 'halfway', name: 'Halfway House', hint: 'Somewhere to drink and somewhere to sit', near: { vending: 1, bench: 1 }, boost: 1.3 },
     { id: 'garden', name: 'Garden Café', hint: 'A café in the flowers', near: { cafe: 1, flowers: 3 }, boost: 1.5, scenery: 4 },
     { id: 'nineteenth', name: 'Nineteenth Hole', hint: 'Shop, then supper', near: { restaurant: 1, proshop: 1 }, boost: 1.4 },
@@ -74,7 +84,7 @@
     { text: 'Find five feature combos.', done: (s) => Object.keys(s.combos).length >= 5, hearts: 8, money: 1000 },
     { text: 'Six shops would keep me fed.', done: (s) => G.shops(s) >= 6, hearts: 6, money: 1000 },
     { text: 'Show me an island green.', done: (s) => !!s.combos.island, hearts: 10, money: 1500 },
-    { text: 'Ten trees to nap under.', done: (s) => count(s, 'pine') + count(s, 'maple') >= 10, unlock: 'bell', hearts: 5 },
+    { text: 'Ten trees to nap under.', done: (s) => s.grid.filter((k) => TREES.has(k)).length >= 10, unlock: 'bell', hearts: 5 },
     { text: 'Play one of our holes in par yourself.', done: (s) => s.holes.some((h) => h.best && h.best <= G.rate(s, h).par), hearts: 10, money: 1500 },
   ];
 
@@ -86,7 +96,8 @@
     { id: 'B', name: 'Bellwick Classic', holes: 7, entry: 2000, prize: 14000, hearts: 16, skill: 77 },
     { id: 'A', name: 'Forest Championship', holes: 9, entry: 3000, prize: 25000, hearts: 25, skill: 88 },
   ];
-  const RIVALS = ['Marlow', 'Fenwick', 'Odell', 'Pryce', 'Tamsin'];
+  // edge: what each is best at.
+  const RIVALS = [['Marlow', 'control', 'Never misses a fairway'], ['Fenwick', 'putting', 'Putts with eyes shut'], ['Odell', 'carry', 'Hits it out of sight'], ['Pryce', 'control', 'Counts every pace'], ['Tamsin', 'putting', 'Smiles when it matters']].map(([name, edge, about], n) => ({ name, edge, about, art: `rival${n}` }));
 
   const CAMPAIGNS = [
     { id: 'flyer', name: 'Hand out flyers', cost: 250, hearts: 4, brings: 1, months: 1 },
@@ -96,10 +107,10 @@
 
   const RANKS = [
     { sales: 8000, holes: 3, shops: 4, campaigns: 2, unlock: ['proshop'], money: 1500 },
-    { sales: 25000, holes: 5, shops: 8, contests: 3, unlock: ['restaurant'], money: 4000 },
-    { sales: 45000, holes: 7, campaigns: 8, win: 'F', unlock: ['lodge'], money: 8000 },
-    { sales: 55000, holes: 9, shops: 16, win: 'D', unlock: [], money: 15000 },
-    { sales: 68000, holes: 12, contests: 20, win: 'A', unlock: [], money: 30000 },
+    { sales: 25000, holes: 5, shops: 8, contests: 3, graded: [1, 'B'], unlock: ['restaurant'], money: 4000 },
+    { sales: 45000, holes: 7, campaigns: 8, graded: [3, 'B'], win: 'F', unlock: ['lodge'], money: 8000 },
+    { sales: 55000, holes: 9, shops: 16, graded: [2, 'A'], win: 'D', unlock: [], money: 15000 },
+    { sales: 68000, holes: 12, contests: 20, graded: [6, 'A'], win: 'A', unlock: [], money: 30000 },
   ];
   const CLUBS = [['Royal Fernhill', 92], ['Saltmarsh Links', 80], ['Copperbeech', 69], ['Old Quarry', 58], ['Larkspur Downs', 47], ['Millrace', 36], ['Foxglove', 26], ['Dunmarrow', 17], ['Puddle Lane', 9]];
 
@@ -186,7 +197,7 @@
     const plan = planHole(s, tee, cup);
     if (!plan.ok) return plan;
     for (const [x, y, k] of plan.cells) s.grid[at(x, y)] = k;
-    s.holes.push({ id: s.nextId++, tee: [...tee], cup: [...cup], best: 0, played: 0, strokes: 0, wear: 0 });
+    s.holes.push({ id: s.nextId++, tee: [...tee], cup: [...cup], best: 0, played: 0, strokes: 0, wear: 0, name: '', rounds: 0 });
     if (!free) spend(s, 'building', plan.cost);
     touch(s);
     return plan;
@@ -218,6 +229,7 @@
     if (!owned(s, x, y)) return no(inside(x, y) ? 'You don’t own that plot yet' : y < 0 && y >= -G.DEEP && x >= 0 && x < N ? 'This strip belongs to the clubhouse' : 'That’s the sea');
     if (pinned(s, x, y)) return no('A tee or flag is here. Move it from the hole’s panel');
     if (old === k) return no('');
+    if (k === 'bridge' && old !== 'pond') return no('A footbridge needs water under it');
     if (building(old) && k !== 'rough') return no('Clear the building first');
     if (!afford(s, item.cost)) return no(`${item.name} costs ${item.cost} G`);
     s.grid[at(x, y)] = k; delete s.stock[`${x},${y}`]; spend(s, 'building', item.cost); touch(s);
@@ -263,12 +275,19 @@
       const [x, y] = todo.pop();
       for (const [a, b] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) {
         const k = kind(s, a, b);
-        if (k === 'pond' || seen.has(at(a, b))) continue;
+        if (k === 'pond' || k === 'bridge' || seen.has(at(a, b))) continue;
         if (k !== 'green' || !inside(a, b)) return false;
         seen.add(at(a, b)); todo.push([a, b]);
       }
     }
     return true;
+  }
+  /** How alike two holes are, from 0 to 1: length, direction, and what stands beside them. */
+  const PLAIN = new Set(['rough', 'fairway', 'green', 'tee']);
+  function alike(p, q) {
+    if (p.par !== q.par) return 0; const len = Math.max(0, 1 - Math.abs(p.yards - q.yards) / 90), m = Math.hypot(...p.way) * Math.hypot(...q.way), dir = (p.way[0] * q.way[0] + p.way[1] * q.way[1]) / m > 0.9 ? 1 : 0;
+    let dot = 0, x = 0, y = 0; for (const k of new Set([...Object.keys(p.near), ...Object.keys(q.near)])) if (!PLAIN.has(k)) { const a = p.near[k] || 0, b = q.near[k] || 0; dot += a * b; x += a * a; y += b * b; }
+    const look = !x && !y ? 1 : !x || !y ? 0.3 : dot / Math.sqrt(x * y); return len * 0.45 + dir * 0.2 + look * 0.35;
   }
   const rate = (s, h) => memo(s, h.id, () => {
     const a = mid(h.tee), b = mid(h.cup), yards = Math.round(span(a, b) * YARDS), par = parFor(yards);
@@ -279,7 +298,7 @@
       if (off > 3.2) continue;
       const k = kind(s, x, y), item = KINDS[k];
       reach.add(at(x, y)); near[k] = (near[k] || 0) + 1;
-      if ((k === 'pine' || k === 'maple') && t > 0 && t < 1) trees[side]++;
+      if (TREES.has(k) && t > 0 && t < 1) trees[side]++;
       const byFlag = Math.hypot(x + 0.5 - b[0], y + 0.5 - b[1]) < 2.9;
       if (item.hazard) hazard += item.hazard * (off <= 1.2 ? 1 : byFlag ? 0.9 : off <= 2.2 ? 0.55 : 0.2);
     }
@@ -291,17 +310,17 @@
     for (const k in near) scenery += Math.min(8, near[k]) * (KINDS[k].scenery || 0);
     scenery = Math.min(100, Math.round(scenery));
     // A hole much like an earlier one is worth less, and golfers tire of it.
-    let same = 0; for (const q of s.holes) { if (q === h) break; const far = Math.round(span(mid(q.tee), mid(q.cup)) * YARDS); if (parFor(far) === par && Math.abs(far - yards) < 35) same++; }
+    let same = 0; for (const q of s.holes) { if (q === h) break; if (alike(rate(s, q), { yards, par, near, way: [b[0] - a[0], b[1] - a[1]] }) >= 0.72) same++; }
     same = Math.min(3, same);
     const stretch = par === 3 ? yards / 240 : par === 4 ? (yards - 240) / 180 : (yards - 420) / 200;
     const challenge = Math.min(100, Math.round(4 + stretch * 14 + hazard + total('challenge')));
-    return { yards, par, near, combos, scenery, challenge, same, fee: Math.round((16 + par * 4 + scenery * 0.5 + challenge * 0.4 + total('fee') * 1.2) * prestige(s) * (1 - same * 0.2)) };
+    return { yards, par, near, way: [b[0] - a[0], b[1] - a[1]], combos, scenery, challenge, same, fee: Math.round((16 + par * 4 + scenery * 0.5 + challenge * 0.4 + total('fee') * 1.2) * prestige(s) * (1 - same * 0.2)) };
   });
   /** Starred clubs charge more, for golf and in the shops. */
   const prestige = (s) => 1 + s.rank * 0.35;
   const shops = (s) => memo(s, 'shops', () => s.grid.reduce((n, k) => n + (KINDS[k].shop || 0), 0) + s.hall.items.reduce((n, i) => n + (KINDS[i.k].shop || 0), 0));
   const shopTiles = (s) => memo(s, 'tiles', () => s.grid.flatMap((k, i) => (KINDS[k].shop ? [{ k, x: i % N, y: Math.floor(i / N) }] : [])));
-  const upkeep = (s) => memo(s, 'upkeep', () => Math.round((1 + s.rank * 0.25) * (40 + s.holes.length * 30 + s.grid.reduce((n, k) => n + (KINDS[k].up || 0), 0) + (s.hall.level * 40) + s.hall.items.reduce((n, i) => n + (KINDS[i.k].up || 0), 0))));
+  const upkeep = (s) => memo(s, 'upkeep', () => Math.round((1 + s.rank * 0.2 + s.rank ** 2 * 0.03) * (40 + s.holes.length * 30 + s.grid.reduce((n, k) => n + (KINDS[k].up || 0), 0) + (s.hall.level * 40) + s.hall.items.reduce((n, i) => n + (KINDS[i.k].up || 0), 0))));
   const boost = (s, x, y) => Math.max(1, ...spots(s).filter((c) => Math.abs(c.x - x) < 2 && Math.abs(c.y - y) < 2).map((c) => COMBOS.find((q) => q.id === c.id).boost || 1));
 
   // ---- Progress
@@ -312,6 +331,7 @@
     if (r.shops) list.push({ text: 'Shops', have: shops(s), need: r.shops });
     if (r.campaigns) list.push({ text: 'Campaigns run', have: s.campaigns, need: r.campaigns });
     if (r.contests) list.push({ text: 'Contests entered', have: s.contests, need: r.contests });
+    if (r.graded) list.push({ text: `Holes graded ${r.graded[1]} or better`, have: G.graded(s, r.graded[1]), need: r.graded[0] });
     if (r.win) list.push({ text: `Win the ${CONTESTS.find((c) => c.id === r.win).name}`, have: s.won[r.win] ? 1 : 0, need: 1 });
     return list;
   }
@@ -325,6 +345,16 @@
       if (s.combos[c.id]) return;
       s.combos[c.id] = 1; s.hearts += 3;
       news.push({ title: `New combo: ${c.name}`, text: `${c.fee ? `+${Math.round(c.fee * 1.5)} G on every round of that hole` : c.by ? 'Everything in it earns more' : 'The shop earns more'} · +3 hearts` });
+    }
+    for (const h of s.holes) { const par = rate(s, h).par; if (h.played > 9 && h.form > par + 2.4 && !h.warned) { h.warned = 1; news.push({ title: `${G.called(s, h)} is too hard`, text: `Golfers average ${h.form.toFixed(1)} on a par ${par}. Its page says what’s in the way.` }); } else if (h.warned && h.form < par + 1.8) h.warned = 0; }
+    // Good design is noticed: each new best grade for the club, and every S hole
+    for (const h of s.holes) {
+      const g = G.design(s, h).grade, name = G.called(s, h);
+      for (const [id, unlock, hearts] of [['B', ['ginkgo'], 5], ['A', ['bridge', 'lantern'], 10], ['S', [], 20]]) if (G.atLeast(g, id) && !s.awards.some((a) => a.id === id)) {
+        s.awards.push({ id, month: s.month, name }); s.hearts += hearts; for (const k of unlock) if (!s.open.includes(k)) s.open.push(k);
+        news.push({ big: id !== 'B', title: `First ${id}-grade hole`, text: [name, `+${hearts} hearts`, ...unlock.map((k) => `${KINDS[k].name} unlocked`)].join(' · ') });
+      }
+      if (g === 'S' && !h.award) { h.award = 1; if (s.awards.find((a) => a.id === 'S').name !== name) { s.hearts += 8; news.push({ title: `${name} earns an S`, text: 'Golf writers are calling it a classic · +8 hearts' }); } }
     }
     s.guests.forEach((g, i) => {
       if (!g.known) return;
@@ -359,6 +389,7 @@
   }
   /** Why a contest cannot be entered now, or an empty string. */
   function barred(s, c) {
+    if (s.shut) return 'A tour has the course';
     const i = CONTESTS.indexOf(c);
     if (s.holes.length < c.holes) return `Needs ${c.holes} holes`;
     if (i && !s.won[CONTESTS[i - 1].id] && !s.sandbox) return `Win the ${CONTESTS[i - 1].name} first`;
@@ -371,34 +402,44 @@
     if (why) return no(why);
     spend(s, 'promotion', c.entry); s.contests++; s.contestMonth = s.month;
     const holes = s.holes.slice(0, c.holes);
-    const field = RIVALS.map((name, i) => {
-      const k = Math.min(108, c.skill + i * 2 - 4 + (s.won[c.id] || 0) * 3), g = { carry: k, control: k, putting: k };
-      return { name, scores: holes.map((h) => G.simHole(s, h, g).score) };
+    const field = RIVALS.map(({ name, edge, art }, i) => {
+      const k = Math.min(108, c.skill + i * 2 - 4 + (s.won[c.id] || 0) * 3), g = { carry: k - 3, control: k - 3, putting: k - 3 }; g[edge] = k + 6;
+      return { name, art, skill: g, scores: holes.map((h) => G.simHole(s, h, g).score) };
     });
     return { ok: true, contest: c, holes, field };
   }
   function settleContest(s, entry, name, scores) {
     const sum = (q) => q.scores.reduce((a, b) => a + b, 0);
-    const table = [...entry.field, { name, scores, ours: true }].map((q) => ({ ...q, total: sum(q) })).sort((a, b) => a.total - b.total || (b.ours ? 1 : 0) - (a.ours ? 1 : 0));
+    const table = [...entry.field, { name, scores, ours: true }].map((q) => ({ ...q, total: sum(q) })).sort((a, b) => a.total - b.total || (entry.lost ? (entry.lost === b.name) - (entry.lost === a.name) || 0 : (b.ours ? 1 : 0) - (a.ours ? 1 : 0)));
     const place = table.findIndex((q) => q.ours) + 1, c = entry.contest, share = ([1, 0.4, 0.2][place - 1] || 0) * (s.won[c.id] ? 0.25 : 1);
     const prize = Math.round(c.prize * share), hearts = Math.round(c.hearts * share);
     if (prize) book(s, 'prizes', prize);
     s.hearts += hearts;
     if (place === 1) s.won[c.id] = (s.won[c.id] || 0) + 1;
+    for (const q of table) if (!q.ours) { const r = (s.rivals[q.name] = s.rivals[q.name] || { played: 0, wins: 0, beat: 0 }); r.played++; if (table[0] === q) r.wins++; if (table.indexOf(q) < place - 1) r.beat++; }
+    s.honours.push({ month: s.month, contest: c.name, who: table[0].name, ours: place === 1, total: table[0].total }); if (s.honours.length > 40) s.honours.shift();
     return { table, place, prize, hearts };
+  }
+  /** Rivals level with us at the top, who must be beaten in a playoff. */
+  function level(entry, scores) { const sum = (q) => q.reduce((a, b) => a + b, 0), us = sum(scores), low = Math.min(...entry.field.map((q) => sum(q.scores))); return us === low ? entry.field.filter((q) => sum(q.scores) === low) : []; }
+  /** One extra hole. Returns null while still level, or who won: true for us. */
+  function sudden(s, entry, ours) {
+    const h = entry.holes.at(-1); entry.duel = entry.duel || level(entry, entry.ours); const got = entry.duel.map((q) => [q, G.simHole(s, h, q.skill).score]), low = Math.min(...got.map((q) => q[1])); entry.extra = (entry.extra || 0) + 1; entry.last = got.map(([q, n]) => [q.name, n]);
+    if (ours < low) return true; if (ours > low || entry.extra > 5) { if (ours > low) { entry.lost = got.find((q) => q[1] === low)[0].name; return false; } return true; }
+    entry.duel = got.filter((q) => q[1] === low).map((q) => q[0]); return null;
   }
   function standing(s) {
     const avg = (key) => s.holes.reduce((n, h) => n + rate(s, h)[key], 0) / Math.max(1, s.holes.length);
-    return Math.round(Math.min(100, avg('scenery') * 0.25 + avg('challenge') * 0.15 + s.holes.length * 2 + s.rank * 5 + Math.min(15, s.yearSales / 6000)));
+    return Math.round(Math.min(100, G.course(s).score * 0.4 + s.holes.length * 2 + s.rank * 5 + Math.min(15, s.yearSales / 6000)));
   }
   const ranking = (s) => [...CLUBS.map(([name, score]) => ({ name, score })), { name: 'Bellwick', score: standing(s), ours: true }].sort((a, b) => b.score - a.score);
   function endMonth(s) {
     book(s, 'upkeep', -upkeep(s));
     const members = s.guests.filter((g) => g.joy >= 70).length;
     if (members) book(s, 'dues', Math.round(members * 75 * prestige(s)));
-    G.runMonth(s); s.last = { ...s.books, month: s.month }; s.books = blank();
+    const extra = G.runMonth(s); G.fade(s); s.last = { ...s.books, month: s.month }; s.books = blank();
     s.month++; s.buzz = Math.max(0, s.buzz - 1); breeze(s);
-    const news = [];
+    const news = [...extra];
     if (s.month % 12 === 0) {
       const table = ranking(s);
       s.place = table.findIndex((c) => c.ours) + 1;
@@ -418,8 +459,8 @@
   }
 
   Object.assign(G, {
-    N, PLOT, YARDS, KINDS, COMBOS, GUESTS, REQUESTS, CONTESTS, CAMPAIGNS, RANKS, at, inside, owned, plotOf, kind, kindAt, random, fresh, book,
+    N, PLOT, YARDS, TREES, memo, spend, KINDS, COMBOS, GUESTS, REQUESTS, CONTESTS, CAMPAIGNS, RANKS, at, inside, owned, plotOf, kind, kindAt, random, fresh, book,
     planHole, addHole, removeHole, moveHole, paint, plotPrice, buyPlot, rate, spots, prestige, shops, upkeep, boost, goals, review, campaign,
-    barred, enterContest, settleContest, ranking, standing, endMonth, shopTiles, restore, mid, span, offLine, pinned, building,
+    RIVALS, alike, level, sudden, barred, enterContest, settleContest, ranking, standing, endMonth, shopTiles, restore, mid, span, offLine, pinned, building,
   });
 })();

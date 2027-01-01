@@ -1,6 +1,6 @@
 // Input, panels, saving and the playable golf. Press F5 after editing any file: your course is kept.
 (() => {
-  const G = globalThis.G, { N, KINDS, GUESTS, iso, unIso, mid, span } = G;
+  const G = globalThis.G, { N, KINDS, GUESTS, iso, unIso, mid, span, heading, toView, fromView } = G;
   const $ = (q) => document.querySelector(q), SAVE = 'bellwick-planner';
   const view = $('#view'), ctx = view.getContext('2d'), box = $('#box');
   const gold = (n) => Math.round(n).toLocaleString('en-US');
@@ -9,7 +9,7 @@
 
   let s = G.restore(read(SAVE) || '') || G.fresh();
   if (location.hash === '#sandbox') sandbox(true);
-  let w = G.world(s), speed = 1, tool = 'look', group = 'Course', tab = null, pick = null, play = null, undo = [], time = 0, turn = 0;
+  let w = G.world(s), speed = 1, tool = 'look', group = 'Course', tab = null, pick = null, play = null, undo = [], time = 0, turn = 0, area = false, stamp = null, lens = null, mapOn = innerHeight > 620, toMap = null;
   let size = [0, 0, 1], hover = null, tee = null, moving = null, press = null, sound = read(`${SAVE}-sound`) !== 'off';
   const cam = { x: 0, y: 0, z: 1 }, want = { x: 0, y: 0, z: 1 }, keys = new Set();
   const ratio = () => devicePixelRatio || 1, home = () => { want.z = Math.max(2, Math.round((innerWidth * ratio()) / 850)) / ratio(); want.x = Math.max(60, Math.min(130, innerWidth * 0.09)); want.y = innerHeight / 2 / want.z - G.hallSize(s)[1] * 12 - 46; }; // the clubhouse at the top
@@ -49,24 +49,56 @@
   }
 
   // ---- Build bar
+  const helper = (row) => [`<button id="area" class="${area ? 'on' : ''}" title="Drag out a whole rectangle. Or hold Shift while you drag">Area</button>`, `<button data-tool="copy" class="${tool === 'copy' || tool === 'stamp' ? 'on' : ''}" title="Copy landscaping, then stamp it elsewhere">Copy</button>`, `<button data-tool="carry" class="${tool === 'carry' || (moving && !moving.part) ? 'on' : ''}" title="Move a shop, bench, bell or piece of furniture">Move</button>`][row];
   function buildBar() {
     const canvasFor = (k) => `<canvas data-icon="${k}"></canvas>`;
-    $('#groups').innerHTML = `${[['look', 'Look around', 'Course', 'Stalls'], ['hole', 'New hole', 'Nature', 'Lounge'], ['undo', 'Undo', 'Shops', 'Practice']].map(([t, n, ...list]) => `<button data-tool="${t}" class="${tool === t ? 'on' : ''}" ${t !== 'undo' || undo.length ? '' : 'disabled'}>${n}</button>${list.map((g, i) => `<button data-group="${g}" class="${i ? 'in ' : ''}${group === g ? 'on' : ''}" title="${i ? 'For the clubhouse' : 'For the course'}">${g}</button>`).join('')}`).join('')}`;
+    $('#groups').innerHTML = `${[['look', 'Look around', 'Course', 'Stalls'], ['hole', 'New hole', 'Nature', 'Lounge'], ['undo', 'Undo', 'Shops', 'Practice']].map(([t, n, ...list], row) => `<button data-tool="${t}" class="${tool === t ? 'on' : ''}" ${t !== 'undo' || undo.length ? '' : 'disabled'}>${n}</button>${helper(row)}${list.map((g, i) => `<button data-group="${g}" class="${i ? 'in ' : ''}${group === g ? 'on' : ''}" title="${i ? 'For the clubhouse' : 'For the course'}">${g}</button>`).join('')}`).join('')}`;
     $('#items').innerHTML = Object.entries(KINDS).filter(([, k]) => k.group === group).map(([id, k]) => k.hall && !s.open.includes(id) ? `<button data-unlock="${id}" class="shut" title="${G.locked(s, id) === 'hearts' ? 'Click to unlock' : G.locked(s, id)}">${canvasFor(id)}${k.name}<small>${G.locked(s, id) === 'hearts' ? `${k.hearts} hearts` : G.locked(s, id)}</small></button>` : `<button data-tool="${id}" class="${tool === id ? 'on' : ''}" ${s.open.includes(id) ? '' : 'disabled title="Locked: grant a wish or earn a star"'}>${canvasFor(id)}${k.name}<small>${s.open.includes(id) ? `${k.cost} G` : 'Locked'}</small></button>`).join('');
     for (const c of document.querySelectorAll('[data-icon]')) G.icon(c, c.dataset.icon, s);
     tip();
   }
   function tip() {
     const k = KINDS[tool]; let t = 'Click a hole, a guest, a shop or the clubhouse. Drag to move, scroll to zoom.';
-    if (moving?.item) t = `Click where the ${KINDS[moving.item.k].name.toLowerCase()} should go. Right-click or R turns it. Esc cancels.`;
+    if (tool === 'copy') t = press?.area ? `${boxOf().length} tiles. Let go to copy them.` : 'Drag over the landscaping you want to copy. Esc cancels.';
+    else if (tool === 'stamp' && stamp) { const q = hover && G.quote(s, G.placed(stamp, hover)); t = `${q && q.cells.length ? `${q.cells.length} tiles, ${gold(q.cost)} G` : 'Nothing can change here'}. Click to stamp. Right-click or R turns it. Esc stops.`; }
+    else if (tool === 'carry') t = 'Click the shop, bench, bell or furniture you want to move.';
+    else if (press?.area) { const q = G.quote(s, boxCells()), [a, b] = [Math.abs(hover[0] - press.area[0]) + 1, Math.abs(hover[1] - press.area[1]) + 1]; t = `${a} × ${b} ${k.name.toLowerCase()}: ${q.cells.length} tiles, ${gold(q.cost)} G${q.why ? `. ${q.why}` : ''}`; }
+    else if (moving?.tile) t = `Click where the ${KINDS[G.kind(s, ...moving.tile)].name.toLowerCase()} should go. ${G.moveCost(G.kind(s, ...moving.tile))} G. Esc cancels.`;
+    else if (moving?.item) t = `Click where the ${KINDS[moving.item.k].name.toLowerCase()} should go. Right-click or R turns it. Esc cancels.`;
     else if (moving) t = `Click where the ${moving.part === 'tee' ? 'tee' : 'flag'} should go. Esc cancels.`;
     else if (tool === 'hole') {
       t = tee ? 'Now click where the flag goes. Esc cancels.' : 'Click where the tee goes. Right-drag moves the view.';
-      if (tee && hover) { const p = G.planHole(s, tee, hover); t = p.ok ? `Par ${p.par}, ${p.yards} yards, ${p.cost} G. Click to build.` : `${p.yards} yards. ${p.why}.`; }
+      if (tee && hover) { const p = planned(); t = p.ok ? `Par ${p.par}, ${p.yards} yards, ${gold(p.cost)} G. Click to build.` : `${p.yards} yards. ${p.why}.`; }
     } else if (k) t = [k.name, `${k.cost} G`, k.up && `${k.up} G a month`, k.price && `${k.trains ? 'costs guests' : 'sells at'} ${Math.round(k.price * G.prestige(s))} G`, k.charm && `charm ${k.charm}`, k.hint, k.hall && k.size[0] !== k.size[1] && 'R turns it'].filter(Boolean).join(' · ');
-    $('#spin').hidden = !indoors() || !!play; if ($('#tip').textContent !== t) $('#tip').textContent = t;
+    $('#spin').hidden = !(indoors() || tool === 'stamp') || !!play; bubble(); if ($('#tip').textContent !== t) $('#tip').textContent = t;
   }
-  function setTool(t) { if (t === 'undo') return undoLast(); tool = t; tee = null; moving = null; turn = 0; buildBar(); }
+  const boxOf = () => (press?.area && hover ? G.box(press.area, hover) : []), paintable = () => KINDS[tool] && ['Course', 'Nature'].includes(KINDS[tool].group) && tool !== 'bell';
+  const boxCells = () => boxOf().map(([x, y]) => [x, y, tool]);
+  let plan = { key: '' };
+  /** The hole being laid out, priced and graded. Worked out once per tile. */
+  function planned() { const key = `${tee}|${hover}|${s.rev}|${s.money > plan.cost}`; if (plan.key !== key) plan = { ...G.preview(s, tee, hover), key }; return plan; }
+  /** What the tool in hand would do here, shown beside the pointer before you pay. */
+  let bubbled = '';
+  function bubble() {
+    const q = $('#what'); let html = '', key = '';
+    if (!play && hover && !box.open && (!press || press.area)) {
+      const line = (a, b) => (a === b ? `${b}` : `${a} → <b class="${b > a ? 'up' : 'down'}">${b}</b>`), rank = 'DCBAS', mark = (g) => `<i class="grade ${g}">${g}</i>`;
+      if (tool === 'hole' && tee) { const p = planned(); if (p.ok) html = `<div>${mark(p.design.grade)} <b>${p.design.score} of 100</b></div><div>Fee ${p.fee} G · earns about ${gold(p.earns)} G a month</div><div>${p.pays && !s.sandbox ? `Pays for itself in ${p.pays} month${p.pays > 1 ? 's' : ''}` : ''}</div>`; }
+      else if (paintable() || tool === 'stamp') {
+        const cells = tool === 'stamp' && stamp ? G.placed(stamp, hover) : press?.area ? boxCells() : [[...hover, tool]]; key = `${tool}|${cells[0]}|${cells.length}|${hover}|${s.rev}|${s.holes.length}`; if (key === bubble.key) return place(q);
+        const list = cells.length > 400 ? [] : G.whatIf(s, G.quote({ ...s, sandbox: true }, cells).cells);
+        html = list.map((h) => `<div><b>${G.called(s, s.holes[h.n - 1])}</b> ${h.was.grade === h.now.grade ? mark(h.now.grade) : `${mark(h.was.grade)} → ${mark(h.now.grade)}`} ${line(h.was.score, h.now.score)}</div><div>Scenery ${line(h.was.scenery, h.now.scenery)} · challenge ${line(h.was.challenge, h.now.challenge)} · fee ${line(h.was.fee, h.now.fee)} G</div>`).join('');
+      } else if (KINDS[tool]?.shop && !KINDS[tool].hall && G.owned(s, ...hover)) { const pass = passing(hover), rival = G.shopTiles(s).find((z) => KINDS[z.k].serves.some((n) => KINDS[tool].serves.includes(n)) && span([z.x, z.y], hover) < 9); html = `<div><b>${pass > 0.66 ? 'Busy spot' : pass > 0.25 ? 'Some golfers pass here' : 'Few golfers pass here'}</b></div><div>${Math.round(KINDS[tool].price * G.prestige(s))} G a sale${rival ? ` · a ${KINDS[rival.k].name.toLowerCase()} is close by` : ''}</div>`; }
+    }
+    if (!play && hover && !box.open && KINDS[tool] && !KINDS[tool].hall && (!press || press.area)) { const cells = press?.area ? boxCells() : [[...hover, tool]], bad = G.blocks(s, cells); if (bad.length) html += `<div class="down">In the way of ${bad.map((h) => G.called(s, h)).join(' and ')}</div>`; }
+    if (!play && hover && moving?.tile) { const bad = G.blocks(s, [[...hover, G.kind(s, ...moving.tile)]]); if (bad.length) html += `<div class="down">In the way of ${bad.map((h) => G.called(s, h)).join(' and ')}</div>`; }
+    bubble.key = key; if (html !== bubbled) q.innerHTML = bubbled = html; q.hidden = !html; place(q);
+  }
+  const place = (q) => { if (!q.hidden) { const r = q.getBoundingClientRect(); q.style.left = `${Math.min(innerWidth - r.width - 8, mouse[0] + 26)}px`; q.style.top = `${Math.max(8, Math.min(innerHeight - r.height - 200, mouse[1] - r.height - 18))}px`; } };
+  let mouse = [0, 0];
+  /** How busy the ground around a tile is, from 0 to 1. */
+  function passing([x, y]) { let n = 0, most = 1; const sum = (a, b) => { let t = 0; for (let v = b - 2; v <= b + 2; v++) for (let u = a - 2; u <= a + 2; u++) if (G.inside(u, v)) t += s.heat.walk[G.at(u, v)]; return t; }; n = sum(x, y); for (const h of s.holes) most = Math.max(most, sum(...h.tee)); return n / most; }
+  function setTool(t) { if (t === 'undo') return undoLast(); if (t === 'copy') stamp = null; tool = t; tee = null; moving = null; turn = 0; buildBar(); }
   const remember = () => { undo.push({ grid: [...s.grid], hall: JSON.stringify(s.hall), holes: JSON.stringify(s.holes), money: s.money, building: s.books.building, year: s.year.building }); if (undo.length > 40) undo.shift(); };
   function undoLast() {
     const u = undo.pop(); if (!u) return;
@@ -90,9 +122,10 @@
   const nums = (...pairs) => `<div class="nums">${pairs.map(([a, b]) => `<div><small>${a}</small><b>${b}</b></div>`).join('')}</div>`;
   const gauge = (n, of = 100) => `<div class="gauge ${n >= of ? 'done' : ''}"><i style="width:${Math.min(100, (n / of) * 100)}%"></i></div>`;
   const face = (i) => `<canvas class="face" data-face="${i}"></canvas>`;
-  const faces = (root) => { for (const q of root.querySelectorAll('[data-face]')) G.face(q, +q.dataset.face); for (const q of root.querySelectorAll('[data-badge]')) G.drawBadge(q, q.dataset.badge); };
+  const faces = (root) => { for (const q of root.querySelectorAll('[data-face]')) G.face(q, isNaN(q.dataset.face) ? q.dataset.face : +q.dataset.face); for (const q of root.querySelectorAll('[data-badge]')) G.drawBadge(q, q.dataset.badge); };
   const button = (act, label, cls = '', off = '') => `<button data-do="${act}" class="${cls}" ${off ? `disabled title="${off}"` : ''}>${label}</button>`;
   const refill = (q) => { const k = G.kind(s, q.x, q.y), need = G.SHELF - G.stockOf(s, q), kind = q.k || k; return button(`fill:${q.x}:${q.y}:${kind}`, `Restock, ${gold(need * G.unit(s, kind))} G`, '', need < 1 ? 'The shelves are full' : ''); };
+  const mark = (g) => `<i class="grade ${g}">${g}</i>`, bars = (parts) => `<div class="parts">${Object.entries(G.PARTS).map(([k, [n, , why]]) => { const v = parts[k].score ?? parts[k]; return `<span title="${why}">${n}</span><div class="gauge ${v >= 80 ? 'done' : v < 50 ? 'worn' : ''}"><i style="width:${v}%"></i></div><small>${v}</small>`; }).join('')}</div>`;
   const PAGES = {
     goals() {
       const list = G.goals(s), asks = s.guests.map((g, i) => [g, i]).filter(([g]) => g.request === 1);
@@ -112,19 +145,21 @@
     },
     staff() {
       const bare = G.shelves(s).filter((q) => G.stockOf(s, q) < 5), worn = s.holes.filter((h) => h.wear > 15), fix = s.holes.reduce((n, h) => n + G.mendCost(s, h), 0), fill = G.shelves(s).reduce((n, q) => n + (G.SHELF - G.stockOf(s, q)) * G.unit(s, q.k), 0);
-      return `<h2>Staff</h2>${Object.entries(G.STAFF).map(([k, q]) => `<div class="row"><div><b>${q.name}${q.most ? '' : 's'}: ${s.staff[k]}</b><small>${q.does} · ${gold(G.wage(s, k))} G a month</small></div><div style="flex:none;display:grid;gap:4px">${button(`hire:${k}`, 'Hire', 'go', q.most && s.staff[k] >= q.most ? 'One is enough' : '')}${button(`dismiss:${k}`, 'Let go', '', s.staff[k] ? '' : 'Nobody to let go')}</div></div>`).join('')}
+      return `<h2>Staff</h2>${s.crew.length ? s.crew.map((c) => { const p = G.person(c), at = w.crew?.find((q) => q.c === c), now = at && ({ walk: at.then === 'rest' ? 'heading back' : at.load ? 'carrying stock' : 'on the way', mow: 'mowing', stock: 'filling shelves', load: 'loading up', teach: 'coaching' }[at.mode] || 'waiting for work'); return `<div class="row">${face(p.art)}<div><b>${p.name}</b><small>${G.STAFF[c.job].name} · ${p.trait.toLowerCase()}</small><small>${c.job === 'coach' ? 'Gives lessons' : `${c.since === s.month ? 'New this month' : `Busy ${Math.round(c.load * 100)}%`}${c.mood < 40 ? ' · <span class="down">worn out</span>' : c.load > 0.93 ? ' · stretched' : ''}`} · ${now || 'arriving'}</small></div>${button(`dismiss:${c.job}:${c.n}`, 'Let go')}</div>`; }).join('') : '<p>Nobody works here yet. Turf wears and shelves empty until someone looks after them.</p>'}
+        <p>Someone busy all month tires, and in the end leaves. Long walks count as work, so keep shops close to the clubhouse.</p>${button('jobs', 'See who’s looking for work', 'go')}
         <p>Wages are ${gold(G.payroll(s))} G and upkeep ${gold(G.upkeep(s))} G a month. Both rise with each star.</p>
         <h3>To do</h3><div class="row"><div><b>${worn.length ? `${worn.length} worn hole${worn.length > 1 ? 's' : ''}` : 'The turf is in good shape'}</b><small>Golfers pay less for bare patches</small></div>${button('mendall', `Mend, ${gold(fix)} G`, '', fix < 1 ? 'Nothing to mend' : '')}</div>
         <div class="row"><div><b>${bare.length ? `${bare.length} shop${bare.length > 1 ? 's' : ''} running low` : 'The shelves look fine'}</b><small>Empty shops sell nothing</small></div>${button('fillall', `Restock, ${gold(fill)} G`, '', fill < 1 ? 'The shelves are full' : '')}</div>`;
     },
+    jobs: () => `<h2>Looking for work</h2>${Object.entries(G.STAFF).map(([k, q]) => { const list = G.seeking(s, k); return `<h3>${q.name}s</h3><p>${q.does}.</p>${k === 'coach' && s.staff.coach ? '<p>You have a coach already.</p>' : list.map((n) => { const p = G.POOL[k][n]; return `<div class="row">${face(p.art)}<div><b>${p.name}</b><small>${p.trait}. ${p.does}</small><small>${gold(G.wageOf(s, k, n))} G a month</small></div>${button(`hire:${k}:${n}`, 'Hire', 'go')}</div>`; }).join('') || '<p>Nobody at the moment.</p>'}`; }).join('')}`,
     send() {
-      const c = G.CONTESTS.find((q) => q.id === pick.id), off = G.barred(s, c), list = s.guests.map((g, i) => [G.player(s, i, true), i, g]).filter((q) => q[2].known).sort((a, b) => b[0].rating - a[0].rating);
+      const c = G.CONTESTS.find((q) => q.id === pick.id), off = G.barred(s, c), list = s.guests.map((g, i) => [G.player(s, i, true), i, g]).filter((q) => q[2].known && !q[2].out).sort((a, b) => b[0].rating - a[0].rating);
       return `<h2>${c.name}</h2><p>Who should play? Rivals are rated about ${Math.min(99, c.skill + (s.won[c.id] || 0) * 3)}. A golfer needs three months to recover afterwards.</p>${off ? `<p><b>${off}</b></p>` : ''}${list.map(([p, i]) => `<div class="row">${face(i)}<div><b>${GUESTS[i].name} · ${p.rating}</b><small>${G.TALENTS[GUESTS[i].talent][0]}${p.tired ? ' · tired, plays worse' : ''}</small></div>${button(`sendas:${c.id}:${i}`, 'Send', p.tired ? '' : 'go', off)}</div>`).join('')}`;
     },
-    holes: () => `<h2>Your ${s.holes.length} hole${s.holes.length > 1 ? 's' : ''}</h2>${s.holes.map((h, i) => { const r = G.rate(s, h); return `<div class="row"><div><b>${i + 1}. Par ${r.par}, ${r.yards} yards</b><small>Fee ${G.fee(s, h)} G · turf ${Math.round(100 - h.wear)}% · ${h.best ? `your best ${h.best}` : 'not played yet'}</small></div>${button(`hole:${h.id}`, 'Details')}${button(`play:${h.id}`, 'Play', 'go')}</div>`; }).join('')}<div class="acts">${button('round', `Play all ${s.holes.length}`, 'go')}</div>`,
+    holes: () => { const c = G.course(s); return `<h2>Your ${s.holes.length} hole${s.holes.length > 1 ? 's' : ''}</h2><div class="row report">${mark(c.grade)}<div><b>Course design ${c.score} of 100</b>${bars(c.parts)}</div></div>${s.holes.map((h, i) => { const r = G.rate(s, h); return `<div class="row">${mark(G.design(s, h).grade)}<div><b>${G.called(s, h)}</b><small>Par ${r.par}, ${r.yards} yards</small><small>${G.fee(s, h)} G${h.wear > 15 ? ` · turf ${Math.round(100 - h.wear)}%` : ''}${h.best ? ` · best ${h.best}` : ''}</small></div>${button(`hole:${h.id}`, 'Details')}${button(`play:${h.id}`, 'Play', 'go')}</div>`; }).join('')}<div class="acts">${button('round', `Play all ${s.holes.length}`, 'go')}</div>${s.awards.length ? `<h3>Design awards</h3><ul class="story">${[...s.awards].reverse().map((a) => `<li><small>${MONTHS[a.month % 12]}, year ${Math.floor(a.month / 12) + 1}</small><br>First ${a.id}-grade hole: ${a.name}</li>`).join('')}</ul>` : ''}`; },
     members: () => `<h2>Members</h2><p>Joy of 70 makes a guest a member, who pays dues each month.</p>${s.guests.map((g, i) => (g.known ? `<div class="row">${face(i)}<div><b>${GUESTS[i].name}${g.joy >= 70 ? ' ★' : ''}</b><small>${G.TALENTS[GUESTS[i].talent][0]} · joy ${Math.round(g.joy)}${g.life ? ' · member for life' : ''}</small>${gauge(g.joy, 100)}</div>${button(`guest:${i}`, 'Details')}</div>` : '')).join('')}${s.guests.some((g) => !g.known) ? `<p>${s.guests.filter((g) => !g.known).length} more golfers haven’t heard of you. Run a campaign to meet them.</p>` : ''}`,
     promote: () => `<h2>Promote</h2><p>Campaigns bring new golfers, then keep visits brisk for a while.</p>${G.CAMPAIGNS.map((c) => { const off = s.rank < (c.rank || 0) ? `Needs ${'★'.repeat(c.rank)}` : ''; return `<div class="row"><div><b>${c.name}</b><small>${c.cost} G and ${c.hearts} hearts · up to ${c.brings} new golfer${c.brings > 1 ? 's' : ''} · ${c.months} month${c.months > 1 ? 's' : ''}</small></div>${button(`campaign:${c.id}`, off || 'Run', 'go', off)}</div>`; }).join('')}${s.buzz ? `<p>The town is talking for ${s.buzz} more month${s.buzz > 1 ? 's' : ''}.</p>` : ''}`,
-    contests: () => `<h2>Contests</h2><p>Five rivals play your holes. Play the round yourself, or choose a golfer to send. Each win makes the next defence harder.</p>${G.CONTESTS.map((c) => { const off = G.barred(s, c); return `<div class="row"><div><b>${c.name}${s.won[c.id] ? ' ★' : ''}</b><small>${c.holes} holes · entry ${gold(c.entry)}&nbsp;G · ${s.won[c.id] ? `defence pays ${gold(c.prize / 4)}` : `first prize ${gold(c.prize)}`}&nbsp;G${off ? `<br>${off}` : ''}</small></div><div style="flex:none;display:grid;gap:4px">${button(`enter:${c.id}`, 'Play it', 'go', off)}${button(`send:${c.id}`, 'Send…', '', off)}</div></div>`; }).join('')}`,
+    contests: () => `<h2>Contests</h2><p>Five rivals play your holes. Play the round yourself, or choose a golfer to send. Each win makes the next defence harder.</p>${s.shut ? '<p><b>A tour has the course. No contests until it leaves.</b></p>' : ''}${G.CONTESTS.map((c) => { const off = G.barred(s, c); return `<div class="row"><div><b>${c.name}${s.won[c.id] ? ' ★' : ''}</b><small>${c.holes} holes · entry ${gold(c.entry)}&nbsp;G · ${s.won[c.id] ? `defence pays ${gold(c.prize / 4)}` : `first prize ${gold(c.prize)}`}&nbsp;G${off ? `<br>${off}` : ''}</small></div><div style="flex:none;display:grid;gap:4px">${button(`enter:${c.id}`, 'Play it', 'go', off)}${button(`send:${c.id}`, 'Send…', '', off)}</div></div>`; }).join('')}<h3>The rivals</h3>${G.RIVALS.map((q) => { const r = s.rivals[q.name]; return `<div class="row">${face(q.art)}<div><b>${q.name}</b><small>${q.about}</small><small>${r ? `${r.wins} win${r.wins === 1 ? '' : 's'} in ${r.played} here · finished ahead of us ${r.beat} time${r.beat === 1 ? '' : 's'}` : 'Hasn’t played here yet'}</small></div></div>`; }).join('')}${s.honours.length ? `<h3>Roll of honour</h3><table>${[...s.honours].reverse().slice(0, 12).map((h) => `<tr class="${h.ours ? 'ours' : ''}"><td>${h.contest}<br><small>${MONTHS[h.month % 12]}, year ${Math.floor(h.month / 12) + 1}</small></td><td>${h.who}</td></tr>`).join('')}</table>` : ''}`,
     combos: () => `<h2>Combos ${Object.keys(s.combos).length} of ${G.COMBOS.length}</h2><p>Features that sit together in a 3 × 3 block make a combo. Put one beside a hole to raise its fee. Clubhouse pieces combine within three tiles.</p>${G.COMBOS.map((c) => `<div class="row"><div><b>${s.combos[c.id] ? c.name : '???'}</b><small>${c.hint}</small>${s.combos[c.id] ? `<small>${[c.by && 'Clubhouse', c.near && Object.entries(c.near).map(([k, n]) => `${KINDS[k].name}${n > 1 ? ` ×${n}` : ''}`).join(' + '), c.fee ? `+${Math.round(c.fee * 1.5)} G a round` : `sales +${Math.round((c.boost - 1) * 100)}%`].filter(Boolean).join(' · ')}</small>` : ''}</div></div>`).join('')}`,
     books() {
       const names = { fees: 'Green fees', shops: 'Shops', dues: 'Member dues', prizes: 'Prizes and gifts', upkeep: 'Upkeep', wages: 'Wages', stock: 'Shop stock', repairs: 'Repairs', events: 'Events', building: 'Building', promotion: 'Promotion and entries' }, sum = (b) => Object.keys(names).reduce((n, k) => n + (b[k] || 0), 0);
@@ -132,22 +167,22 @@
         <h3>Club ranking</h3><table>${G.ranking(s).map((c, i) => `<tr class="${c.ours ? 'ours' : ''}"><td>${i + 1}. ${c.name}</td><td>${c.score}</td></tr>`).join('')}</table><p>Results are announced at the end of each February.</p>`;
     },
     menu: () => `<h2>Menu</h2><div class="row"><div><b>Free build</b><small>Everything unlocked, no costs, all land. Turning it off keeps the land and unlocks.</small></div>${button('sandbox', s.sandbox ? 'Turn off' : 'Turn on')}</div><div class="row"><div><b>Sound</b></div>${button('sound', sound ? 'Turn off' : 'Turn on')}</div><div class="row"><div><b>Start again</b><small>Deletes this course.</small></div>${button('fresh', 'New course')}</div>
-      <h3>Keys</h3><p>Space pauses. 1, 2 and 3 set the speed. WASD moves the view. Right-drag moves it while you build. R turns furniture. Ctrl+Z undoes building. Esc puts a tool down.</p><p>The course saves itself in this browser.</p>`,
+      <h3>Keys</h3><p>Space pauses. 1, 2 and 3 set the speed. WASD moves the view. Right-drag moves it while you build. Hold Shift and drag to fill an area. Q and E walk round the course. M shows the map. R turns furniture and copies. Ctrl+Z undoes building. Esc puts a tool down.</p><p>The course saves itself in this browser.</p>`,
     hole() {
       const h = s.holes.find((q) => q.id === pick.id); if (!h) return PAGES.holes();
-      const i = s.holes.indexOf(h), r = G.rate(s, h);
-      return `<h2>Hole ${i + 1}</h2>${nums(['Par', r.par], ['Yards', r.yards], ['Fee', `${G.fee(s, h)} G`], ['Scenery', r.scenery], ['Challenge', r.challenge], ['Guest average', h.played ? (h.strokes / h.played).toFixed(1) : '–'])}
-        <b>Turf ${Math.round(100 - h.wear)}%</b><div class="gauge ${h.wear > 40 ? 'worn' : 'done'}"><i style="width:${100 - h.wear}%"></i></div>${r.same ? `<p><b>Golfers have seen this before.</b> ${r.same} earlier hole${r.same > 1 ? 's are' : ' is'} the same par and nearly the same length, so the fee is ${r.same * 20}% lower. Change the length by 35 yards to fix it.</p>` : ''}
+      const i = s.holes.indexOf(h), r = G.rate(s, h), d = G.design(s, h);
+      return `<h2>${h.name || `Hole ${i + 1}`}</h2><div class="row report">${mark(d.grade)}<div><b>Design ${d.score} of 100</b><small>${d.next ? `${d.next.need} more for ${d.next.id}` : 'As good as it gets'}${h.name ? ` · hole ${i + 1}` : ''}</small></div></div>${bars(d.parts)}${d.tips.length ? `<h3>To improve it</h3>${d.tips.map((t) => `<p class="hint"><b>+${t.gain}</b><span>${t.text}</span></p>`).join('')}` : ''}${nums(['Par', r.par], ['Yards', r.yards], ['Fee', `${G.fee(s, h)} G`], ['Scenery', r.scenery], ['Challenge', r.challenge], ['Guest average', h.played ? (h.strokes / h.played).toFixed(1) : '–'])}
+        <b>Turf ${Math.round(100 - h.wear)}%</b><div class="gauge ${h.wear > 40 ? 'worn' : 'done'}"><i style="width:${100 - h.wear}%"></i></div>${r.same ? `<p>Golfers have seen a hole like this already, so the fee is ${r.same * 20}% lower.</p>` : ''}<p>About ${G.rounds(s, h)} rounds a month, worth ${gold(G.rounds(s, h) * G.fee(s, h))} G.</p>
         <p>${r.combos.length ? `Combos: ${r.combos.map((c) => c.name).join(', ')}` : 'No combos yet. Add features within three tiles of the line from tee to flag.'}</p><p>${h.best ? `Your best is ${h.best}, ${G.scoreName(h.best, r.par).toLowerCase()}.` : 'You haven’t played this hole yet.'}</p>
-        <div class="acts">${button(`play:${h.id}`, 'Play this hole', 'go')}${button(`tee:${h.id}`, 'Move tee, 40 G')}${button(`cup:${h.id}`, 'Move flag, 40 G')}${button(`mend:${h.id}`, `Mend turf, ${gold(G.mendCost(s, h))} G`, '', h.wear < 1 ? 'In perfect shape' : '')}${button(`close:${h.id}`, 'Close hole')}</div>`;
+        <div class="acts">${button(`play:${h.id}`, 'Play this hole', 'go')}${button(`name:${h.id}`, 'Name it')}${button(`order:${h.id}:-1`, 'Play earlier', '', i ? '' : 'It’s already first')}${button(`order:${h.id}:1`, 'Play later', '', i < s.holes.length - 1 ? '' : 'It’s already last')}${button(`tee:${h.id}`, 'Move tee, 40 G')}${button(`cup:${h.id}`, 'Move flag, 40 G')}${s.staff.green && h.wear > 5 ? button(`rush:${h.id}`, s.urgent === h.id ? 'Crew on the way' : 'Send the crew here', '', s.urgent === h.id ? 'Already asked' : '') : ''}${button(`mend:${h.id}`, `Mend turf, ${gold(G.mendCost(s, h))} G`, '', h.wear < 1 ? 'In perfect shape' : '')}${button(`close:${h.id}`, 'Close hole')}</div>`;
     },
     guest() {
       const i = pick.i, g = s.guests[i], at = w.on.find((p) => p.i === i), who = GUESTS[i], stat = (k, n) => { const q = G.lesson(s, i, k); return `<div class="row"><div><b>${n} ${Math.floor(g[k])}</b><small>${g[k] > q.cap ? 'Trained past their usual limit' : `Best possible ${q.cap}`}</small>${gauge(g[k], q.cap)}</div>${button(`train:${i}:${k}`, q.why || `Train: ${q.hearts} hearts`, '', q.why)}</div>`; };
       return `<div class="row" style="border:0">${face(i)}<div><h2 style="margin:0">${GUESTS[i].name}</h2><small>${g.visits} visit${g.visits === 1 ? '' : 's'}${at ? ` · ${at.inside || !at.hole ? 'in the clubhouse' : `on hole ${s.holes.findIndex((h) => h.id === at.hole) + 1}`}, ${gold(at.spent)} G spent` : ' · at home'}</small></div></div><p>${who.about}</p><b>Joy ${Math.round(g.joy)}${g.life ? ', a member for life' : ''}</b>${gauge(g.joy)}
-        <div class="trait"><b>Talent</b><span>${G.TALENTS[who.talent][0]}. ${G.TALENTS[who.talent][1]}.</span><b>Enjoys</b><span>${G.TASTES[who.taste][0]}. ${G.TASTES[who.taste][1]}.</span><b>Favourite</b><span>${KINDS[who.fav].name}</span></div>
+        <div class="trait"><b>Talent</b><span>${G.TALENTS[who.talent][0]}. ${G.TALENTS[who.talent][1]}.</span><b>Enjoys</b><span>${G.TASTES[who.taste][0]}. ${G.TASTES[who.taste][1]}.</span><b>Favourite</b><span>${KINDS[who.fav].name}</span>${g.life ? `<b>Role</b><span>${G.ROLES[i][1]}. ${G.ROLES[i][2]}.</span>` : ''}</div>${g.life ? '' : `<p>As a member for life: ${G.ROLES[i][1].toLowerCase()}. ${G.ROLES[i][2]}.</p>`}${g.out ? `<p><b>Away at the academy for ${g.out} more month${g.out > 1 ? 's' : ''}.</b></p>` : ''}
         ${g.request === 1 ? `<h3>Wish ${g.chapter + 1} of 3</h3><p>“${G.wish(s, i).text}”</p>` : g.chapter < 3 ? `<p>Shares wish ${g.chapter + 1} of 3 at ${G.OPENS[g.chapter]} joy.</p>` : ''}${stat('carry', 'Carry')}${stat('control', 'Control')}${stat('putting', 'Putting')}<div class="acts">${button(`you:${i}`, s.you === i ? 'You play as this golfer' : 'Play as this golfer', '', s.you === i ? 'Already chosen' : '')}</div>${g.story.length ? `<h3>Story so far</h3><ul class="story">${[...g.story].reverse().slice(0, 6).map(([m, t]) => `<li><small>${MONTHS[m % 12]}, year ${Math.floor(m / 12) + 1}</small><br>${t}</li>`).join('')}</ul>` : ''}`;
     },
-    shop() { const k = KINDS[G.kind(s, pick.x, pick.y)]; if (!k.serves) return PAGES.goals(); const b = G.boost(s, pick.x, pick.y); return `<h2>${k.name}</h2>${nums(['Price', `${Math.round(k.price * b * G.prestige(s))} G`], k.shop ? ['In stock', `${Math.max(0, G.stockOf(s, pick))}/${G.SHELF}`] : ['Upkeep', `${k.up} G`], ['Combo', b > 1 ? `+${Math.round((b - 1) * 100)}%` : '–'])}<p>${k.hint}. Guests look within 16 tiles between holes. Upkeep is ${k.up} G a month.</p>${k.shop ? `<div class="acts">${refill(pick)}</div>` : ''}`; },
+    shop() { const id = G.kind(s, pick.x, pick.y), k = KINDS[id]; if (!G.building(id)) return PAGES.goals(); const shift = button(`carry:${pick.x}:${pick.y}`, `Move, ${G.moveCost(id)} G`, 'go'); if (!k.serves) return `<h2>${k.name}</h2><p>${k.hint}. Worth ${k.scenery} scenery to any hole within three tiles.</p><div class="acts">${shift}</div>`; const b = G.boost(s, pick.x, pick.y); return `<h2>${k.name}</h2>${nums(['Price', `${Math.round(k.price * b * G.prestige(s))} G`], k.shop ? ['In stock', `${Math.max(0, G.stockOf(s, pick))}/${G.SHELF}`] : ['Upkeep', `${k.up} G`], ['Combo', b > 1 ? `+${Math.round((b - 1) * 100)}%` : '–'])}<p>${k.hint}. Guests look within 16 tiles between holes. Upkeep is ${k.up} G a month.</p><div class="acts">${k.shop ? refill(pick) : ''}${shift}</div>`; },
     plot() { const no = s.plots[pick.p]; return no ? PAGES.goals() : `<h2>Land for sale</h2><p>12 × 12 tiles, enough for two or three more holes.</p><div class="acts">${button(`buy:${pick.p}`, `Buy for ${gold(G.plotPrice(s))} G`, 'go')}</div>`; },
   };
   let shown = '', held = false;
@@ -158,7 +193,7 @@
     const html = PAGES[name](); if (html === shown) return;
     const focus = document.activeElement?.dataset?.do; $('#page').innerHTML = shown = html; faces($('#page')); if (focus) document.querySelector(`#page [data-do="${focus}"]`)?.focus();
   }
-  function refresh() { shown = ''; buildBar(); bar(); panel(true); document.body.classList.toggle('playing', !!play); for (const q of ['#bar', '#purse', '#tabs', '#build', '#tip']) $(q).hidden = !!play; tip(); $('#play').hidden = !play; }
+  function refresh() { shown = ''; buildBar(); bar(); panel(true); document.body.classList.toggle('playing', !!play); for (const q of ['#bar', '#purse', '#tabs', '#build', '#tip']) $(q).hidden = !!play; map(); tip(); $('#play').hidden = !play; }
   const open = (next) => { pick = next; tab = null; panel(true); };
 
   function act(line) {
@@ -168,6 +203,9 @@
     else if (name === 'play') return beginRound([s.holes.find((h) => h.id === id)]);
     else if (name === 'round') return beginRound([...s.holes]);
     else if (name === 'tee' || name === 'cup') { tool = 'look'; tee = null; moving = { id, part: name }; buildBar(); }
+    else if (name === 'name') return naming(s.holes.find((h) => h.id === id));
+    else if (name === 'order') { remember(); r = G.reorder(s, id, +b); if (!r.ok) undo.pop(); }
+    else if (name === 'carry') { tool = 'look'; tee = null; moving = { tile: [+a, +b] }; pick = null; tab = null; buildBar(); }
     else if (name === 'close') { remember(); r = G.removeHole(s, id); if (r.ok) { pick = null; tab = 'holes'; } else undo.pop(); }
     else if (name === 'buy') { r = G.buyPlot(s, id); if (r.ok) { undo = []; pick = null; tell('New land', 'Room to build.'); } }
     else if (name === 'campaign') { r = G.campaign(s, a); if (r.ok) tell('The word is out', r.met.length ? `${r.met.join(' and ')} ${r.met.length > 1 ? 'are' : 'is'} on the way.` : 'Regulars will visit more often.'); }
@@ -179,19 +217,22 @@
     else if (name === 'drop') { moving = null; remember(); r = G.takeAway(s, s.hall.items[id]); pick = null; }
     else if (name === 'train') r = G.train(s, id, b);
     else if (name === 'you') s.you = id;
-    else if (name === 'hire') r = G.hire(s, a); else if (name === 'dismiss') r = G.dismiss(s, a); else if (name === 'mend') r = G.mendHole(s, id); else if (name === 'fill') r = G.restock(s, { x: +a, y: +b, k: c3 });
+    else if (name === 'hire') { r = G.hire(s, a, b); if (r.ok) { pick = null; tab = 'staff'; } } else if (name === 'dismiss') r = G.dismiss(s, a, b); else if (name === 'jobs') open({ type: 'jobs' }); else if (name === 'rush') { s.urgent = id; r = { ok: true }; } else if (name === 'mend') r = G.mendHole(s, id); else if (name === 'fill') r = G.restock(s, { x: +a, y: +b, k: c3 });
     else if (name === 'mendall') for (const h of [...s.holes].sort((p, q) => q.wear - p.wear)) { const q = G.mendHole(s, h.id); if (q.ok) r = q; else if (!r && h.wear >= 1) r = q; }
     else if (name === 'fillall') for (const q of G.shelves(s)) { const t = G.restock(s, q); if (t.ok) r = t; else if (!r && G.stockOf(s, q) < G.SHELF) r = t; }
     else if (name === 'send') open({ type: 'send', id: a });
     else if (name === 'enter' || name === 'sendas') {
-      const c = G.CONTESTS.find((q) => q.id === a); r = G.enterContest(s, c);
+      const c = G.CONTESTS.find((q) => q.id === a); if (name === 'sendas' && !G.barred(s, c)) return briefing(c, +b); r = G.enterContest(s, c);
       if (r.ok && name === 'enter') return beginRound(r.holes, r);
-      if (r.ok) { const i = +b, who = G.player(s, i, true); pick = null; tab = 'contests'; results(r, GUESTS[i].name, r.holes.map((h) => G.simHole(s, h, who).score), i); }
     } else if (name === 'sandbox') sandbox(!s.sandbox);
     else if (name === 'sound') { sound = !sound; write(`${SAVE}-sound`, sound ? 'on' : 'off'); }
     else if (name === 'fresh') ask('Start a new course?', '<p>This deletes the course you have now. There is no way back.</p>', [['Keep this course', null], ['Delete and start again', () => start(G.fresh()), 'go']]);
     if (r && !r.ok) grumble(r.why); else if (r) beep('place');
     refresh(); save();
+  }
+  function naming(h) {
+    ask('Name this hole', `<input id="title" maxlength="22" aria-label="Hole name" value="${h.name || ''}" placeholder="Hole ${s.holes.indexOf(h) + 1}">`, [['Suggest one', null], ['Save', () => { G.rename(s, h.id, $('#title').value); refresh(); save(); }, 'go']]);
+    const field = $('#title'), [idea, keep] = box.querySelectorAll('.acts button'); idea.onclick = () => { field.value = G.suggest(s, h); field.focus(); }; field.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); keep.click(); } }; field.focus(); field.select();
   }
   /** Something has happened that only you can settle. The club waits for an answer. */
   function event() {
@@ -214,24 +255,80 @@
     for (const [label, run, cls, off] of actions) { const b = document.createElement('button'); b.textContent = label; b.disabled = !!off; b.className = cls || ''; b.onclick = () => { box.close(); run?.(); }; box.querySelector('.acts').append(b); }
     box.oncancel = (e) => { if (play || actions.length === 1) e.preventDefault(); }; faces(box); if (!box.open) box.showModal(); box.querySelector('.acts .go')?.focus();
   }
+  /** How the golfer should play, and how you want to follow it. */
+  let plan0 = 'even';
+  function briefing(c, i) {
+    const p = G.player(s, i, true), name = GUESTS[i].name, worn = s.holes.slice(0, c.holes).filter((h) => h.wear > 35).length;
+    const begin = (mode) => () => { const e = G.enterContest(s, c); if (!e.ok) return grumble(e.why); pick = null; tab = 'contests'; if (mode) return beginRound(e.holes, e, { i, mode, who: p, plan: plan0 }); const scores = e.holes.map((h) => G.simHole(s, h, p, [0, 0], plan0).score); playoffs(e, scores, () => G.simHole(s, e.holes.at(-1), p, [0, 0], plan0).score); results(e, name, scores, i); };
+    ask(`${name} at the ${c.name}`, `<canvas class="face" data-face="${i}"></canvas><p>${c.holes} holes against five rivals. ${p.tired ? `${name} is still tired from the last one. ` : ''}${worn ? `${worn} of the holes ${worn > 1 ? 'are' : 'is'} badly worn.` : ''}</p><p><b>How should ${name} play?</b></p><div class="pick">${Object.entries(G.PLANS).map(([k, q]) => `<button data-plan="${k}" class="${k === plan0 ? 'on' : ''}">${q.name}</button>`).join('')}</div><p id="plan">${G.PLANS[plan0].does}.</p>`, [['Watch', begin('watch'), 'go'], ['Coach each shot', begin('coach'), 'go'], ['Just the result', begin('')], ['Not now', null]]);
+    for (const b of box.querySelectorAll('[data-plan]')) b.onclick = () => { plan0 = b.dataset.plan; for (const q of box.querySelectorAll('[data-plan]')) q.classList.toggle('on', q === b); $('#plan').textContent = `${G.PLANS[plan0].does}.`; };
+  }
+  /** Settles a tie at the top when nobody is watching. */
+  function playoffs(e, scores, again) { e.ours = scores; let won = G.level(e, scores).length ? null : true; while (won === null) won = G.sudden(s, e, again()); }
   function results(entry, name, scores, sent) {
     const r = G.settleContest(s, entry, name, scores); G.playedFor(s, sent ?? s.you, entry.contest, r, sent === undefined); beep(r.place === 1 ? 'holed' : 'news');
+    w.on.forEach((p) => { if (r.place === 1) { const g = s.guests[p.i]; g.joy = Math.min(100, g.joy + 3); p.say = { text: `Well played, ${name}!`, good: true, left: 4 }; } });
+    const first = r.place === 1, toast = entry.extra ? `<p><b>${entry.lost ? `${entry.lost} won it in a playoff.` : `${name} won it in a playoff!`}</b></p>` : '';
     const head = `<tr><th></th>${entry.holes.map((h) => `<th>${s.holes.indexOf(h) + 1}</th>`).join('')}<th>Total</th></tr>`;
-    ask(r.place === 1 ? `${entry.contest.name}: champion!` : `${entry.contest.name}: place ${r.place}`, `<table>${head}${r.table.map((q) => `<tr class="${q.ours ? 'ours' : ''}"><td>${q.name}</td>${q.scores.map((n) => `<td>${n}</td>`).join('')}<td><b>${q.total}</b></td></tr>`).join('')}</table><p>${r.prize ? `+${gold(r.prize)} G and ${r.hearts} hearts.` : 'No prize this time.'}</p>`, [['Back to the club', () => { refresh(); save(); }, 'go']]);
+    ask(r.place === 1 ? `${entry.contest.name}: champion!` : `${entry.contest.name}: place ${r.place}`, `<table>${head}${r.table.map((q) => `<tr class="${q.ours ? 'ours' : ''}"><td>${q.name}</td>${q.scores.map((n) => `<td>${n}</td>`).join('')}<td><b>${q.total}</b></td></tr>`).join('')}</table>${toast}<p>${r.prize ? `+${gold(r.prize)} G and ${r.hearts} hearts.` : 'No prize this time.'}</p>`, [...(first ? [['To the ceremony', () => ceremony(entry, r, sent ?? s.you), 'go']] : []), ['Back to the club', () => { refresh(); save(); }, first ? '' : 'go']]);
   }
 
   // ---- Playing golf
-  function beginRound(holes, entry = null) { play = { holes, n: 0, scores: [], entry }; tee = null; moving = null; teeOff(); refresh(); }
+  /** bot: a golfer playing for us while we watch or coach. */
+  function beginRound(holes, entry = null, bot = null) { play = { holes, n: 0, scores: [], entry, bot, pace: 1, news: '', crowd: {} }; tee = null; moving = null; teeOff(); refresh(); }
+  const toPar = (n) => (n === 0 ? 'E' : n > 0 ? `+${n}` : `−${-n}`), sum = (q) => q.reduce((a, b) => a + b, 0);
+  /** The leaderboard. Rivals ahead on the course have finished as many holes as we have. */
+  function board() {
+    const q = $('#board'), e = play?.entry; q.hidden = !e || !!play.fete; if (q.hidden) return; const n = play.scores.length, par = sum(play.holes.slice(0, n).map((h) => G.rate(s, h).par)), me = play.bot ? GUESTS[play.bot.i].name : 'You';
+    const rows = play.extra ? [[me, play.bot?.i ?? s.you, 0, true], ...e.duel.map((r) => [r.name, r.art, 0])] : [[me, play.bot?.i ?? s.you, sum(play.scores), true], ...e.field.map((r) => [r.name, r.art, sum(r.scores.slice(0, n))])].sort((a, b) => a[2] - b[2] || (b[3] ? 1 : 0) - (a[3] ? 1 : 0)); let at = 0;
+    const html = `<b>${play.extra ? 'Playoff' : e.contest.name}</b><small>${play.extra ? 'Lowest score on this hole wins' : n ? `After ${n} of ${play.holes.length}` : 'About to start'}</small>${rows.map(([name, art, t, us], i) => { if (!i || t !== rows[i - 1][2]) at = i + 1; return `<div class="${us ? 'us' : ''}"><i>${play.extra ? '' : n ? at : '–'}</i><canvas class="face" data-face="${art}"></canvas><span>${name}</span><b>${play.extra ? '' : n ? toPar(t - par) : 'E'}</b></div>`; }).join('')}${play.news ? `<p>${play.news}</p>` : ''}`;
+    if (html !== board.was) { q.innerHTML = board.was = html; faces(q); }
+  }
+  /** What a rival did on the hole just played, if it was worth a murmur. */
+  function murmur() {
+    const e = play.entry, n = play.scores.length - 1, par = G.rate(s, play.holes[n]).par, hole = G.called(s, play.holes[n]), list = e.field.map((r) => [r, r.scores[n] - par]).sort((a, b) => a[1] - b[1]), [best, low] = list[0], [worst, high] = list.at(-1);
+    play.news = low < 0 ? `${best.name}: ${G.scoreName(best.scores[n], par).toLowerCase()} at ${hole}. ${best.about}.` : high > 2 ? `${worst.name} drops ${high} shots at ${hole}.` : play.scores[n] < par ? 'The rivals look across at the scoreboard.' : high <= 0 ? 'Pars all round. Nobody blinks.' : `${worst.name} drops ${high === 1 ? 'a shot' : `${high} shots`} at ${hole}.`;
+  }
+  /** The bar under a round you are watching. */
+  function desk() {
+    const q = $('#show'), b = play?.bot; q.hidden = !play || (!b && !play.fete); if (q.hidden) return; let html;
+    if (play.fete) html = `<b>${play.fete.title}</b><p>${play.fete.text}</p><div class="acts"><button class="go" data-show="home">Back to the club</button></div>`;
+    else { const ready = play.phase === 'aim' && b.mode === 'coach' && lieOf() !== 'green' && !play.extraWait, last = play.n === play.holes.length - 1; html = `<b>${GUESTS[b.i].name}${b.mode === 'coach' ? '' : `, playing ${G.PLANS[b.plan].name.toLowerCase()}`}</b>${b.mode === 'coach' ? `<p>${ready ? `${G.CLUBS[play.club].name}. What’s the plan?` : lieOf() === 'green' ? 'On the green. The read is up to them.' : ''}</p><div class="acts">${Object.entries(G.PLANS).map(([k, v]) => `<button data-show="${k}" title="${v.does}" class="${ready ? 'go' : ''}" ${ready ? '' : 'disabled'}>${v.name}</button>`).join('')}</div>` : ''}<div class="acts"><button data-show="pace">${play.pace > 1 ? 'Normal speed' : 'Faster'}</button><button data-show="skip">Skip hole</button>${last ? '' : '<button data-show="last">Skip to the last hole</button>'}</div>`; }
+    if (html !== desk.was) q.innerHTML = desk.was = html;
+  }
+  function show(what) {
+    if (!play) return; if (what === 'home') return leave(); const b = play.bot; if (!b) return;
+    if (what === 'pace') play.pace = play.pace > 1 ? 1 : 3;
+    else if (what === 'skip') { if (play.phase !== 'done') through(); } else if (what === 'last') { if (play.phase !== 'done') through(); while (play && play.n < play.holes.length - 2) { play.n++; play.h = play.holes[play.n]; play.scores.push(G.simHole(s, play.h, b.who, [0, 0], b.plan).score); murmur(); } }
+    else if (G.PLANS[what] && play.phase === 'aim') { b.plan = what; windUp(); } desk(); board();
+  }
+  /** Plays out the rest of this hole at once. */
+  function through() { const b = play.bot, most = G.limit(s, play.h); let n = play.shot ? play.strokes + (play.shot.end === 'rest' || play.shot.end === 'holed' ? 0 : 1) : play.strokes, wet = play.wet || 0, holed = play.shot?.end === 'holed'; if (play.shot?.end === 'rest') play.from = [play.shot.x, play.shot.y]; play.shot = null; while (!holed && n < most) { const t = G.guestShot(s, play.h, play.from, b.who, wet, play.wind, b.plan); n++; if (t.end === 'holed') holed = true; else if (t.end === 'rest') { play.from = [t.x, t.y]; wet = 0; } else { n++; wet++; } } play.from = mid(play.h.cup); frame(); play.strokes = Math.min(n, most); holeOut(play.strokes, holed); }
+  /** The golfer picks a line, then swings. */
+  function windUp() { const b = play.bot, t = G.guestShot(s, play.h, play.from, b.who, play.wet || 0, play.wind, b.plan), p = t.path[Math.min(6, t.path.length - 1)]; play.next = t; play.angle = Math.atan2(p[1] - play.from[1], p[0] - play.from[0]); play.far = Math.max(0.2, span(play.from, [t.x, t.y])); play.club = t.club; play.max = Math.max(play.far, 0.2); play.phase = 'wind'; play.hold = 0.45; hud(); desk(); }
+  /** Members and rivals round the green. Worked out once for each hole. */
+  function gallery() {
+    const h = play.h; if (play.crowd.id === h.id) return play.crowd.list; const c = mid(h.cup), t = mid(h.tee), back = Math.atan2(c[1] - t[1], c[0] - t[0]), list = [], who = [...G.RIVALS.slice(0, 3).map((r) => r.art), ...s.guests.map((g, i) => i).filter((i) => s.guests[i].known && !s.guests[i].out && i !== (play.bot ? play.bot.i : s.you))].slice(0, 13);
+    who.forEach((i, n) => { for (let k = 0; k < 4; k++) { const a = back + (((n + k * 0.5) / (who.length - 1 || 1)) - 0.5) * 4.2, r = 2.35 + (n % 2) * 0.55 + k * 0.3, x = c[0] + Math.cos(a) * r, y = c[1] + Math.sin(a) * r, g = G.kindAt(s, x, y); if (G.inside(Math.floor(x), Math.floor(y)) && !KINDS[g].tall && g !== 'pond') { list.push({ i, x, y, stride: 0, pose: 'idle', lefty: heading(c[0] - x, c[1] - y)[0] < 0, n }); break; } } });
+    play.crowd = { id: h.id, list }; return list;
+  }
+  function ceremony(entry, r, i) {
+    const [hx] = G.hallSize(s), x = hx + 7, y = -3.5, others = r.table.filter((q) => !q.ours).slice(0, 2), tier = Math.floor(G.CONTESTS.indexOf(entry.contest) / 2), side = (o) => { const [a, b] = toView(x, y); return fromView(a + o, b - o); }, people = [{ i, x, y, step: 1, cup: tier, stride: 0, pose: 'cheer1' }];
+    others.forEach((q, n) => { const [a, b] = side(n ? 1.05 : -1.05); people.push({ i: q.art, x: a, y: b, step: n + 2, stride: 0, pose: 'idle', lefty: !n ? false : true }); });
+    const fans = s.guests.map((g, k) => k).filter((k) => s.guests[k].known && !s.guests[k].out && k !== i), [vx, vy] = toView(x, y); [...fans, ...s.crew.map((c) => G.person(c).art)].slice(0, 16).forEach((k, n, all) => { const a = ((n + 0.5) / all.length) * Math.PI * 1.5 - Math.PI * 0.5, d = 2.3 + (n % 2) * 0.6, [px, py] = fromView(vx + Math.cos(a) * d, vy + Math.sin(a) * d); people.push({ i: k, x: px, y: py, stride: 0, pose: 'idle', fan: n, lefty: Math.cos(a) - Math.sin(a) > 0 }); });
+    play = { fete: { title: `${GUESTS[i].name} lifts the ${entry.contest.name}!`, text: entry.extra ? 'It took a playoff. Nobody here will forget it.' : s.won[entry.contest.id] > 1 ? `Champion again: that’s ${s.won[entry.contest.id]} for Bellwick.` : 'The first time this cup has come to Bellwick.', people, at: [x, y], t: 0 }, holes: [], scores: [] };
+    [want.x, want.y] = iso(x, y); want.z = 3; want.y -= 6; cam.x = want.x; cam.y = want.y; beep('holed'); refresh(); hud();
+  }
   function teeOff() {
     const h = play.holes[play.n], a = Math.random() * Math.PI * 2, m = Math.random() * 12;
-    Object.assign(play, { h, from: mid(h.tee), strokes: 0, wind: entryWind(a, m), phase: 'aim', say: null, shot: null }); address();
+    Object.assign(play, { h, from: mid(h.tee), strokes: 0, wet: 0, hold: 1.3, wind: entryWind(a, m), phase: 'aim', say: null, shot: null }); address();
   }
   const entryWind = (a, m) => [Math.cos(a) * m, Math.sin(a) * m];
   const lieOf = () => G.kindAt(s, ...play.from);
   /** Points at the flag with the club the distance calls for. */
   function address() {
     const cup = mid(play.h.cup), lie = lieOf(); play.angle = Math.atan2(cup[1] - play.from[1], cup[0] - play.from[0]); play.far = Math.max(0.2, span(play.from, cup) + (lie === 'green' ? 0.15 : 0));
-    play.own = false; play.phase = 'aim'; choose(); frame();
+    play.own = false; play.phase = 'aim'; play.hold = Math.max(play.hold || 0, lie === 'green' ? 0.5 : 0.9); choose(); frame();
   }
   function choose() {
     const lie = lieOf(), t = targetPoint(), land = G.kindAt(s, ...t); play.land = land === 'pond' ? 'fairway' : land;
@@ -245,18 +342,19 @@
   }
   const feet = (d) => `${Math.max(1, Math.round(d * 20))} ft`, yards = (d) => `${Math.round(d * 30)} yards`;
   function hud() {
-    if (!play) return;
+    $('#card').hidden = $('#wind').hidden = !!play?.fete; $('#swing').hidden = !!play && (!!play.bot || !!play.fete); board(); desk();
+    if (!play) return; if (play.fete) { $('#quit').hidden = true; return; }
     const r = G.rate(s, play.h), lie = lieOf(), gap = span(play.from, mid(play.h.cup)), total = play.scores.reduce((a, b) => a + b, 0), dist = (d) => (lie === 'green' ? feet(d) : yards(d));
-    $('#card').innerHTML = `<small>${play.entry ? play.entry.contest.name : 'Casual round'}${play.holes.length > 1 ? ` · ${play.n + 1} of ${play.holes.length}` : ''}</small><b>Hole ${s.holes.indexOf(play.h) + 1}, par ${r.par}</b>Stroke ${play.strokes + 1} · ${dist(gap)} to the flag<br>Lie: ${KINDS[lie].name}${play.scores.length ? `<br>Total ${total}` : ''}`;
-    const c = G.CLUBS[play.club], [wx, wy] = play.wind, [a, b] = iso(wx, wy), mph = Math.round(Math.hypot(wx, wy)); $('#club').textContent = c.name; $('#reach').textContent = `Aim ${dist(Math.min(play.far, play.max))} · full swing ${dist(play.max)}`;
+    $('#card').innerHTML = `<small>${play.entry ? play.entry.contest.name : 'Casual round'}${play.holes.length > 1 ? ` · ${play.n + 1} of ${play.holes.length}` : ''}</small><b>${G.called(s, play.h)}, par ${r.par}</b>Stroke ${play.strokes + 1} · ${dist(gap)} to the flag<br>Lie: ${KINDS[lie].name}${play.scores.length ? `<br>Total ${total}` : ''}`;
+    const c = G.CLUBS[play.club], [wx, wy] = play.wind, [a, b] = heading(wx, wy), mph = Math.round(Math.hypot(wx, wy)); $('#club').textContent = c.name; $('#reach').textContent = `Aim ${dist(Math.min(play.far, play.max))} · full swing ${dist(play.max)}`;
     $('#wind svg').style.transform = `rotate(${Math.atan2(b, a)}rad)`; $('#wind svg').style.opacity = mph ? 1 : 0.2; $('#wind b').textContent = `${mph} mph`;
     $('#want').style.left = `${12 + 86 * play.need}%`; $('#less').disabled = play.phase !== 'aim' || play.club === 0; $('#more').disabled = play.phase !== 'aim' || play.club === G.PUTTER;
     $('#ask').textContent = { aim: lie === 'green' ? 'Aim with the mouse. Arrows on the green show the slope. Click to start.' : 'Aim with the mouse, then click to start the swing.', power: 'Click at the gold mark for the right power.', strike: 'Click on the red mark to hit it straight.', fly: '', done: '' }[play.phase];
     $('#clubs').style.opacity = play.phase === 'aim' ? 1 : 0.5; $('#quit').hidden = play.phase === 'fly' || play.phase === 'done';
   }
-  function swap(by) { if (!play || play.phase !== 'aim') return; play.club = Math.max(0, Math.min(G.PUTTER, play.club + by)); play.own = true; choose(); }
+  function swap(by) { if (!play || play.bot || play.fete || play.phase !== 'aim') return; play.club = Math.max(0, Math.min(G.PUTTER, play.club + by)); play.own = true; choose(); }
   function tap() {
-    if (!play || box.open) return;
+    if (!play || box.open || play.bot || play.fete) return;
     if (play.phase === 'aim') { play.phase = 'power'; play.needle = 0; play.up = true; hud(); }
     else if (play.phase === 'power') { play.power = Math.max(0.02, play.needle); play.phase = 'strike'; hud(); }
     else if (play.phase === 'strike') swing(Math.abs(play.needle) < 0.03 ? 0 : Math.max(-1, Math.min(1, play.needle / 0.15)));
@@ -268,32 +366,51 @@
   function landed() {
     const shot = play.shot, most = G.rate(s, play.h).par * 2; play.shot = null;
     if (shot.end === 'holed') return holeOut(play.strokes, true);
-    if (shot.end === 'rest') { play.from = [shot.x, shot.y]; const k = lieOf(); shout(play.note || { green: 'On the green', bunker: 'In the sand', fairway: 'On the fairway' }[k] || KINDS[k].name, !['bunker', 'heather'].includes(k)); } else { play.strokes++; shout(shot.end === 'water' ? 'Splash! One-stroke penalty' : 'Out of bounds. One-stroke penalty', false); }
+    if (shot.end === 'rest') { play.wet = 0; play.from = [shot.x, shot.y]; const k = lieOf(); shout(play.note || { green: 'On the green', bunker: 'In the sand', fairway: 'On the fairway' }[k] || KINDS[k].name, !['bunker', 'heather'].includes(k)); } else { play.wet = (play.wet || 0) + 1; play.strokes++; shout(shot.end === 'water' ? 'Splash! One-stroke penalty' : 'Out of bounds. One-stroke penalty', false); }
     if (play.strokes >= most) return holeOut(most, false);
     address();
   }
   const shout = (text, good) => { play.say = { text, good, left: 2 }; };
   function holeOut(score, holed) {
-    const h = play.h, r = G.rate(s, h); play.phase = 'done'; play.scores.push(score); hud();
+    const h = play.h, r = G.rate(s, h), bot = play.bot; play.phase = 'done'; play.feat = score;
+    if (play.extra) { play.hold = 1.8; if (bot) shout(holed ? G.scoreName(score, r.par) : 'Picked up', score <= r.par); hud(); if (!bot) setTimeout(duel, 900); return; }
+    play.scores.push(score); if (play.entry) murmur(); hud();
+    if (bot) { play.hold = 1.7; return shout(holed ? `${G.scoreName(score, r.par)}${score <= r.par ? '!' : ''}` : 'Picked up', score <= r.par); }
     let extra = '';
     if (holed && (!h.best || score < h.best)) { const hearts = score <= r.par ? 2 + (r.par - score) * 2 : 0; extra = h.best ? 'A new best for this hole.' : 'Your first score here.'; if (hearts) { s.hearts += hearts; extra += ` +${hearts} hearts`; } h.best = score; }
     save();
     const last = play.n === play.holes.length - 1, lines = play.holes.length > 1 ? `<table><tr><th>Hole</th>${play.scores.map((_, i) => `<th>${s.holes.indexOf(play.holes[i]) + 1}</th>`).join('')}<th>Total</th></tr><tr><td>Par</td>${play.scores.map((_, i) => `<td>${G.rate(s, play.holes[i]).par}</td>`).join('')}<td>${play.scores.reduce((a, _, i) => a + G.rate(s, play.holes[i]).par, 0)}</td></tr><tr class="ours"><td>You</td>${play.scores.map((n) => `<td>${n}</td>`).join('')}<td>${play.scores.reduce((a, b) => a + b, 0)}</td></tr></table>` : '';
     const next = []; const entry = play.entry, scores = play.scores;
     if (!last) next.push(['Next hole', () => { play.n++; teeOff(); }, 'go']);
-    else if (entry) next.push(['See the results', () => { leave(); results(entry, 'You', scores); }, 'go']);
+    else if (entry) next.push([G.level(entry, scores).length ? 'To the playoff' : 'See the results', wrap, 'go']);
     else { if (play.holes.length === 1) next.push(['Play it again', () => beginRound(play.holes), 'go']); next.push(['Back to the club', leave, play.holes.length > 1 ? 'go' : '']); }
     setTimeout(() => play && ask(holed ? G.scoreName(score, r.par) + (score <= r.par ? '!' : '') : 'Picked up', `<p>${score} on a par ${r.par}. ${extra}</p>${lines}`, next), 700);
+  }
+  /** The round is over: a playoff if it’s level at the top, otherwise the results. */
+  function wrap() {
+    const { entry: e, scores, bot } = play; e.ours = scores; if (!play.extra && G.level(e, scores).length) { e.duel = G.level(e, scores); play.extra = true; play.news = `${e.duel.map((q) => q.name).join(' and ')} ${e.duel.length > 1 ? 'are' : 'is'} level with us. One more hole, lowest score wins.`; beep('news'); teeOff(); return; }
+    leave(); results(e, bot ? GUESTS[bot.i].name : 'You', scores, bot ? bot.i : undefined);
+  }
+  function duel() {
+    if (!play) return; const e = play.entry, won = G.sudden(s, e, play.feat), said = e.last.map(([n, k]) => `${n} makes ${k}`).join(', '); if (won === null) { play.news = `${said}. Still level. Again!`; return teeOff(); } tell(won ? 'The playoff is won!' : 'Beaten in the playoff', `${said}. We made ${play.feat}.`, won ? 'big' : 'bad'); wrap();
   }
   function leave() { play = null; home(); refresh(); save(); }
   function quit() {
     if (!play) return;
-    if (play.entry) return ask('Leave the contest?', '<p>Your holes left to play count as double par.</p>', [['Keep playing', null, 'go'], ['Leave', () => { const e = play.entry, sc = e.holes.map((h, i) => play.scores[i] ?? G.rate(s, h).par * 2); leave(); results(e, 'You', sc); }]]);
+    if (play.fete) return leave(); if (play.extra) return;
+    if (play.entry) return ask('Leave the contest?', '<p>Your holes left to play count as double par.</p>', [['Keep playing', null, 'go'], ['Leave', () => { const e = play.entry, sc = e.holes.map((h, i) => play.scores[i] ?? G.rate(s, h).par * 2); const b = play.bot; leave(); results(e, b ? GUESTS[b.i].name : 'You', sc, b?.i); }]]);
     leave();
   }
   function golf(dt) {
+    if (play.fete) { play.fete.t += dt; return; } if (play.bot) dt *= play.pace;
     if (play.say && (play.say.left -= dt) <= 0) play.say = null;
     if (box.open) return;
+    if (play.bot && ['aim', 'wind', 'done'].includes(play.phase)) {
+      const b = play.bot; play.hold -= dt; if (play.hold > 0) return;
+      if (play.phase === 'wind') { play.shot = play.next; play.miss = 0; play.at = 0; play.heard = 0; play.phase = 'fly'; play.strokes++; play.note = ''; beep(G.CLUBS[play.club].putt ? 'putt' : 'hit'); return hud(); }
+      if (play.phase === 'aim') return b.mode === 'coach' && lieOf() !== 'green' ? desk() : windUp();
+      if (play.extra) return duel(); if (play.n < play.holes.length - 1) { play.n++; return teeOff(); } return wrap();
+    }
     const pace = G.CLUBS[play.club].putt ? 0.72 : 0.95;
     if (play.phase === 'power') { play.needle += (play.up ? 1 : -1) * dt * pace; if (play.needle >= 1) { play.needle = 1; play.up = false; } if (play.needle <= 0 && !play.up) { play.phase = 'aim'; play.needle = 0; hud(); } }
     else if (play.phase === 'strike') { play.needle -= dt * pace; if (play.needle <= -0.13) swing(-0.9); }
@@ -308,11 +425,14 @@
     const n = play.phase === 'power' || play.phase === 'strike' ? play.needle : 0; $('#needle').style.left = `${12 + 86 * n}%`; $('#fill').style.width = `${86 * (play.phase === 'power' ? n : play.phase === 'strike' ? play.power : 0)}%`;
   }
   function playScene() {
+    if (play.fete) { const f = play.fete, beat = Math.floor(time * 4); for (const p of f.people) if (p.cup !== undefined) p.pose = beat % 3 ? 'cheer1' : 'cheer2'; else if (p.fan !== undefined) p.pose = (beat + p.fan) % 3 ? 'idle' : 'cheer2'; return { time, people: f.people, balls: [], lines: [], rings: [], quiet: true, confetti: f.t, stage: f.at }; }
     const e = { time, people: [], balls: [], lines: [], rings: [], quiet: true }, { from, h } = play, shot = play.shot, putt = lieOf() === 'green';
-    const lefty = Math.cos(play.angle) - Math.sin(play.angle) < -0.02, o = lefty ? 0.36 : -0.36, back = [from[0] + o, from[1] - o]; let pose = 'aim';
-    const soft = G.CLUBS[play.club].putt; if (play.phase === 'power' && !soft && play.needle > 0.12) pose = 'back'; if (play.phase === 'strike' && !soft) pose = play.needle > 0.2 ? 'back' : 'hit'; if (play.phase === 'fly') pose = play.at < 5 || soft ? 'hit' : 'thru'; if (play.phase === 'done') pose = play.scores.at(-1) <= G.rate(s, h).par && Math.floor(time * 5) % 2 ? 'cheer2' : 'cheer1';
+    const lefty = heading(Math.cos(play.angle), Math.sin(play.angle))[0] < -0.5, o = lefty ? 0.36 : -0.36, [va, vb] = toView(...from), back = fromView(va + o, vb - o); let pose = 'aim';
+    const soft = G.CLUBS[play.club].putt; if (play.phase === 'power' && !soft && play.needle > 0.12) pose = 'back'; if (play.phase === 'strike' && !soft) pose = play.needle > 0.2 ? 'back' : 'hit'; if (play.phase === 'fly') pose = play.at < 5 || soft ? 'hit' : 'thru'; if (play.phase === 'done') pose = play.feat <= G.rate(s, h).par && Math.floor(time * 5) % 2 ? 'cheer2' : 'cheer1';
     if (soft && play.phase !== 'done') pose = play.phase === 'power' ? (play.needle > 0.06 ? 'puttback' : 'putt') : play.phase === 'strike' ? (play.needle > 0.12 ? 'puttback' : 'putt') : play.phase === 'fly' && play.at < 18 ? 'puttthru' : 'putt';
-    e.people.push({ lefty, i: s.you, x: back[0], y: back[1], stride: 0, pose, say: play.say });
+    if (play.entry) { const good = play.phase === 'done' && play.feat <= G.rate(s, h).par; for (const p of gallery()) { p.pose = good && (Math.floor(time * 5) + p.n) % 3 ? 'cheer2' : 'idle'; e.people.push(p); } }
+    if (play.phase === 'wind') pose = soft ? 'puttback' : 'back';
+    e.people.push({ lefty, i: play.bot ? play.bot.i : s.you, x: back[0], y: back[1], stride: 0, pose, say: play.say });
     if (shot) { const k = Math.min(shot.path.length - 1, Math.floor(play.at)), p = shot.path[k]; e.balls.push(p); e.focus = p; e.lines.push({ points: shot.path.slice(0, k + 1).map((q) => [q[0], q[1]]), colour: '#ffffff', on: 1, off: 2 }); if (putt) e.noFlag = h.id; } else e.balls.push([...from, 0]);
     if (play.phase !== 'fly' && play.phase !== 'done') {
       const t = targetPoint(Math.min(play.far, play.max)); e.lines.push({ points: [from, t], colour: '#ffffff', on: putt ? 2 : 4, off: putt ? 2 : 4, thick: putt ? 1 : 2 }); e.rings.push({ x: t[0], y: t[1], r: putt ? 0.1 : 0.42, colour: '#e2452e', thick: putt ? 1 : 2, fill: '#ffe36a66' });
@@ -328,26 +448,34 @@
   view.addEventListener('pointerdown', (e) => {
     view.setPointerCapture(e.pointerId); view.focus({ preventScroll: true });
     if (play) { if (e.button === 0) { aim(e); tap(); } return; }
-    press = { x: e.clientX, y: e.clientY, cx: want.x, cy: want.y, pan: e.button !== 0 || (tool === 'look' && !moving), moved: false };
-    if (!press.pan && KINDS[tool]) { remember(); press.paint = true; paintTo(...tile(e)); }
+    press = { x: e.clientX, y: e.clientY, cx: want.x, cy: want.y, pan: e.button !== 0 || (['look', 'carry'].includes(tool) && !moving), moved: false };
+    if (!press.pan && (tool === 'copy' || ((area || e.shiftKey) && paintable()))) { press.area = tile(e); hover = press.area; tip(); }
+    else if (!press.pan && KINDS[tool]) { remember(); press.paint = true; paintTo(...tile(e)); }
   });
-  function aim(e) { if (play.phase !== 'aim') return; const p = world(e), d = span(play.from, p); if (d < 0.08) return; play.angle = Math.atan2(p[1] - play.from[1], p[0] - play.from[0]); play.far = Math.min(12, d); choose(); }
+  function aim(e) { if (play.bot || play.fete || play.phase !== 'aim') return; const p = world(e), d = span(play.from, p); if (d < 0.08) return; play.angle = Math.atan2(p[1] - play.from[1], p[0] - play.from[0]); play.far = Math.min(12, d); choose(); }
   view.addEventListener('pointermove', (e) => {
-    if (play) return aim(e);
+    mouse = [e.clientX, e.clientY]; if (play) return aim(e);
     hover = tile(e); if (!press) return tip();
     const dx = e.clientX - press.x, dy = e.clientY - press.y; if (Math.hypot(dx, dy) > 5) press.moved = true;
     if (press.pan && press.moved) { cam.x = want.x = press.cx - dx / cam.z; cam.y = want.y = press.cy - dy / cam.z; } else if (press.paint) paintTo(...hover);
     tip();
   });
   view.addEventListener('pointerup', (e) => {
-    const p = press; press = null; if (!p || play) return;
+    const p = press, cells = p?.area && tool !== 'copy' ? boxCells() : null, over = hover; press = null; if (!p || play) return;
+    if (p.area) {
+      if (tool === 'copy') { stamp = G.copyArea(s, p.area, over || p.area); if (!stamp) { grumble('There’s no landscaping to copy there'); return tip(); } tool = 'stamp'; beep('place'); return buildBar(); }
+      return lay(cells);
+    }
     if (p.paint) { if (!p.painted) undo.pop(); buildBar(); panel(true); return save(); }
-    if (!p.moved && e.button === 2 && indoors()) return spin();
+    if (!p.moved && e.button === 2 && (indoors() || tool === 'stamp')) return spin();
     if (!p.moved && e.button === 0) click(tile(e), world(e));
   });
-  view.addEventListener('pointercancel', () => { press = null; }); view.addEventListener('pointerleave', () => { if (!press) hover = null; }); view.addEventListener('contextmenu', (e) => e.preventDefault());
+  view.addEventListener('pointercancel', () => { press = null; }); view.addEventListener('pointerleave', () => { if (!press) hover = null; bubble(); }); view.addEventListener('contextmenu', (e) => e.preventDefault());
   view.addEventListener('wheel', (e) => { e.preventDefault(); if (play) return swap(e.deltaY > 0 ? 1 : -1); const a = [(e.clientX - size[0] / 2), (e.clientY - size[1] / 2)], z = Math.max(1, Math.min(6, Math.round(want.z * ratio()) + (e.deltaY > 0 ? -1 : 1))) / ratio(); want.x += a[0] / want.z - a[0] / z; want.y += a[1] / want.z - a[1] / z; want.z = z; cam.x = want.x; cam.y = want.y; }, { passive: false });
+  function lay(cells) { remember(); const r = G.lay(s, cells); if (r.ok) beep('place'); else { undo.pop(); grumble(r.why); } refresh(); save(); }
   function click([x, y], point) {
+    if (tool === 'stamp' && stamp) return lay(G.placed(stamp, [x, y]));
+    if (moving?.tile) { remember(); const r = G.relocate(s, moving.tile, [x, y]); if (!r.ok) { undo.pop(); return grumble(r.why); } moving = null; beep('place'); open({ type: 'shop', x, y }); refresh(); return save(); }
     if (moving?.item) { remember(); const r = G.shift(s, moving.item, x, y, turn); if (!r.ok) { undo.pop(); return grumble(r.why); } moving = null; beep('place'); open({ type: 'piece', item: r.item }); refresh(); return save(); }
     if (moving) { remember(); const r = G.moveHole(s, moving.id, moving.part, [x, y]); if (!r.ok) { undo.pop(); return grumble(r.why); } open({ type: 'hole', id: moving.id }); moving = null; beep('place'); refresh(); return save(); }
     if (tool === 'hole') {
@@ -355,14 +483,17 @@
       remember(); const r = G.addHole(s, tee, [x, y]); if (!r.ok) { undo.pop(); return grumble(r.why); }
       tee = null; tool = 'look'; beep('place'); open({ type: 'hole', id: s.holes.at(-1).id }); refresh(); return save();
     }
-    const near = w.on.map((p) => [Math.hypot(p.x - point[0] - 0.6, p.y - point[1] - 0.6), p]).sort((a, b) => a[0] - b[0])[0];
+    const [pa, pb] = toView(...point), from = fromView(pa + 0.45, pb + 0.45).map(Math.floor);
+    if (tool === 'carry') { const item = G.itemAt(s, ...from) || G.itemAt(s, x, y), spot = [from, [x, y]].find((q) => G.inside(...q) && G.building(G.kind(s, ...q))); if (item) return act(`shift:${s.hall.items.indexOf(item)}`); if (spot) return act(`carry:${spot[0]}:${spot[1]}`); return grumble('There’s nothing to move there'); }
+    const near = w.on.map((p) => { const [a, b] = toView(p.x, p.y); return [Math.hypot(a - pa - 0.6, b - pb - 0.6), p]; }).sort((a, b) => a[0] - b[0])[0];
+    const help = (w.crew || []).some((p) => { const [a, b] = toView(p.x, p.y); return Math.hypot(a - pa - 0.6, b - pb - 0.6) < 0.8; }); if (help && !(near && near[0] < 0.6)) { pick = null; tab = 'staff'; return panel(true); }
     if (near && near[0] < 0.9) return open({ type: 'guest', i: near[1].i });
     if (G.nextSize(s)) { const [u, v] = iso(...G.signpost(s)), [a, b] = iso(...point); if (Math.abs(a - u) < 32 && b - v > -44 && b - v < 4) { tab = 'club'; pick = null; return panel(true); } }
-    const thing = y < 1 && (G.itemAt(s, Math.floor(point[0] + 0.45), Math.floor(point[1] + 0.45)) || G.itemAt(s, x, y)); if (thing) return open({ type: 'piece', item: thing });
+    const thing = (y < 1 || from[1] < 1) && (G.itemAt(s, ...from) || G.itemAt(s, x, y)); if (thing) return open({ type: 'piece', item: thing });
     if (G.inHall(s, x, y)) return open({ type: 'club' });
     if (!G.inside(x, y)) { pick = null; tab = null; return panel(true); }
     if (!G.owned(s, x, y)) return open({ type: 'plot', p: G.plotOf(x, y) });
-    if (KINDS[G.kind(s, x, y)].serves) return open({ type: 'shop', x, y });
+    if (G.building(G.kind(s, x, y))) return open({ type: 'shop', x, y });
     const h = s.holes.map((q) => [G.offLine(x + 0.5, y + 0.5, mid(q.tee), mid(q.cup)).off, q]).sort((a, b) => a[0] - b[0])[0];
     if (h && h[0] < 2.2) return open({ type: 'hole', id: h[1].id });
     pick = null; tab = null; panel(true);
@@ -372,23 +503,42 @@
     if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); if (!play) { undoLast(); save(); } return; } if (e.ctrlKey || e.metaKey) return;
     if ((k === ' ' || k === 'enter') && !typing && !e.repeat) { e.preventDefault(); return play ? tap() : k === ' ' && setSpeed(speed ? 0 : 1); }
     if (play) { if (k === 'a') swap(-1); if (k === 'd') swap(1); if (k === 'escape') quit(); if (k.startsWith('arrow')) { e.preventDefault(); keys.add(k); } return; }
-    if (k === 'escape') { if (moving || tool !== 'look') setTool('look'); else { pick = null; tab = null; panel(true); } } if (k === 'r' && indoors()) spin(); if (k === '1') setSpeed(1); if (k === '2') setSpeed(3); if (k === '3') setSpeed(8); keys.add(k);
+    if (k === 'escape') { if (moving || tool !== 'look') setTool('look'); else { pick = null; tab = null; panel(true); } } if (k === 'r' && (indoors() || tool === 'stamp')) spin(); if (k === 'q') look(1); if (k === 'e') look(-1); if (k === 'm') { mapOn = !mapOn; map(); } if (k === '1') setSpeed(1); if (k === '2') setSpeed(3); if (k === '3') setSpeed(8); keys.add(k);
   });
   addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase())); addEventListener('blur', () => keys.clear());
-  function spin() { turn = turn ? 0 : 1; beep('place'); tip(); }
+  function spin() { if (tool === 'stamp') { stamp = G.turned(stamp); beep('place'); return tip(); } turn = turn ? 0 : 1; beep('place'); tip(); }
+  /** Walks round to the next side of the course, keeping the same spot in the middle. */
+  function look(by) { const c = unIso(cam.x, cam.y); G.face4(G.facing() + by); [want.x, want.y] = iso(...c); cam.x = want.x; cam.y = want.y; hover = null; beep('place'); tip(); map(); }
+  const LENS = { route: ['Route', 'White: play. Gold: the walk to the next tee.'], walk: ['Traffic', 'Red: busiest. Good for shops and paths.'], joy: ['Mood', 'Green: joy rises here. Red: it falls.'], beauty: ['Scenery', 'Pink: prettiest. Bare land needs work.'] };
+  function map() {
+    const q = $('#map'); q.hidden = !!play; q.classList.toggle('shut', !mapOn); if (play) return; $('#fold').textContent = mapOn ? 'Hide map' : 'Map'; if (!mapOn) { lens = null; return; }
+    for (const b of q.querySelectorAll('[data-lens]')) b.classList.toggle('on', b.dataset.lens === lens); const say = lens ? LENS[lens][1] : 'Click to go there'; if ($('#key').textContent !== say) $('#key').textContent = say;
+    toMap = G.chart($('#chart'), w, cam, size, lens);
+  }
+  { const c = $('#chart'), go = (e) => { if (!e.buttons || !toMap) return; const r = c.getBoundingClientRect(); [want.x, want.y] = toMap(((e.clientX - r.left) * c.width) / r.width, ((e.clientY - r.top) * c.height) / r.height); map(); }; c.addEventListener('pointerdown', (e) => { c.setPointerCapture(e.pointerId); go(e); }); c.addEventListener('pointermove', go); }
   const setSpeed = (n) => { speed = n; bar(); };
   addEventListener('pointerdown', () => { held = true; }, true); addEventListener('pointerup', () => { setTimeout(() => { held = false; }); }, true); addEventListener('pointercancel', () => { held = false; }, true);
   document.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
-    if (d.do) act(d.do); else if (d.tool) { setTool(d.tool); if (d.tool === 'undo') save(); } else if (d.unlock) offer(d.unlock); else if (d.group) { group = d.group; if (KINDS[tool] && KINDS[tool].group !== group) tool = 'look'; if (b.classList.contains('in')) { const [u, v] = App.toScreen(G.hallSize(s)[0] / 2, -G.hallSize(s)[1] / 2); if (u < 100 || v < 100 || u > innerWidth - 100 || v > innerHeight - 220) see(); } buildBar(); } else if (d.speed) setSpeed(+d.speed); else if (d.tab) { const same = tab === d.tab && !pick; pick = null; tab = same ? null : d.tab; panel(true); }
+    if (b.id === 'area') { area = !area; if (area && !paintable()) { tool = 'fairway'; group = 'Course'; moving = null; } buildBar(); } else if (b.id === 'left') look(1); else if (b.id === 'right') look(-1); else if (b.id === 'fold') { mapOn = !mapOn; map(); } else if (d.lens) { lens = lens === d.lens ? null : d.lens; map(); }
+    else if (d.show) show(d.show);
+    else if (d.do) act(d.do); else if (d.tool) { setTool(d.tool); if (d.tool === 'undo') save(); } else if (d.unlock) offer(d.unlock); else if (d.group) { group = d.group; if (KINDS[tool] && KINDS[tool].group !== group) tool = 'look'; if (b.classList.contains('in')) { const [u, v] = App.toScreen(G.hallSize(s)[0] / 2, -G.hallSize(s)[1] / 2); if (u < 100 || v < 100 || u > innerWidth - 100 || v > innerHeight - 220) see(); } buildBar(); } else if (d.speed) setSpeed(+d.speed); else if (d.tab) { const same = tab === d.tab && !pick; pick = null; tab = same ? null : d.tab; panel(true); }
     else if (b.id === 'shut') { pick = null; tab = null; panel(true); } else if (b.id === 'less') swap(-1); else if (b.id === 'more') swap(1); else if (b.id === 'quit') quit(); else if (b.id === 'spin') spin();
     if (!box.open && !b.closest('#panel')) view.focus({ preventScroll: true });
   });
 
   // ---- The loop
   function manageScene() {
-    const e = { time, grid: tool !== 'look' || !!moving, indoors: indoors(), hide: moving?.item, next: (pick ? pick.type : tab) === 'club' && G.nextSize(s)?.size, tiles: [], lines: [], rings: [] };
+    const e = { time, heat: lens && lens !== 'route' ? lens : null, labels: [], grid: tool !== 'look' || !!moving, indoors: indoors(), hide: moving?.item, next: (pick ? pick.type : tab) === 'club' && G.nextSize(s)?.size, tiles: [], lines: [], rings: [] };
     if (pick?.type === 'hole') { const h = s.holes.find((q) => q.id === pick.id); if (h) e.lines.push({ points: [mid(h.tee), mid(h.cup)], colour: '#ffe36a', on: 5, off: 3, thick: 2 }); }
+    if (lens === 'route') s.holes.forEach((h, i) => {
+      const a = mid(h.tee), b = mid(h.cup), next = s.holes[i + 1]; e.lines.push({ points: [a, b], colour: '#ffffff', on: 8, off: 2, thick: 2 }); e.lines.push({ points: [b, next ? mid(next.tee) : [3.5, 0]], colour: '#ffd84a', on: 2, off: 4, thick: 2 });
+      e.labels.push({ at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0.4], text: `${i + 1}${h.name ? `. ${h.name}` : ''}  ${G.design(s, h).grade}`, big: true, colour: '#ffe36a' });
+    });
+    const shade = (cells, ok) => { for (const [x, y, k] of cells) e.tiles.push({ x, y, fill: !ok ? '#c9442b77' : k === 'pond' ? '#349fe2aa' : k === 'bunker' ? '#f0d79abb' : k === 'green' ? '#d2ee8fcc' : k === 'fairway' ? '#a3d266bb' : '#fffaf088' }); };
+    if (press?.area && hover) { if (tool === 'copy') for (const [x, y] of boxOf()) e.tiles.push({ x, y, fill: '#ffe36a55', line: '#ffe36a' }); else { const q = G.quote(s, boxCells()); shade(q.cells, !q.why); } }
+    if (tool === 'stamp' && stamp && hover) { const q = G.quote(s, G.placed(stamp, hover)); shade(q.cells, !q.why); }
+    if (moving?.tile) e.tiles.push({ x: moving.tile[0], y: moving.tile[1], fill: '#ffe36a88', line: '#ffe36a' });
     if (pick?.type === 'plot') e.plot = pick.p;
     if (tool === 'hole' && tee && hover) { const p = G.planHole(s, tee, hover); for (const [x, y, k] of p.cells) e.tiles.push({ x, y, fill: p.ok ? (k === 'green' ? '#d2ee8fcc' : '#a3d266bb') : '#c9442b66' }); e.lines.push({ points: [mid(tee), mid(hover)], colour: p.ok ? '#ffffff' : '#e2452e', on: 5, off: 3, thick: 2 }); }
     if (tee) e.tiles.push({ x: tee[0], y: tee[1], fill: '#fffaf066', line: '#fffaf0' });
@@ -408,11 +558,11 @@
     if (!play) { const m = (dt * 620) / want.z; if (keys.has('a') || keys.has('arrowleft')) want.x -= m; if (keys.has('d') || keys.has('arrowright')) want.x += m; if (keys.has('w') || keys.has('arrowup')) want.y -= m; if (keys.has('s') || keys.has('arrowdown')) want.y += m; }
     const ease = 1 - Math.exp(-dt * (play ? 5 : 12)); for (const k of ['x', 'y']) cam[k] += (want[k] - cam[k]) * ease; cam.z = Math.max(1, Math.round(want.z * ratio())) / ratio(); // whole pixels only
     G.scene(ctx, size, cam, w, play ? playScene() : manageScene());
-    if (now - slow > 250) { slow = now; bar(); panel(); if (now - kept > 5000) { kept = now; save(); } }
+    if (now - slow > 250) { slow = now; bar(); panel(); map(); if (now - kept > 5000) { kept = now; save(); } }
     requestAnimationFrame(loop);
   }
   addEventListener('pagehide', save);
-  globalThis.App = { get s() { return s; }, get w() { return w; }, get play() { return play; }, cam, want, act, tap, swing, tell, start, setTool, toScreen: (x, y, z = 0) => { const [a, b] = iso(x, y, z); return [(a - cam.x) * cam.z + size[0] / 2, (b - cam.y) * cam.z + size[1] / 2]; } };
+  globalThis.App = { look, get lens() { return lens; }, get stamp() { return stamp; }, get tool() { return tool; }, get s() { return s; }, get w() { return w; }, get play() { return play; }, cam, want, act, tap, swing, tell, start, setTool, toScreen: (x, y, z = 0) => { const [a, b] = iso(x, y, z); return [(a - cam.x) * cam.z + size[0] / 2, (b - cam.y) * cam.z + size[1] / 2]; } };
   if (!read(SAVE) || !s.month && !s.clock) tab = 'goals';
   refresh(); faces(document); document.fonts?.load('20px "Jersey 15"'); requestAnimationFrame(loop);
   if (!read(`${SAVE}-met`)) { write(`${SAVE}-met`, '1'); ask('Welcome to Bellwick', '<canvas class="face" data-face="0"></canvas><canvas class="face" data-face="1"></canvas><canvas class="face" data-face="2"></canvas><canvas class="face" data-face="3"></canvas><p>Your club has one plain hole and four loyal golfers. Build a course worth the walk.</p><p><b>Build</b> holes, then dress them with water, sand, trees and flowers. Prettier, trickier holes charge more.</p><p><b>Mind the money.</b> Turf wears, shelves empty and stars raise wages, so hire help from the Staff tab when you can afford it.</p><p><b>Look after guests</b> with drinks and benches between holes, and furnish the clubhouse with stalls, tables and plants. Happy guests give hearts and make wishes.</p><p><b>Play</b> any hole you’ve built: click it, then press Play this hole.</p>', [['Start building', null, 'go']]); }

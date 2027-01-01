@@ -2,7 +2,7 @@
 (() => {
   const G = globalThis.G, { N, DEEP, KINDS, GUESTS, kind, kindAt, mid, span, random } = G;
   const MONTH = 45, PACE = 3.2, ROWS = N + DEEP;
-  const STEP = { pond: 14, pine: 5, maple: 5, rock: 6, bunker: 2.5, heather: 1.8, flowers: 1.8, path: 0.65 };
+  const STEP = { pond: 14, pine: 5, maple: 5, birch: 5, ginkgo: 5, hedge: 6, lantern: 6, reeds: 3, bridge: 0.65, rock: 6, bunker: 2.5, heather: 1.8, flowers: 1.8, path: 0.65 };
 
   const world = (s) => ({ s, time: 0, on: [], tee: {}, pops: [], news: [], checked: 0 });
 
@@ -65,13 +65,13 @@
   function finish(w, p, h, holed) {
     const s = w.s, g = s.guests[p.i], r = G.rate(s, h), score = holed ? p.strokes : G.limit(s, h);
     const joy = G.enjoy(s, h, p.i, score, { waited: p.waited, company: w.on.length - 1 }), fee = G.fee(s, h), who = GUESTS[p.i]; h.wear = Math.min(100, h.wear + 0.55); p.holes = (p.holes || 0) + 1;
-    h.played++; h.strokes += score; p.total += score - r.par;
+    h.form = h.played ? h.form * 0.92 + score * 0.08 : score; h.played++; h.rounds++; h.strokes += score; p.total += score - r.par;
     G.book(s, 'fees', fee); p.spent += fee; if (!g.low || score - r.par < g.low) { if (score - r.par <= -2) G.note(s, p.i, `Made ${score === 1 ? 'a hole in one' : 'an eagle'} on hole ${s.holes.indexOf(h) + 1}`); g.low = Math.min(g.low || 9, score - r.par); }
     g.joy = Math.max(g.life ? 70 : 0, Math.min(100, g.joy + Math.max(-2.5, Math.min(2, (joy - 40 - g.joy * 0.25) / 12))));
     const moan = h.wear > 45 && random(s) < 0.4 ? 'Bare patches' : r.same > 0 && random(s) < 0.3 ? 'Again?' : '';
     say(p, moan || (holed ? G.scoreName(score, r.par) : 'Picked up'), !moan && score <= r.par);
     w.pops.push({ x: p.x, y: p.y, text: `+${fee} G`, age: 0 });
-    if (joy >= 66 && (p.loved || 0) < 1 + Math.floor(p.holes / 9) && random(s) < 0.4) { p.loved = (p.loved || 0) + 1; s.hearts++; w.pops.push({ x: p.x, y: p.y, text: '♥', heart: true, age: -0.4 }); }
+    if (joy >= 66 && (p.loved || 0) < 1 + Math.floor(p.holes / 9) && random(s) < 0.3) { p.loved = (p.loved || 0) + 1; s.hearts++; w.pops.push({ x: p.x, y: p.y, text: '♥', heart: true, age: -0.4 }); }
     for (const [need, n] of [['drink', 24], ['food', 15], ['rest', 13]]) p.need[need] += n * (0.7 + random(s) * 0.6) * (who.talent === 'workhorse' ? 0.5 : 1);
     p.done = h.id; p.ball = null; p.mode = 'cheer'; p.left = 1.1;
   }
@@ -175,7 +175,7 @@
     else { p.mode = 'aim'; p.left = 0.7; }
   }
   function walk(w, p, dt) {
-    let left = PACE * dt * (GUESTS[p.i].talent === 'sprinter' ? 1.3 : 1) * (kindAt(w.s, p.x, p.y) === 'path' ? 1.5 : 1);
+    let left = PACE * dt * (GUESTS[p.i].talent === 'sprinter' ? 1.3 : 1) * (kindAt(w.s, p.x, p.y) === 'path' || kindAt(w.s, p.x, p.y) === 'bridge' ? 1.5 : 1);
     while (left > 0 && p.way.length) {
       const [x, y] = p.way[0], d = Math.hypot(x - p.x, y - p.y);
       if (d <= left) { p.x = x; p.y = y; p.way.shift(); left -= d; } else { p.x += ((x - p.x) / d) * left; p.y += ((y - p.y) / d) * left; left = 0; }
@@ -214,9 +214,9 @@
   }
   function tick(w, dt) {
     const s = w.s;
-    w.time += dt; s.clock += dt / MONTH; G.tend(s, dt);
+    w.time += dt; s.clock += dt / MONTH; G.tend(s, dt); G.work(w, dt);
     s.guests.forEach((g, i) => {
-      if (!g.known || w.on.some((p) => p.i === i)) return;
+      if (!g.known || g.out || s.shut || w.on.some((p) => p.i === i)) return;
       g.away -= dt;
       if (g.away > 0) return;
       if (w.on.filter((p) => !p.after && (p.inside || (p.hole === s.holes[0].id && (p.mode === 'queue' || p.then === 'queue')))).length >= 5) { g.away = 1 + random(s); return; } // wait for room at the first tee
@@ -224,7 +224,7 @@
       if (GUESTS[i].talent === 'charmer') w.on.forEach((q) => { const o = s.guests[q.i]; o.joy = Math.min(100, o.joy + 0.7); });
       w.on.push(p); go(w, p, [G.hallSize(s)[0] - 1.5, -2.5], 'inside');
     });
-    for (const p of w.on) { if (p.say && (p.say.left -= dt) <= 0) p.say = null; play(w, p, dt); }
+    for (const p of w.on) { if (p.say && (p.say.left -= dt) <= 0) p.say = null; play(w, p, dt); G.trace(s, p, dt); }
     w.on = w.on.filter((p) => !p.gone);
     for (const q of w.pops) q.age += dt;
     w.pops = w.pops.filter((q) => q.age < 1.4);

@@ -10,9 +10,9 @@
     { name: 'Chip', carry: 35, loft: 0.24, run: 0.5 }, { name: 'Putter', putt: 3.5 },
   ];
   const PUTTER = CLUBS.length - 1, CUP = 0.11;
-  const LIE = { rough: 0.88, heather: 0.68, bunker: 0.62, flowers: 0.8, pine: 0.75, maple: 0.75, rock: 0.7 };
-  const DRAG = { green: 0.9, fairway: 2, tee: 2, path: 1.2, rough: 5, heather: 9, flowers: 7, bunker: 10 };
-  const FIRM = { green: 1, fairway: 1.1, tee: 1.1, path: 1.3, rough: 0.55, heather: 0.25, flowers: 0.4, bunker: 0.1 };
+  const LIE = { rough: 0.88, heather: 0.68, bunker: 0.62, flowers: 0.8, pine: 0.75, maple: 0.75, birch: 0.75, ginkgo: 0.75, hedge: 0.7, reeds: 0.65, rock: 0.7 };
+  const DRAG = { green: 0.9, fairway: 2, tee: 2, path: 1.2, bridge: 1.2, reeds: 9, rough: 5, heather: 9, flowers: 7, bunker: 10 };
+  const FIRM = { green: 1, fairway: 1.1, tee: 1.1, path: 1.3, bridge: 1.3, reeds: 0.3, rough: 0.55, heather: 0.25, flowers: 0.4, bunker: 0.1 };
   const drag = (k) => DRAG[k] || 5, firm = (k) => FIRM[k] || 0.5, lie = (k) => LIE[k] || 1;
 
   /** Each green tilts a little, always the same way for the same flag. */
@@ -65,7 +65,7 @@
       x += vx * dt; y += vy * dt;
       const cx = Math.floor(x), cy = Math.floor(y), k = kindAt(s, x, y), tall = KINDS[k].tall || 0, cell = `${cx},${cy}`;
       if (tall && z < tall && !hit.has(cell)) {
-        const tree = k === 'pine' || k === 'maple';
+        const tree = G.TREES.has(k);
         if (!tree || Math.hypot(x - cx - 0.5, y - cy - 0.5) < 0.32) {
           hit.add(cell); events.push([path.length, tree ? 'tree' : 'knock']);
           const keep = tree ? 0.12 : -0.35;
@@ -102,7 +102,9 @@
 
   const wobble = (s) => random(s) + random(s) - 1;
   /** A computer golfer always plays straight at the flag. wet counts balls just lost from here. */
-  function guestShot(s, h, from, g, wet = 0, wind = [0, 0]) {
+  /** How to play a shot. Careful golfers lay up short of trouble; bold ones swing hard. */
+  const PLANS = { careful: { name: 'Careful', might: 0.93, loose: 0.92, does: 'Shorter and straighter. Lays up short of water and sand' }, even: { name: 'Balanced', might: 1, loose: 1, does: 'The usual game' }, bold: { name: 'Bold', might: 1.12, loose: 1.22, does: 'Longer, wilder, and at the flag' } };
+  function guestShot(s, h, from, g, wet = 0, wind = [0, 0], plan = 'even') {
     const cup = mid(h.cup), start = kindAt(s, ...from), gap = span(from, cup); if (g.make) g = g.make({ lie: start, gap: gap * YARDS, yards: span(mid(h.tee), cup) * YARDS });
     let angle = Math.atan2(cup[1] - from[1], cup[0] - from[0]);
     if (start === 'green') {
@@ -112,18 +114,20 @@
       const far = (span(from, [ax, ay]) + 0.18) * (1 + wobble(s) * (0.75 - g.putting * 0.006));
       return strike(s, h, from, angle, PUTTER, Math.min(1, Math.max(0.02, far / 3.5)));
     }
-    const might = 0.5 + g.carry / 330, aim = gap * 0.72 ** wet, ground = gap < 8 ? 'green' : 'fairway';
+    const way = PLANS[plan], might = (0.5 + g.carry / 330) * way.might; let aim = gap * 0.72 ** wet;
+    if (plan === 'careful' && !wet) { const most = reach(CLUBS[start === 'tee' || start === 'fairway' ? 0 : 1], 1, start) * might, far = Math.min(gap, most); for (const f of [1, 0.88, 0.76, 0.64]) { const d = far * f, bad = [-0.5, 0, 0.5].some((e) => ['pond', 'bunker', 'heather', 'reeds'].includes(kindAt(s, from[0] + Math.cos(angle) * (d + e), from[1] + Math.sin(angle) * (d + e)))); if (!bad) { if (f < 1) aim = d; break; } } }
+    const ground = gap < 8 ? 'green' : 'fairway';
     const club = pickClub(aim / might, start, ground), power = powerFor(CLUBS[club], aim / might, start, ground);
-    const loose = 1.35 - g.control * 0.0105;
+    const loose = (1.35 - g.control * 0.0105) * way.loose;
     return strike(s, h, from, angle, club, Math.min(1.08, power * might * (1 + wobble(s) * loose * 0.3)), wobble(s) * loose * 2, wind.map((w) => (g.calm ? 0 : w * (1 - g.control / 140))));
   }
   const limit = (s, h) => G.rate(s, h).par * 2;
   /** Plays a whole hole at once, for contests and tests. */
-  function simHole(s, h, g, wind = [0, 0]) {
+  function simHole(s, h, g, wind = [0, 0], plan = 'even') {
     let from = mid(h.tee), score = 0, wet = 0;
     const most = limit(s, h), shots = [];
     while (score < most) {
-      const shot = guestShot(s, h, from, g, wet, wind);
+      const shot = guestShot(s, h, from, g, wet, wind, plan);
       score++; shots.push(shot);
       if (shot.end === 'holed') return { score, holed: true, shots };
       if (shot.end === 'rest') { from = [shot.x, shot.y]; wet = 0; } else { score++; wet++; }
@@ -133,5 +137,5 @@
   const NAMES = { '-3': 'Albatross', '-2': 'Eagle', '-1': 'Birdie', 0: 'Par', 1: 'Bogey', 2: 'Double bogey', 3: 'Triple bogey' };
   const scoreName = (score, par) => (score === 1 ? 'Hole in one' : NAMES[score - par] || `${score - par} over`);
 
-  Object.assign(G, { CLUBS, PUTTER, slope, reach, powerFor, pickClub, strike, guestShot, simHole, scoreName, limit, lie });
+  Object.assign(G, { PLANS, CLUBS, PUTTER, slope, reach, powerFor, pickClub, strike, guestShot, simHole, scoreName, limit, lie });
 })();

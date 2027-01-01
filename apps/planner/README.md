@@ -13,15 +13,18 @@ Turning it off keeps the land and unlocks, so start a new course to go back to n
 | File | What it holds |
 | --- | --- |
 | `rules.js` | Tile prices, combos, wishes, contests, stars, fees. Most tuning happens here |
+| `design.js` | Hole grades from D to S, advice, and what-if previews |
+| `plan.js` | Area painting, copies, moving buildings, hole names and order, heatmap data |
 | `people.js` | The 14 golfers: talents, limits, tastes, wishes, training |
 | `manage.js` | Staff, wages, worn turf, shop stock and events |
 | `hall.js` | The clubhouse: furniture, prices, sizes, doors and combos |
 | `ball.js` | Clubs, lies, ball flight, putting and the computer golfers |
 | `live.js` | Guests walking, playing and shopping; length of a month |
-| `golfers.js` | The 14 characters, one letter per pixel. Edit the letters to change a face |
+| `crew.js` | The staff: who they are, where they walk, how tired they get |
+| `golfers.js` | The 14 golfers, the staff and the rivals, one letter per pixel. Edit the letters to change a face |
 | `pixel.js` | Poses, trees, flowers, buildings, signs and icons, all drawn in code |
 | `hallart.js` | Clubhouse stalls, furniture, walls, porch and floors |
-| `draw.js` | Ground textures, seasons and the scene |
+| `draw.js` | Ground textures, seasons, the scene from four sides, the map and heatmaps |
 | `app.js` | Mouse, keys, panels, saving and the swing meter |
 | `test.cjs` | Rule checks that need no browser: `node test.cjs` |
 

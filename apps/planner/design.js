@@ -1,0 +1,91 @@
+// How good a hole is: six categories, a grade from D to S, and what would improve it. Nothing here changes the course.
+(() => {
+  const G = globalThis.G, { N, KINDS, YARDS, TREES, kind, mid, span, offLine } = G;
+  const PARTS = {
+    routing: ['Routing', 0.17, 'A short walk to the next tee'], variety: ['Variety', 0.17, 'Unlike the holes around it'], beauty: ['Beauty', 0.2, 'Scenery, and plenty of different kinds'],
+    play: ['Playability', 0.16, 'Fairway to land on, a fair green, a clear line'], strategy: ['Strategy', 0.18, 'Risks worth taking, and a safer way round'], safety: ['Safety', 0.12, 'Nobody in the line of fire'],
+  };
+  // from: lowest score. pays: what it does to the green fee. joy: what golfers feel.
+  const GRADES = [
+    { id: 'S', from: 90, pays: 1.3, joy: 5 }, { id: 'A', from: 80, pays: 1.18, joy: 3 }, { id: 'B', from: 68, pays: 1.08, joy: 1 }, { id: 'C', from: 52, pays: 1, joy: 0 }, { id: 'D', from: 0, pays: 0.88, joy: -5 },
+  ];
+  const gradeOf = (n) => GRADES.find((g) => n >= g.from), atLeast = (g, id) => GRADES.findIndex((q) => q.id === g) <= GRADES.findIndex((q) => q.id === id);
+  const clip = (n) => Math.max(0, Math.min(100, Math.round(n))), yards = (n) => Math.round((n * YARDS) / 10) * 10, few = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+  const TROUBLE = new Set(['pond', 'bunker', 'heather', 'rock', 'reeds']), SMOOTH = new Set(['fairway', 'green', 'path', 'tee']);
+  const turn = (a, b, c) => Math.sign((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]));
+  const cross = (a, b, c, d) => turn(a, b, c) !== turn(a, b, d) && turn(c, d, a) !== turn(c, d, b);
+  const along = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+
+  /** { score, grade, parts: { routing: { score, tip } ... }, tips } for one hole. */
+  const design = (s, h) => G.memo(s, `design${h.id}|${h.played > 9 ? Math.round(h.form * 2) : 0}`, () => {
+    const r = G.rate(s, h), i = s.holes.indexOf(h), a = mid(h.tee), b = mid(h.cup), long = span(a, b), parts = {}, set = (k, score, tip) => { parts[k] = { score: clip(score), tip }; };
+    const next = s.holes[i + 1], prev = s.holes[i - 1];
+    // Routing: the walk to the next tee, or home to the clubhouse from the last green
+    const walk = span(b, next ? mid(next.tee) : [3.5, 0]);
+    if (next) set('routing', 100 - Math.max(0, walk - 4) * 6, `It’s a ${yards(walk)}-yard walk to hole ${i + 2}. Start that hole nearer this flag, or change the order.`);
+    else set('routing', 100 - Math.max(0, walk - 9) * 3.5, `The last flag is ${yards(walk)} yards from the clubhouse. Finish nearer the door.`);
+    // Variety: length, par and direction
+    const pars = s.holes.map((q) => G.rate(s, q).par), lacks = [3, 4, 5].filter((p) => !pars.includes(p)), common = pars.filter((p) => p === r.par).length > s.holes.length / 2, before = prev && G.rate(s, prev);
+    const angle = (q) => Math.atan2(q.cup[1] - q.tee[1], q.cup[0] - q.tee[0]), alike = prev && Math.cos(angle(prev) - angle(h)) > 0.88, twin = before && before.par === r.par, missing = s.holes.length >= 3 && lacks.length && common;
+    set('variety', 100 - r.same * 30 - (twin ? 22 : 0) - (alike ? 18 : 0) - (missing ? 20 : 0), r.same ? `${few(r.same, 'earlier hole looks', 'earlier holes look')} much like this. Change its length, direction or hazards.` : missing ? `Too many par ${r.par}s. The course has no par ${lacks.join(' or ')}.` : twin ? `Hole ${i} is a par ${r.par} too. Put a different par between them.` : `It runs the same way as hole ${i}. Turn it so the wind plays differently.`);
+    // Beauty: how much, and how many kinds
+    const pretty = Object.keys(r.near).filter((k) => KINDS[k].scenery).length;
+    set('beauty', r.scenery * 0.72 + Math.min(5, pretty) * 6.5, pretty < 4 ? `Only ${few(pretty, 'kind')} of scenery here. Mix in ${['flowers', 'pond', 'heather', 'birch', 'rock', 'maple'].filter((k) => !r.near[k] && s.open.includes(k)).slice(0, 2).map((k) => ({ pond: 'water', birch: 'birches', maple: 'maples' })[k] || KINDS[k].name.toLowerCase()).join(' and ') || 'something new'}.` : 'Plant more within three tiles of the line. A combo helps most.');
+    // What lies where
+    const lands = (r.par === 3 ? [] : r.par === 4 ? [Math.min(6.3, long - 2.4)] : [6.3, Math.min(12.4, long - 2.4)]).map((d) => along(a, b, d / long)), sector = Array(8).fill(0);
+    let greens = 0, guard = 0, risk = 0, side = 0; const wide = lands.map(() => 0);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const k = kind(s, x, y); if (k === 'rough') continue; const c = [x + 0.5, y + 0.5], flag = span(c, b);
+      if (k === 'green' && flag < 3.3) greens++;
+      if (TROUBLE.has(k) && flag < 3.1) { guard++; sector[Math.floor((Math.atan2(c[1] - b[1], c[0] - b[0]) / (Math.PI * 2) + 1) * 8) % 8] = 1; }
+      lands.forEach((l, n) => { const d = span(c, l); if (d < 1.9 && SMOOTH.has(k)) wide[n]++; if (TROUBLE.has(k) && d < 3.2) risk++; });
+      if (k === 'fairway' && r.par > 3) { const { off, t } = offLine(...c, a, b); if (off > 1.5 && off < 5 && t > 0.15 && t < 0.95) side++; }
+    }
+    let smooth = 0, count = 0, block = 0, water = 0; const hit = new Set();
+    for (let d = 1; d < long - 1.3; d += 0.5) { const p = along(a, b, d / long), k = G.kindAt(s, ...p); if (d > 2.6) { count++; if (SMOOTH.has(k)) smooth++; } if ((KINDS[k].tall || 0) > 0.6) hit.add(`${Math.floor(p[0])},${Math.floor(p[1])}`); if (k === 'pond') water++; }
+    block = hit.size;
+    // Playability
+    const grass = r.par === 3 ? 1 : smooth / Math.max(1, count), room = r.par === 3 ? (sector.filter((q) => !q).length >= 2 ? 1 : 0.2) : Math.min(1, wide.reduce((n, q) => n + q, 0) / wide.length / 10);
+    const loss = [[(1 - Math.min(1, greens / 12)) * 30, `The green is small, at ${few(greens, 'tile')}. Make it 12 or more.`], [(1 - grass) * 32, 'There are gaps in the fairway. Fill in the line from tee to green.'], [(1 - room) * 18, r.par === 3 ? 'Trouble rings the green. Leave a side open to miss on.' : 'The landing area is narrow. Widen the fairway about 190 yards from the tee.'], [Math.min(20, block * 10), `${few(block, 'tree or building stands', 'trees or buildings stand')} right on the line. Move ${block === 1 ? 'it' : 'them'} to the side.`], [h.played > 9 ? Math.max(0, Math.min(40, (h.form - r.par - 1.5) * 16)) : 0, `Golfers average ${(h.form || 0).toFixed(1)} on this par ${r.par}. ${block ? 'Clear what stands on the line first.' : 'Take away some trouble, or widen the fairway.'}`]].sort((p, q) => q[0] - p[0]);
+    set('play', 100 - loss.reduce((n, q) => n + q[0], 0), loss[0][1]);
+    // Strategy
+    const open = sector.filter((q) => !q).length, route = r.par === 3 ? Math.min(1, Math.max(0, greens - 9) / 6) : Math.min(1, side / 8), tempt = r.par === 3 ? Math.min(1, guard / 4) : Math.min(1, risk / 5);
+    const want = [[(1 - tempt) * 34, r.par === 3 ? 'Nothing guards this green. Add sand or water on one side.' : 'The tee shot is safe everywhere. Add a bunker or pond beside the landing area.'], [(1 - Math.min(1, guard / 3)) * 24, 'Put two or three hazards close to the green.'], [guard && open < 3 ? 16 : guard ? 0 : 8, 'Leave a clear way in to the green.'], [(1 - route) * 26, r.par === 3 ? 'A bigger green gives a safe side and a brave side. Aim for 15 tiles.' : 'Add fairway down one side, so golfers can choose a safer way round.']].sort((p, q) => q[0] - p[0]);
+    set('strategy', 100 - want.reduce((n, q) => n + q[0], 0), want[0][1]);
+    // Safety
+    const over = [], close = []; s.holes.forEach((q, n) => { if (q === h) return; const c = mid(q.tee), d = mid(q.cup); if (cross(a, b, c, d)) over.push(n + 1); else if ([0.2, 0.35, 0.5, 0.65, 0.8].some((t) => { const p = along(a, b, t), o = offLine(...p, c, d); return o.off < 2.3 && o.t > 0.15 && o.t < 0.85; })) close.push(n + 1); });
+    const shop = G.shopTiles(s).map((q) => ({ ...q, ...offLine(q.x + 0.5, q.y + 0.5, a, b) })).filter((q) => q.off < 1.7 && q.t > 0.05);
+    set('safety', 100 - over.length * 45 - close.length * 20 - shop.length * 15, over.length ? `It crosses hole ${over.join(' and ')}. Move a tee or flag so they don’t meet.` : close.length ? `Hole ${close[0]} runs right beside it. Keep three tiles between them.` : shop.length ? `The ${KINDS[shop[0].k].name.toLowerCase()} is in the line of fire. Move it two tiles away.` : '');
+    const score = clip(Object.entries(PARTS).reduce((n, [k, q]) => n + parts[k].score * q[1], 0)), g = gradeOf(score), up = GRADES[GRADES.indexOf(g) - 1];
+    const tips = Object.keys(PARTS).filter((k) => parts[k].score < 96).map((k) => ({ part: k, text: parts[k].tip, gain: Math.round((100 - parts[k].score) * PARTS[k][1]) })).filter((t) => t.gain > 0).sort((p, q) => q.gain - p.gain).slice(0, 3);
+    return { score, grade: g.id, pays: g.pays, joy: g.joy, parts, tips, next: up && { id: up.id, need: up.from - score } };
+  });
+  /** The whole course: the average hole, category by category. */
+  const course = (s) => {
+    const all = s.holes.map((h) => design(s, h)), mean = (f) => Math.round(all.reduce((n, q) => n + f(q), 0) / all.length), parts = {}; for (const k in PARTS) parts[k] = mean((q) => q.parts[k].score);
+    const score = mean((q) => q.score); return { score, grade: gradeOf(score).id, parts };
+  };
+  const graded = (s, id) => s.holes.filter((h) => atLeast(design(s, h).grade, id)).length;
+
+  // ---- Trying things out on a copy
+  const copy = (s) => ({ ...s, grid: [...s.grid], holes: s.holes.map((h) => h), sandbox: true });
+  const view = (s, h) => { const r = G.rate(s, h), d = design(s, h); return { grade: d.grade, score: d.score, scenery: r.scenery, challenge: r.challenge, fee: G.fee(s, h) }; };
+  /** What laying these tiles would do to the holes near them. cells = [[x, y, kind]]. */
+  function whatIf(s, cells) {
+    const near = s.holes.filter((h) => cells.some(([x, y]) => offLine(x + 0.5, y + 0.5, mid(h.tee), mid(h.cup)).off < 5)); if (!near.length || !cells.length) return [];
+    const t = copy(s); for (const [x, y, k] of cells) t.grid[G.at(x, y)] = k;
+    return near.map((h) => ({ n: s.holes.indexOf(h) + 1, id: h.id, was: view(s, h), now: view(t, h) })).filter((q) => ['score', 'scenery', 'challenge', 'fee'].some((k) => q.was[k] !== q.now[k])).sort((p, q) => Math.abs(q.now.score - q.was.score) - Math.abs(p.now.score - p.was.score)).slice(0, 3);
+  }
+  /** Holes whose line these tiles would block. */
+  const blocks = (s, cells) => s.holes.filter((h) => cells.some(([x, y, k]) => { const o = offLine(x + 0.5, y + 0.5, mid(h.tee), mid(h.cup)); return (KINDS[k].shop ? o.off < 1.7 : (KINDS[k].tall || 0) > 0.25 && o.off < 0.9) && o.t > 0.03 && o.t < 0.98; }));
+  /** Rounds a hole gets in a month, from the last full month or the pace of this one. */
+  const rounds = (s, h) => h.lately ?? (s.clock > 0.15 ? Math.round((h.rounds || 0) / s.clock) : Math.round(s.guests.filter((g) => g.known).length * 1.6));
+  /** What a hole between two tiles would cost, score and earn. Adding one spreads the same golfers over more holes. */
+  function preview(s, tee, cup) {
+    const plan = G.planHole(s, tee, cup); if (!plan.ok) return plan; const t = copy(s); G.addHole(t, tee, cup, true); const h = t.holes.at(-1), n = s.holes.length, mean = s.holes.reduce((m, q) => m + rounds(s, q), 0) / n;
+    const fee = G.fee(t, h), earns = Math.round((fee * mean * n) / (n + 1) / 10) * 10; return { ...plan, fee, earns, design: design(t, h), pays: earns > 0 ? Math.ceil(plan.cost / earns) : 0 };
+  }
+  /** Scenery around each tile, for the map. */
+  const scenic = (s) => G.memo(s, 'scenic', () => { const out = new Float32Array(N * N); s.grid.forEach((k, i) => { const n = KINDS[k].scenery; if (!n) return; const x = i % N, y = Math.floor(i / N); for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) if (G.inside(x + a, y + b)) out[G.at(x + a, y + b)] += n / (1 + Math.abs(a) + Math.abs(b)); }); return out; });
+  Object.assign(G, { PARTS, GRADES, atLeast, design, course, graded, blocks, whatIf, preview, rounds, scenic });
+})();

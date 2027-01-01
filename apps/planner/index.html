@@ -32,6 +32,13 @@
 <aside id="panel" hidden><button id="shut" aria-label="Close panel">×</button><div id="page"></div></aside>
 <div id="news" role="status"></div>
 
+<div id="map" hidden>
+  <canvas id="chart" width="230"></canvas>
+  <p id="key"></p>
+  <div id="lenses"><button data-lens="route">Route</button><button data-lens="walk">Traffic</button><button data-lens="joy">Mood</button><button data-lens="beauty">Scenery</button></div>
+  <div id="turns"><button id="left" title="Walk round to the left (Q)" aria-label="Turn the view left">↺</button><button id="fold">Hide map</button><button id="right" title="Walk round to the right (E)" aria-label="Turn the view right">↻</button></div>
+</div>
+<div id="what" hidden></div>
 <p id="tip"></p>
 <button id="spin" title="R, or right-click" hidden>Turn it (R)</button>
 <footer id="build">
@@ -41,6 +48,8 @@
 
 <section id="play" hidden>
   <div id="card"></div>
+  <div id="board" hidden></div>
+  <div id="show" hidden></div>
   <div id="wind"><small>Wind</small><svg viewBox="-20 -20 40 40" aria-hidden="true"><path d="M-13 0H11M4 -7L12 0L4 7"/></svg><b></b></div>
   <div id="swing">
     <div id="clubs"><button id="less" title="Longer club (A)">◀</button><div><b id="club"></b><small id="reach"></small></div><button id="more" title="Shorter club (D)">▶</button></div>
@@ -52,11 +61,14 @@
 <dialog id="box"></dialog>
 
 <script src="rules.js"></script>
+<script src="design.js"></script>
+<script src="plan.js"></script>
 <script src="people.js"></script>
 <script src="manage.js"></script>
 <script src="hall.js"></script>
 <script src="ball.js"></script>
 <script src="live.js"></script>
+<script src="crew.js"></script>
 <script src="golfers.js"></script>
 <script src="pixel.js"></script>
 <script src="hallart.js"></script>

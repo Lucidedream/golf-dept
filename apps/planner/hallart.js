@@ -83,13 +83,14 @@
     if (side === 'frontX') q.right(0, -0.5, 0.5, 0, 0.34, SHADE).top(-0.12, -0.5, 0, 0.5, 0.34, TRIM[0]).right(0, -0.5, 0.5, 0.1, 0.14, '#c9ae80', null);
     return p;
   });
-  const gate = () => bake('gate', () => { const p = new Px(120, 90, 60, 56), q = house(p); for (const x of [-1.06, 0.94]) q.box(x, -0.12, x + 0.12, 0, 1.35, '#ffffff', '#c8d2d6'); q.box(-1.1, -0.14, 1.1, 0.02, 1.62, TRIM[1], TRIM[2], TRIM[0], 1.35); const [u, v] = at(0, 0.02, 1.5); p.rect(u - 5, v - 7, 11, 13, INK).rect(u - 4, v - 6, 9, 11, '#fffaf0').rect(u - 2, v - 4, 1, 8, INK).rect(u - 1, v - 4, 4, 3, '#e2452e'); return p; });
+  const mirrored = (key, make) => (turn) => { const s = make(); if (!turn) return s; if (!flipped.has(key)) flipped.set(key, turned(s)); return flipped.get(key); };
+  const gate = mirrored('gate', () => bake('gate', () => { const p = new Px(120, 90, 60, 56), q = house(p); for (const x of [-1.06, 0.94]) q.box(x, -0.12, x + 0.12, 0, 1.35, '#ffffff', '#c8d2d6'); q.box(-1.1, -0.14, 1.1, 0.02, 1.62, TRIM[1], TRIM[2], TRIM[0], 1.35); const [u, v] = at(0, 0.02, 1.5); p.rect(u - 5, v - 7, 11, 13, INK).rect(u - 4, v - 6, 9, 11, '#fffaf0').rect(u - 2, v - 4, 1, 8, INK).rect(u - 1, v - 4, 4, 3, '#e2452e'); return p; }));
   // The porch where guests arrive. Its clock has stopped at a quarter to four, as it always has.
-  const porch = () => bake('porch', () => {
+  const porch = mirrored('porch', () => bake('porch', () => {
     const p = new Px(160, 150, 80, 104), q = house(p), column = (x, y) => { const [u, v] = at(x, y); p.rect(u - 6, v - 4, 12, 6, INK).rect(u - 5, v - 3, 10, 4, '#eaf0f2').rect(u - 5, v - 36, 10, 33, INK).rect(u - 4, v - 36, 8, 33, '#ffffff').rect(u + 1, v - 36, 3, 33, '#c8d2d6').rect(u - 1, v - 36, 1, 33, '#e6ecee').rect(u - 6, v - 39, 12, 5, INK).rect(u - 5, v - 38, 10, 3, '#eaf0f2'); };
     q.box(-0.85, -1.5, 0.95, 1.5, 0.08, '#c98a62', '#a8704a', '#e3b58b'); column(-0.6, -1.25); column(0.75, -1.25); column(-0.6, 1.25); column(0.75, 1.25);
     q.box(-0.9, -1.5, 0.95, 1.5, 1.9, CREAM, '#f4e6c4', null, 1.66).roof(-0.9, -1.5, 0.95, 1.5, 1.9, 1, TRIM, '#fff9e6'); const [u, v] = at(0.95, 0, 2.28); p.oval(u, v, 7, 8, INK).oval(u, v, 5, 6, '#fffaf0').line([u, v], [u - 3, v], INK).line([u, v], [u + 3, v - 1], INK).set(u, v, '#e2452e'); return p;
-  });
+  }));
   /** One pixel of hall floor. u and v run 0 to 24 across the tile. */
   const TILES = [['#bdb9e2', '#c6c3e8', '#aeaad6'], ['#a9a4d4', '#b2aedb', '#9b96c8']];
   function floorInk(kind, x, y, u, v, r, edge) {
