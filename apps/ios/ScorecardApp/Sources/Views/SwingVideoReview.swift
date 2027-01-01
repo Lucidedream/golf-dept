@@ -532,10 +532,9 @@ private struct SwingTrimControls: View {
 
     var body: some View {
         if isolate != nil {
-            CaddieSection(title: "Adjust trim") { controls }
+            ClubCard(title: "Adjust trim", spacing: 8) { controls }
         } else {
             DisclosureGroup("Adjust trim", isExpanded: $expanded) { controls }
-                .padding(.horizontal, 14).padding(.vertical, 6).golfSurface(palette)
                 .onChange(of: expanded) { if expanded { replay.interacted = true } }
         }
     }
@@ -890,20 +889,24 @@ private struct SwingReviewPage: View {
                 }
                 .id(swing.id)
             }
-            CaddieAction(title: "Compare swings", symbol: "rectangle.split.2x1", disclosure: true) {
-                replay.interacted = true
-                interrupt()
-                resumePosition = replay.position
-                comparing = true
-            }
             markerSection
-            SwingTrimControls(replay: replay, segment: swing,
-                              available: swing.available(in: session.segments, duration: replay.duration),
-                              markers: markers, save: { updateTrim($0, id: swing.id) })
-                .id(swing.id)
-            focusedAction(swing)
             if let timing = markers.validated(duration: replay.duration) {
                 measurements(timing)
+            }
+            ClubPanel {
+                CaddieAction(title: "Compare swings", symbol: "rectangle.split.2x1", disclosure: true) {
+                    replay.interacted = true
+                    interrupt()
+                    resumePosition = replay.position
+                    comparing = true
+                }
+                Divider()
+                SwingTrimControls(replay: replay, segment: swing,
+                                  available: swing.available(in: session.segments, duration: replay.duration),
+                                  markers: markers, save: { updateTrim($0, id: swing.id) })
+                    .id(swing.id)
+                Divider()
+                focusedAction(swing)
             }
         } else {
             manualSwing
@@ -1258,7 +1261,7 @@ private struct SwingReviewPage: View {
     }
 
     private var markerSection: some View {
-        CaddieSection(title: "Swing markers") {
+        ClubCard(title: "Swing markers", spacing: 4) {
             if let frameNotice { Text(frameNotice).foregroundStyle(palette.claret) }
             if let reason = markerReason {
                 Text(reason).font(.footnote).foregroundStyle(palette.graphite)
@@ -1273,8 +1276,6 @@ private struct SwingReviewPage: View {
                 markerRow(mark)
                 Divider()
             }
-            Text("Tap a time to jump. Set markers at the current frame. Complete manual sets save automatically.")
-                .font(.footnote).foregroundStyle(palette.graphite)
             if markers.values.count == 3 {
                 if let timing = markers.validated(duration: replay.duration) {
                     if markers.saved != timing {
@@ -1288,6 +1289,9 @@ private struct SwingReviewPage: View {
             if saveFailed {
                 Text("Couldn’t save changes. Try again.").foregroundStyle(palette.claret)
             }
+            DisclosureGroup("How markers work") {
+                Text("Tap a time to jump. Set markers at the current frame. Complete manual sets save automatically.")
+            }.font(.subheadline).foregroundStyle(palette.graphite)
             if !markers.values.isEmpty {
                 CaddieAction(title: "Clear markers", symbol: "xmark.circle", destructive: true) {
                     feedback.reset()
@@ -1384,11 +1388,12 @@ private struct SwingReviewPage: View {
     }
 
     private var analysisSection: some View {
-        CaddieSection(title: "On-device analysis") {
+        ClubCard(title: "On-device analysis", spacing: 6) {
             if !(focusedAnalysis?.poses ?? analysis?.poses ?? []).isEmpty {
                 CaddieToggle(title: "Show pose overlay", isOn: $overlay)
-                Text("Dots are estimates. Gaps mean no reliable pose near this frame. Automatic impact timing uses the wrists’ return near address, not detected contact.")
-                    .font(.footnote).foregroundStyle(palette.graphite)
+                DisclosureGroup("Details") {
+                    Text("Dots are estimates. Gaps mean no reliable pose near this frame. Automatic impact timing uses the wrists’ return near address, not detected contact.")
+                }.font(.subheadline).foregroundStyle(palette.graphite)
             } else if !session.segments.isEmpty {
                 Text("No reliable pose overlay. You can still trim and mark the swing manually.")
                     .font(.footnote).foregroundStyle(palette.graphite)
@@ -1417,12 +1422,13 @@ private struct SwingReviewPage: View {
 
     @ViewBuilder private func measurements(_ timing: SwingVideoTiming) -> some View {
         let request = SwingVideoFeedback(timing: timing, caddie: caddie)
-        CaddieSection(title: "Tempo") {
+        ClubCard(title: "Tempo", spacing: 8) {
             CaddieValue(title: "Backswing", value: SwingReplay.seconds(timing.backswing))
             CaddieValue(title: "Downswing", value: SwingReplay.seconds(timing.downswing))
             CaddieValue(title: "Backswing : downswing", value: String(format: "%.2f:1", timing.ratio))
-            Text("These are estimates on the video timeline. Slow-motion or retimed clips may change durations and tempo. Replay speed doesn’t change the measurements.")
-                .font(.footnote).foregroundStyle(palette.graphite)
+            DisclosureGroup("How timing works") {
+                Text("These are estimates on the video timeline. Slow-motion or retimed clips may change durations and tempo. Replay speed doesn’t change the measurements.")
+            }.font(.subheadline).foregroundStyle(palette.graphite)
         }
         if markers.saved != timing || !markers.estimated.isEmpty {
             Text("Provisional tempo. Check and save all three markers before asking Caddie.")

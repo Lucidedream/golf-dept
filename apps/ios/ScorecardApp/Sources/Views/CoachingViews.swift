@@ -77,17 +77,18 @@ struct CoachingPracticeForm: View {
 
     var body: some View {
         CaddiePage {
-            VStack(alignment: .leading, spacing: 12) {
-                CaddieValue(title: "Golfer", value: golfer ?? String(localized: "Guest · separate profile", locale: locale))
-                Text(verbatim: plan.title).font(palette.displayFont(.title2))
+            Text(verbatim: golfer ?? String(localized: "Guest · separate profile", locale: locale))
+                .font(palette.displayFont(.title2)).accessibilityAddTraits(.isHeader)
+            ClubPanel(spacing: 8) {
+                Text(verbatim: plan.title).font(palette.displayFont(.headline)).padding(.top, 6)
                 CaddieStepper(title: "Practice: \(minutes) minutes", value: $minutes, range: 1...600)
                 CaddieField(title: "Private practice note (optional)") {
-                    TextField("", text: $note, axis: .vertical).lineLimit(3...8)
+                    TextField("", text: $note, axis: .vertical).lineLimit(1...8)
                 }
-                Text("Save records this session immediately for this golfer.")
-                    .font(.subheadline).foregroundStyle(palette.graphite)
-                Text("On this phone. Practice notes are never shared online.")
-                    .font(.footnote).foregroundStyle(palette.graphite)
+                DisclosureGroup("About practice") {
+                    Text("Save records this session immediately for this golfer.")
+                    Text("On this phone. Practice notes are never shared online.")
+                }.font(.subheadline).foregroundStyle(palette.graphite)
             }
         }
         .navigationTitle("Log practice")
@@ -117,61 +118,65 @@ struct CoachingOverview: View {
     let remove: (CoachingPlan) -> Void
     let evidence: (CoachingPlan) -> CoachingEvidence
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            CoachingStarterMenu(edit: edit)
-            Text("One plan, both caddies. You choose what to save, practice and change.")
-                .font(.subheadline).foregroundStyle(palette.graphite)
+        ClubPanel { CoachingStarterMenu(edit: edit) }
+        LazyVStack(alignment: .leading, spacing: 12) {
             ForEach(plans.reversed()) { plan in
-                Divider()
-                CoachingPlanProgress(plan: plan)
-                if !plan.recommendation.isEmpty {
-                    Text(verbatim: plan.recommendation).font(.subheadline).lineLimit(4)
+                ClubPanel {
+                    Button { edit(plan) } label: {
+                        HStack {
+                            CoachingPlanProgress(plan: plan, compact: true)
+                            Image(systemName: "chevron.forward").font(.footnote)
+                                .foregroundStyle(palette.graphite).accessibilityHidden(true)
+                        }
+                        .multilineTextAlignment(.leading).padding(.bottom, 8).contentShape(Rectangle())
+                    }.buttonStyle(.plain).accessibilityHint("Practice, edit & reflect")
+                    Divider()
+                    DisclosureGroup("Details") {
+                        CoachingPlanMetadata(plan: plan)
+                        if !plan.recommendation.isEmpty {
+                            Text(verbatim: plan.recommendation).font(.subheadline)
+                        }
+                        CoachingEvidenceView(evidence: evidence(plan))
+                        CaddieAction(title: "Remove plan", symbol: "trash", destructive: true) { remove(plan) }
+                    }
                 }
-                CoachingEvidenceView(evidence: evidence(plan))
-                CaddieAction(title: "Practice, edit & reflect", symbol: "square.and.pencil",
-                             disclosure: true) { edit(plan) }
-                CaddieAction(title: "Remove plan", symbol: "trash", destructive: true) { remove(plan) }
             }
-            Text("Saved only on this phone. Notes, recommendations and reflections are never included in online progress.")
-                .font(.footnote).foregroundStyle(palette.graphite)
         }
+        DisclosureGroup("About practice") {
+            Text("One plan, both caddies. You choose what to save, practice and change.")
+            Text("Saved only on this phone. Notes, recommendations and reflections are never included in online progress.")
+        }.font(.subheadline).foregroundStyle(palette.graphite)
+    }
+}
+
+private struct CoachingPlanMetadata: View {
+    @Environment(\.clubPalette) private var palette
+    let plan: CoachingPlan
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(LocalizedStringKey("coaching.focus." + plan.focus.rawValue)).foregroundStyle(palette.saddle)
+            if let caddie = plan.caddie { Text("Saved from \(caddie.rawValue)") }
+            else if plan.sourceTurn != nil { Text("Caddie") }
+            else { Text("Your own plan") }
+            Text(plan.created, format: .dateTime.year().month().day())
+        }.font(.subheadline).foregroundStyle(palette.graphite)
     }
 }
 
 struct CoachingPlanProgress: View {
     @Environment(\.clubPalette) private var palette
-    @Environment(\.dynamicTypeSize) private var typeSize
     let plan: CoachingPlan
     var compact = false
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if !compact {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(LocalizedStringKey("coaching.focus." + plan.focus.rawValue))
-                        .foregroundStyle(palette.saddle)
-                    Spacer(minLength: 4)
-                    Text(LocalizedStringKey("coaching.status." + plan.status.rawValue))
-                        .foregroundStyle(palette.graphite)
-                }.clubLabel()
+            if !compact || plan.status != .active {
+                Text(LocalizedStringKey("coaching.status." + plan.status.rawValue))
+                    .clubLabel().foregroundStyle(palette.saddle)
             }
             Text(verbatim: plan.title).font(compact ? .club(.headline) : palette.displayFont(.title3))
                 .fixedSize(horizontal: false, vertical: true)
-            if !compact {
-                let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 3)) :
-                    AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
-                layout {
-                    if let caddie = plan.caddie {
-                        Text("Saved from \(caddie.rawValue)")
-                    } else if plan.sourceTurn != nil {
-                        Text("Caddie")
-                    } else {
-                        Text("Your own plan")
-                    }
-                    if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
-                    Text(plan.created, format: .dateTime.year().month().day())
-                }
-                .font(.subheadline).foregroundStyle(palette.graphite)
-            }
+            if !compact { CoachingPlanMetadata(plan: plan) }
             ProgressView(value: Double(min(plan.practice.count, plan.targetSessions)), total: Double(plan.targetSessions))
                 .progressViewStyle(CoachingProgressStyle())
                 .tint(palette.accent)

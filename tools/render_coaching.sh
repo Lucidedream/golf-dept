@@ -39,7 +39,7 @@ fi
          !skip {print}' "$views/GolfDesign.swift"
     sed -n '/^extension Font {/,/^}/p' "$views/GolfDesign.swift"
     echo 'extension View {'
-    sed -n '/^    func golfSurface(/,/^}/p; /^enum GolfSpace {/,/^}/p; /^struct ClubCard</,/^}/p; /^struct ClubRoundRow</,/^}/p' "$views/GolfDesign.swift"
+    sed -n '/^    func golfSurface(/,/^}/p; /^enum GolfSpace {/,/^}/p; /^struct ClubCard</,/^}/p; /^struct ClubPanel</,/^}/p; /^struct ClubRoundRow</,/^}/p' "$views/GolfDesign.swift"
     echo 'extension ClubPalette {'
     sed -n '/^    func scoreInk(/,/^    }/p' "$views/GolfDesign.swift"
     echo '}'

@@ -13,39 +13,35 @@ struct GolferCourseHistoryView: View {
     }
 
     var body: some View {
-        List {
-            Section {
-                CaddieValue(title: "Golfer", value: golfer).font(palette.displayFont(.title3))
-                Text("Saved phone and X4 scores only. Available offline; opening history never contacts Caddie.")
-                    .font(.subheadline).foregroundStyle(palette.graphite)
-            }
-            .listRowBackground(palette.paper)
+        CaddiePage {
+            Text(verbatim: golfer).font(palette.displayFont(.title2)).accessibilityAddTraits(.isHeader)
             if courses.isEmpty {
                 ContentUnavailableView("No saved course history", systemImage: "map",
                                        description: Text("Score and save a round for this golfer to build course and hole history."))
-                    .listRowBackground(palette.stock)
             }
-            ForEach(courses) { course in
-                Section {
-                    CourseHistoryDetails(course: course)
-                    if !appState.isEditingArchivedRound {
-                        NavigationLink {
-                            ParChatView(showsClose: false, historyGolfer: golfer, courseHistoryName: course.name)
-                        } label: {
-                            Label("Ask about this course", systemImage: "bubble.left.and.bubble.right")
-                                .font(palette.displayFont(.headline)).foregroundStyle(palette.accent)
-                                .frame(minHeight: GolfSpace.target)
+            LazyVStack(spacing: 12) {
+                ForEach(courses) { course in
+                    ClubPanel {
+                        CourseHistorySummary(course: course, expanded: courseName != nil) {
+                            if !appState.isEditingArchivedRound {
+                                NavigationLink {
+                                    ParChatView(showsClose: false, historyGolfer: golfer, courseHistoryName: course.name)
+                                } label: {
+                                    Label("Ask about this course", systemImage: "bubble.left.and.bubble.right")
+                                        .frame(maxWidth: .infinity, minHeight: GolfSpace.target, alignment: .leading)
+                                        .contentShape(Rectangle())
+                                }
+                            }
                         }
-                        Text("Ask Caddie needs a configured connection and an explicit question. Course and hole evidence uses the separate, default-off performance permission for this golfer, destination and chat visit.")
-                            .font(.footnote).foregroundStyle(palette.graphite)
                     }
-                } header: {
-                    Text(verbatim: course.name).font(palette.displayFont(.title3))
-                        .textCase(nil).foregroundStyle(palette.accent).fixedSize(horizontal: false, vertical: true)
                 }
-                .listRowBackground(palette.stock)
             }
-            Section {
+            ClubPanel {
+                DisclosureGroup("About course history") {
+                    Text("Saved phone and X4 scores only. Available offline; opening history never contacts Caddie.")
+                    Text("Ask Caddie needs a configured connection and an explicit question. Course and hole evidence uses the separate, default-off performance permission for this golfer, destination and chat visit.")
+                }
+                Divider()
                 DisclosureGroup("How scores are counted") {
                     Text("Course labels are not verified venue identities. Similar names stay separate; identical names may still refer to different venues. Tee, selected nines, par and yardage variants stay separate.")
                     Text("Only entered holes count. Missing par has no relative score or percentage denominator. Penalties count actual strokes: hazard +1, OB +2. Partial cards never become complete-round bests or averages.")
@@ -53,13 +49,29 @@ struct GolferCourseHistoryView: View {
                     Text("Names are the archive’s golfer identity. Keep different golfers under distinct names; duplicate same-name slots on one card are excluded. Edits and deletions update this history.")
                 }
             }
-            .font(.subheadline).foregroundStyle(palette.graphite).listRowBackground(palette.paper)
+            .font(.subheadline)
         }
-        .foregroundStyle(palette.ink).tint(palette.accent)
-        .disclosureGroupStyle(CaddieDisclosureStyle())
-        .clubList(palette)
         .navigationTitle("Course History")
-        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct CourseHistorySummary<Action: View>: View {
+    @Environment(\.clubPalette) private var palette
+    let course: GolfCourseHistory.Course
+    @State var expanded: Bool
+    @ViewBuilder let action: () -> Action
+
+    var body: some View {
+        DisclosureGroup(isExpanded: $expanded) {
+            CourseHistoryDetails(course: course)
+            action()
+        } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: course.name).foregroundStyle(palette.ink)
+                Text("\(course.visits) scored visits · \(course.partialCards) partial cards")
+                    .font(.subheadline.monospacedDigit()).foregroundStyle(palette.graphite)
+            }.padding(.vertical, 6)
+        }
     }
 }
 
@@ -70,8 +82,6 @@ private struct CourseHistoryDetails: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("\(course.visits) scored visits · \(course.partialCards) partial cards")
-                .font(palette.displayFont(.headline).monospacedDigit())
             if course.isSmallSample { Text("Limited sample, not a reliable trend.").foregroundStyle(palette.saddle) }
             CourseHistoryMeasures(measures: course.measures)
             Text("Pooled hole observations across variants; not comparable round scores.")
@@ -99,9 +109,7 @@ private struct CourseHistoryDetails: View {
             }
             DisclosureGroup("Hole history") {
                 ForEach(course.holes) { hole in
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Course hole \(hole.key.number)").font(.headline)
-                        Text(verbatim: hole.key.tee).font(.caption)
+                    DisclosureGroup {
                         let par = hole.key.nine.par[(hole.key.number - 1) % 9]
                         let yards = hole.key.nine.yards[(hole.key.number - 1) % 9]
                         CaddieValue(title: "Nine", value: (hole.key.nine.index + 1).formatted(.number.locale(locale)))
@@ -118,8 +126,12 @@ private struct CourseHistoryDetails: View {
                             Text("Observed par-or-better opportunity").font(.caption.weight(.semibold))
                         }
                         CourseHistoryMeasures(measures: hole.measures)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Course hole \(hole.key.number)")
+                            Text(verbatim: hole.key.tee).font(.caption).foregroundStyle(palette.graphite)
+                        }
                     }
-                    .padding(.vertical, 8)
                 }
             }
         }

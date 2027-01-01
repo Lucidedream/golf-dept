@@ -65,6 +65,7 @@ struct RenderCoaching {
         }
         let history = store.playerHistoryGroups(archived: cards).first!
         let profile = GolfPerformanceProfile(history: history)
+        let partial = GolfPerformanceProfile(history: store.playerHistoryGroups(archived: [cards.last!]).first!)
         let completeCards = Array(cards.dropLast())
         let completeProfile = GolfPerformanceProfile(history: store.playerHistoryGroups(archived: completeCards).first!)
         let evidence = CoachingEvidence(plan: plan, golfer: golfer, profile: profile)
@@ -99,14 +100,23 @@ struct RenderCoaching {
                 ("dashboard", AnyView(MyGameSummary(memory: memory, profile: dark ? completeProfile : profile,
                     editMemory: { _ in }, showCourses: {}, coaching: AnyView(practice), golfer: golfer, isMe: true,
                     chooseGolfer: {}, showThoughts: {}, showVideos: {}, latest: latest, pending: imported, openRound: { _ in },
-                    allRounds: {}, fullPerformance: {}, scan: {}, score: {}))),
+                    allRounds: {}, fullPerformance: { _ in }, scan: {}, score: {}))),
+                ("form-details", AnyView(CaddiePage {
+                    MyGameRecentForm(profile: dark ? completeProfile : profile, expanded: true) { _ in }
+                })),
+                ("form-partial", AnyView(CaddiePage {
+                    MyGameRecentForm(profile: partial, expanded: true) { _ in }
+                })),
+                ("performance", AnyView(CaddiePage {
+                    MyGamePerformance(profile: profile, window: .last5)
+                })),
                 ("first-visit", AnyView(MyGameSummary(memory: CaddieMemory(), profile: nil,
                     editMemory: { _ in }, showCourses: {}, coaching: AnyView(starter), chooseGolfer: {}, showThoughts: {},
-                    showVideos: {}, openRound: { _ in }, allRounds: {}, fullPerformance: {}, scan: {}, score: {}))),
+                    showVideos: {}, openRound: { _ in }, allRounds: {}, fullPerformance: { _ in }, scan: {}, score: {}))),
                 ("choose-golfer", AnyView(MyGameSummary(memory: CaddieMemory(), profile: nil,
                     editMemory: { _ in }, showCourses: {}, coaching: AnyView(starter), needsChoice: true,
                     chooseGolfer: {}, showThoughts: {}, showVideos: {}, openRound: { _ in }, allRounds: {},
-                    fullPerformance: {}, scan: {}, score: {}))),
+                    fullPerformance: { _ in }, scan: {}, score: {}))),
                 ("log-practice", AnyView(CoachingPracticeForm(golfer: golfer, plan: plan, save: { _, _ in }))),
                 ("coaching", AnyView(CaddiePage {
                     CaddieSection(title: "Coaching") {
@@ -130,6 +140,14 @@ struct RenderCoaching {
                     saveClub: { _ in }, saveFact: { _, _ in }, forget: { _ in }))),
                 ("bag", AnyView(CaddieMemoryReview(golfer: golfer, memory: memory, summary: memory.onlineSummary,
                     destination: nil, sharingAvailable: false, showsProfile: false,
+                    onlinePerformance: .constant(false), onlineSummary: .constant(false), clear: {},
+                    saveClub: { _ in }, saveFact: { _, _ in }, forget: { _ in }))),
+                ("empty-bag", AnyView(CaddieMemoryReview(golfer: golfer, memory: CaddieMemory(), summary: "",
+                    destination: nil, sharingAvailable: false, showsProfile: false,
+                    onlinePerformance: .constant(false), onlineSummary: .constant(false), clear: {},
+                    saveClub: { _ in }, saveFact: { _, _ in }, forget: { _ in }))),
+                ("profile", AnyView(CaddieMemoryReview(golfer: golfer, memory: memory, summary: memory.onlineSummary,
+                    destination: nil, sharingAvailable: false, showsBag: false,
                     onlinePerformance: .constant(false), onlineSummary: .constant(false), clear: {},
                     saveClub: { _ in }, saveFact: { _, _ in }, forget: { _ in }))),
                 ("edit-club", AnyView(CaddieClubEditor(club: memory.bag["7-iron"], save: { _ in }))),

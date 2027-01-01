@@ -323,8 +323,9 @@ private struct SwingPairView: View {
                         jump("Top of swing", markers.top)
                         jump("Approx. impact", markers.impact)
                     }
-                    Text("Aligned by markers. Each phase stretches to match the slower swing.")
-                        .font(.footnote).foregroundStyle(palette.graphite)
+                    DisclosureGroup("About this comparison") {
+                        Text("Aligned by markers. Each phase stretches to match the slower swing.")
+                    }.font(.subheadline).foregroundStyle(palette.graphite)
                     if timing != current.segment.timing {
                         Text("This swing uses unsaved markers. Check them in replay.").font(.footnote)
                     }

@@ -416,7 +416,7 @@ Home, the **My Game** tab and ordinary off-course Ask Caddie share a golfer.
 An explicit choice, including Guest, lasts for this app session. Otherwise
 Clubhouse uses the live Caddie golfer (or current player), then **Me**, then a
 sole known name. With several names and no match it asks instead of guessing.
-With no names it starts as Guest. **Change → This is me** remembers a name;
+With no names it starts as Guest. **Change → … → This is me** remembers a name;
 **Clear Me** removes that preference. Only Me and X4 receipts persist in
 Application Support `my-game-identity-v1.json`. Guest has separate chats, bag
 and practice, never a named golfer’s scores. **Ask Caddie → My Game** opens a
@@ -427,19 +427,22 @@ and **Set up my bag** lead to the existing scanner, scoring flow and bag editor.
 **Last Round** uses played date, not import order, with undated cards last.
 Only a uniquely matching, scored player qualifies. Partial cards show entered
 holes. Tap the round to review it, or use **All rounds** and **Course history**
-below it. A backdated **New from X4** appears separately, not as the latest round.
+below it. In Course history, expand a course to see its layouts and drill
+into individual holes. A backdated **New from X4** appears separately.
 **My Swing** groups **Swing Videos** and **Swing Thoughts** for the selected golfer.
 
 **Recent Form** uses one scheduled length, normally the most recent dated
 9 or 18. It starts on Last 5 when available, otherwise Lifetime. Last 5 and
 Last 10 exclude undated and future cards. Gross averages use complete cards;
 without one, the panel shows gross per entered hole. Putting and fairways use
-valid counters and answered opportunities. Last 5 changes require ten complete
+valid counters and answered opportunities. Tap the hole and complete-card
+count to see the underlying counts and available changes. Last 5 changes require ten complete
 cards without tied dates at either five-card boundary. Each rate also needs
 complete coverage in both groups (at least 30 valid putting holes or 20 fairway
 answers per group). Missing measures are not zeroes. **Full performance**
-separates complete 9/18 scores and explains hole measures. The **Profile**
-card groups the bag, **Target & profile** and **Memory & sharing**.
+opens with the same window, separates complete 9/18 scores and explains hole
+measures. In **Profile**, expand a club or fact to edit or forget it. Use
+**Add club** for quick entry and **Memory & privacy** for clearing options.
 
 Under **Practice**, start a custom plan or choose Putting, Accuracy or Approach
 for three 10-minute sessions. **Save to coaching** under a completed reply
@@ -448,7 +451,8 @@ focus and session target, then tap **Save**. **Log practice** saves minutes
 and an optional private note directly to the displayed active plan on Save.
 **All practice plans** includes paused and completed plans.
 The plan retains the original caddie attribution; older unattributed replies
-stay neutral. **Practice, edit & reflect** lets you log completed sessions,
+stay neutral. Expand **Details** for the recommendation, evidence and removal.
+Tap the plan title to log completed sessions,
 correct minutes or private notes, remove entries, pause/resume or complete the
 plan and reflect on results. In the full editor, add or update a session in the
 draft **then save the plan**; resolve pending entries first. Changed drafts

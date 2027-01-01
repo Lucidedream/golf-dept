@@ -21,7 +21,7 @@ struct MyGameView: View {
     @State private var editor: MyGameSummary.Editor?
     @State private var showingCourses = false
     @State private var showingRounds = false
-    @State private var showingPerformance = false
+    @State private var performanceWindow: GolfPerformanceProfile.FormWindow?
     @State private var choosingGolfer = false
     @State private var review: MyGameRound?
     @State private var routeAnchor = MyGameRouteAnchor()
@@ -63,7 +63,7 @@ struct MyGameView: View {
                     showThoughts: { showingThoughts = true },
                     showVideos: openVideos,
                     latest: latest, pending: pending, openRound: { review = $0 },
-                    allRounds: { showingRounds = true }, fullPerformance: { showingPerformance = true },
+                    allRounds: { showingRounds = true }, fullPerformance: { performanceWindow = $0 },
                     scan: { route(appState.requestMyGameScan) }, score: { route(appState.requestMyGameRound) }
                 )
                 .id(selected.map { Data($0.utf8) })
@@ -115,9 +115,11 @@ struct MyGameView: View {
         .navigationDestination(item: $videoLibrary) { library in
             SwingVideosView(golfer: library.golfer, tabRoot: tabRoot)
         }
-        .navigationDestination(isPresented: $showingPerformance) {
+        .navigationDestination(item: $performanceWindow) { window in
             CaddiePage {
-                if let profile = appState.performanceProfile(for: selected) { MyGamePerformance(profile: profile) }
+                if let profile = appState.performanceProfile(for: selected) {
+                    MyGamePerformance(profile: profile, window: window)
+                }
             }.clubTabClearance(tabRoot).navigationTitle("Full performance")
         }
         .navigationDestination(isPresented: $showingCourses) {
@@ -149,7 +151,7 @@ struct MyGameView: View {
         let names = Set(appState.golferNames + [selected, appState.meGolfer].compactMap { $0 })
         return List {
             ForEach(names.sorted(), id: \.self) { name in
-                VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 8) {
                     Button { choose(name) } label: {
                         HStack {
                             Text(verbatim: name).font(palette.displayFont(.headline))
@@ -159,17 +161,20 @@ struct MyGameView: View {
                         }.frame(minHeight: GolfSpace.target).contentShape(Rectangle())
                     }
                     .accessibilityAddTraits(name == selected ? .isSelected : [])
-                    if name == appState.meGolfer {
-                        Button("Clear Me", role: .destructive) { appState.rememberGolfer(nil) }
-                            .frame(minHeight: GolfSpace.target)
-                            .accessibilityValue(Text(verbatim: name))
-                    } else {
-                        Button("This is me") {
-                            appState.rememberGolfer(name)
-                            choose(name)
-                        }.frame(minHeight: GolfSpace.target)
-                            .accessibilityValue(Text(verbatim: name))
+                    Menu {
+                        if name == appState.meGolfer {
+                            Button("Clear Me", role: .destructive) { appState.rememberGolfer(nil) }
+                        } else {
+                            Button("This is me") {
+                                appState.rememberGolfer(name)
+                                choose(name)
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle").frame(width: GolfSpace.target, height: GolfSpace.target)
                     }
+                    .accessibilityLabel(name == appState.meGolfer ? Text("Clear Me") : Text("This is me"))
+                    .accessibilityValue(Text(verbatim: name))
                 }
                 .buttonStyle(.borderless)
             }
@@ -204,9 +209,9 @@ struct MyGameView: View {
                         CaddieRoundReviewView(entry: item.entry, playerSlot: item.slot, caddie: .preferred(), showsClose: false)
                             .clubTabClearance(tabRoot)
                     } label: {
-                        MyGameRoundLabel(item: item, isNew: item.id == newID)
+                        ClubPanel { MyGameRoundLabel(item: item, isNew: item.id == newID) }
+                            .contentShape(Rectangle())
                     }.buttonStyle(.plain).accessibilityHint("Review round")
-                    Divider()
                 }
             }
         }.clubTabClearance(tabRoot).navigationTitle("All rounds")
@@ -391,14 +396,16 @@ struct CoachingPlanForm: View {
             CaddiePage {
                 fields
                 practiceSection
-                CaddieSection(title: "Reflect on later rounds") {
-                    CoachingEvidenceView(evidence: evidence)
-                    CaddieField(title: "Private reflection") {
-                        TextField("", text: $reflection, axis: .vertical).lineLimit(3...8)
+                ClubPanel {
+                    DisclosureGroup("Reflect on later rounds") {
+                        CoachingEvidenceView(evidence: evidence)
+                        CaddieField(title: "Private reflection") {
+                            TextField("", text: $reflection, axis: .vertical).lineLimit(2...8)
+                        }
+                        Text("Saved only on this phone. Notes, recommendations and reflections are never included in online progress.")
+                            .font(.footnote).foregroundStyle(palette.graphite)
                     }
                 }
-                Text("Saved only on this phone. Notes, recommendations and reflections are never included in online progress.")
-                    .font(.footnote).foregroundStyle(palette.graphite)
             }
             .onChange(of: editingPractice) {
                 if editingPractice != nil { scroll.scrollTo("practice", anchor: .top) }
@@ -431,7 +438,7 @@ struct CoachingPlanForm: View {
     }
 
     private var fields: some View {
-        CaddieSection(title: "Practice plan") {
+        ClubPanel(spacing: 8) {
             CaddieValue(title: "Golfer", value: golfer ?? String(localized: "Guest · separate profile", locale: locale))
             CaddieField(title: "Plan title") {
                 TextField("", text: $title, axis: .vertical).lineLimit(1...3).font(palette.displayFont(.headline))
@@ -455,22 +462,21 @@ struct CoachingPlanForm: View {
                 }
             }
             .disabled(pendingPractice)
-            Text("Completing the target does not complete the plan automatically.")
-                .font(.footnote).foregroundStyle(palette.graphite)
             CaddieField(title: "Recommendation or practice steps") {
                 TextField("", text: $recommendation, axis: .vertical)
-                    .lineLimit(3...12)
+                    .lineLimit(2...12)
             }
-            Group {
+            DisclosureGroup("About this plan") {
                 if let caddie = plan.caddie { Text("Saved from \(caddie.rawValue)") }
                 else if plan.sourceTurn != nil { Text("Caddie") }
                 else { Text("Your own plan") }
-            }.font(.subheadline).foregroundStyle(palette.saddle)
+                Text("Completing the target does not complete the plan automatically.")
+            }.font(.subheadline).foregroundStyle(palette.graphite)
         }
     }
 
     private var practiceSection: some View {
-        CaddieSection(title: "Completed practice") {
+        ClubCard(title: "Completed practice", spacing: 8) {
             VStack(alignment: .leading, spacing: 8) {
                 if status == .active || pendingPractice {
                     CaddieStepper(title: "Practice: \(minutes) minutes", value: $minutes, range: 1...600)
@@ -502,8 +508,10 @@ struct CoachingPlanForm: View {
                             Button("Keep editing", role: .cancel) {}
                         }
                 }
-                Text("Practice entries and edits are saved only when you tap Save.")
-                    .font(.footnote).foregroundStyle(palette.graphite)
+                if working.practice != plan.practice {
+                    Text("Practice entries and edits are saved only when you tap Save.")
+                        .font(.footnote).foregroundStyle(palette.graphite)
+                }
             }
             .id("practice")
             if !working.practice.isEmpty {
@@ -602,7 +610,7 @@ struct MyGameSummary: View {
     var pending: MyGameRound? = nil
     let openRound: (MyGameRound) -> Void
     let allRounds: () -> Void
-    let fullPerformance: () -> Void
+    let fullPerformance: (GolfPerformanceProfile.FormWindow) -> Void
     let scan: () -> Void
     let score: () -> Void
 
@@ -766,57 +774,108 @@ struct MyGameRoundLabel: View {
     }
 }
 
+private struct FormWindowPicker: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Binding var window: GolfPerformanceProfile.FormWindow
+
+    var body: some View {
+        let picker = Picker("Performance window", selection: $window) {
+            Text("Last 5").tag(GolfPerformanceProfile.FormWindow.last5)
+            Text("Last 10").tag(GolfPerformanceProfile.FormWindow.last10)
+            Text("Lifetime").tag(GolfPerformanceProfile.FormWindow.lifetime)
+        }
+        if typeSize.isAccessibilitySize {
+            picker.pickerStyle(.menu).frame(minHeight: GolfSpace.target)
+        } else {
+            picker.pickerStyle(.segmented).labelsHidden()
+        }
+    }
+}
+
 struct MyGameRecentForm: View {
     @Environment(\.clubPalette) private var palette
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var typeSize
     let profile: GolfPerformanceProfile
-    let fullPerformance: () -> Void
+    let fullPerformance: (GolfPerformanceProfile.FormWindow) -> Void
     @State private var window: GolfPerformanceProfile.FormWindow
+    @State private var expanded: Bool
 
-    init(profile: GolfPerformanceProfile, fullPerformance: @escaping () -> Void) {
+    init(profile: GolfPerformanceProfile, expanded: Bool = false,
+         fullPerformance: @escaping (GolfPerformanceProfile.FormWindow) -> Void) {
         self.profile = profile
         self.fullPerformance = fullPerformance
         _window = State(initialValue: profile.defaultFormWindow)
+        _expanded = State(initialValue: expanded)
     }
 
     var body: some View {
         let length = profile.latestHoleCount ?? 18
         let form = profile.recentForm(window: window, holes: length)
         ClubCard(title: "Recent Form") {
-            VStack(alignment: .leading, spacing: 8) {
-                Picker("Performance window", selection: $window) {
-                    Text("Last 5").tag(GolfPerformanceProfile.FormWindow.last5)
-                    Text("Last 10").tag(GolfPerformanceProfile.FormWindow.last10)
-                    Text("Lifetime").tag(GolfPerformanceProfile.FormWindow.lifetime)
-                }.pickerStyle(.segmented).labelsHidden()
-                Text("\(form.totals.cards) cards · \(length) holes each · \(form.totals.holes) entered holes")
-                    .font(.footnote).foregroundStyle(palette.graphite)
-                if form.grossChange != nil {
-                    Text("Changes: last 5 vs previous 5").font(.footnote).foregroundStyle(palette.accent)
-                }
-                metrics(form)
+            VStack(alignment: .leading, spacing: 12) {
+                FormWindowPicker(window: $window)
+                snapshot(form)
             }
             .padding(.vertical, 8)
+            DisclosureGroup(isExpanded: $expanded) {
+                details(form)
+            } label: {
+                Group {
+                    if form.scores.count > 0 {
+                        Text("\(length) holes · \(form.scores.count) complete cards")
+                    } else {
+                        Text("\(form.totals.cards) cards · \(form.totals.holes) scored holes")
+                    }
+                }.font(.subheadline).foregroundStyle(palette.graphite)
+            }
             Divider()
-            CaddieAction(title: "Full performance", symbol: "chart.bar", disclosure: true, action: fullPerformance)
+            CaddieAction(title: "Full performance", symbol: "chart.bar", disclosure: true) { fullPerformance(window) }
         }
     }
 
-    private func metrics(_ form: GolfPerformanceProfile.RecentForm) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if let average = form.scores.average {
-                CaddieValue(title: "Average gross", value: number(average))
-                Text("\(form.scores.count) complete cards").font(.footnote).foregroundStyle(palette.graphite)
-                if let delta = form.grossChange { change(delta, unit: "strokes") }
-            } else if form.totals.holes > 0 {
-                CaddieValue(title: "Gross per entered hole",
-                            value: number(Double(form.totals.gross) / Double(form.totals.holes)))
+    @ViewBuilder private func snapshot(_ form: GolfPerformanceProfile.RecentForm) -> some View {
+        let totals = form.totals
+        let putts = totals.zoneHoles > 0 ? number(Double(totals.zonePutts) / Double(totals.zoneHoles)) : nil
+        let fairways = totals.firAnswered > 0 ? (Double(totals.firHit) / Double(totals.firAnswered))
+            .formatted(.percent.locale(locale).precision(.fractionLength(0))) : nil
+        if let average = form.scores.average, typeSize <= .xxLarge {
+            HStack(spacing: 4) {
+                GolfMetric("Avg gross", number(average)).accessibilityLabel("Average gross")
+                    .accessibilityValue(number(average))
+                if let putts { GolfMetric("Putts/hole", putts) }
+                if let fairways { GolfMetric("Fairways", fairways) }
             }
+        } else if totals.holes > 0 {
+            VStack(spacing: 8) {
+                if let average = form.scores.average {
+                    CaddieValue(title: "Average gross", value: number(average))
+                } else {
+                    CaddieValue(title: "Gross per entered hole", value: number(Double(totals.gross) / Double(totals.holes)))
+                }
+                if let putts { CaddieValue(title: "Putts/hole", value: putts) }
+                if let fairways { CaddieValue(title: "Fairways", value: fairways) }
+            }
+        } else {
+            Text("No qualifying cards in this period.").foregroundStyle(palette.graphite)
+        }
+    }
+
+    private func details(_ form: GolfPerformanceProfile.RecentForm) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if form.scores.count > 0 {
+                Text("\(form.totals.cards) cards · \(form.holes) holes each · \(form.totals.holes) entered holes")
+                    .font(.footnote).foregroundStyle(palette.graphite)
+            } else if form.totals.holes > 0 {
+                Text("Partial card · entered holes only").font(.footnote).foregroundStyle(palette.graphite)
+            }
+            if form.grossChange != nil {
+                Text("Changes: last 5 vs previous 5").font(.footnote).foregroundStyle(palette.accent)
+            }
+            if let delta = form.grossChange { change(delta, unit: "strokes") }
             if form.totals.zoneHoles > 0 {
                 Divider()
-                CaddieValue(title: "Putts / valid putting hole",
-                            value: number(Double(form.totals.zonePutts) / Double(form.totals.zoneHoles)))
-                Text("\(form.totals.zoneHoles) holes with valid putting counters").font(.footnote).foregroundStyle(palette.graphite)
+                CaddieValue(title: "Putts / valid putting hole", value: "\(form.totals.zonePutts) / \(form.totals.zoneHoles)")
                 if let delta = form.puttingChange { change(delta, unit: "putts per hole") }
             }
             if form.totals.firAnswered > 0 {
@@ -854,39 +913,43 @@ struct MyGamePerformance: View {
     @Environment(\.clubPalette) private var palette
     @Environment(\.dynamicTypeSize) private var typeSize
     let profile: GolfPerformanceProfile
-    @State private var window = 0
+    @State private var window: GolfPerformanceProfile.FormWindow
+
+    init(profile: GolfPerformanceProfile, window: GolfPerformanceProfile.FormWindow) {
+        self.profile = profile
+        _window = State(initialValue: window)
+    }
 
     private var totals: GolfPerformanceProfile.Totals {
-        window == 0 ? profile.lifetime : window == 1 ? profile.last10 : profile.last5
+        switch window {
+        case .last5: profile.last5
+        case .last10: profile.last10
+        case .lifetime: profile.lifetime
+        }
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            CaddieChoice(title: "Performance window", selection: $window) {
-                Text(window == 0 ? "Lifetime" : window == 1 ? "Last 10" : "Last 5")
-            } choices: {
-                Text("Lifetime").tag(0)
-                Text("Last 10").tag(1)
-                Text("Last 5").tag(2)
-            }
+        VStack(alignment: .leading, spacing: 16) {
+            FormWindowPicker(window: $window)
             Text("\(totals.cards) scored cards · \(totals.partialCards) partial · \(totals.holes) entered holes")
                 .font(.subheadline).foregroundStyle(palette.graphite)
             if totals.cards < 5 { Text("Limited sample, not a reliable trend.").font(.footnote).foregroundStyle(palette.saddle) }
-            Divider()
             if scores(profile.scoring9).count > 0 {
                 scoring("9-hole complete cards", scoring: profile.scoring9)
             }
             if scores(profile.scoring18).count > 0 {
                 scoring("18-hole complete cards", scoring: profile.scoring18)
             }
-            Divider()
-            DisclosureGroup("Recorded hole measures") { holeMeasures }
-            DisclosureGroup("How scores are counted") {
-                Text("Recorded · saved phone and X4 scorecards")
-                Text("Recent windows exclude undated and future cards. Each complete-card window uses the latest eligible 9- or 18-hole cards; hole measures use the latest scored cards of either length. Same-day order is unknown.")
-                Text("Recent Form uses one card length. Changes require ten complete cards, with no tied dates across windows and complete counters for each rate.")
-                Text("\(profile.undatedCards) undated cards · \(profile.futureDatedCards) future cards excluded from recent windows")
-            }.font(.subheadline).foregroundStyle(palette.graphite)
+            ClubPanel {
+                DisclosureGroup("Recorded hole measures") { holeMeasures }
+                Divider()
+                DisclosureGroup("How scores are counted") {
+                    Text("Recorded · saved phone and X4 scorecards")
+                    Text("Recent windows exclude undated and future cards. Each complete-card window uses the latest eligible 9- or 18-hole cards; hole measures use the latest scored cards of either length. Same-day order is unknown.")
+                    Text("Recent Form uses one card length. Changes require ten complete cards, with no tied dates across windows and complete counters for each rate.")
+                    Text("\(profile.undatedCards) undated cards · \(profile.futureDatedCards) future cards excluded from recent windows")
+                }.font(.subheadline).foregroundStyle(palette.graphite)
+            }
         }
         .monospacedDigit()
     }
@@ -957,13 +1020,16 @@ struct MyGamePerformance: View {
     }
 
     private func scores(_ scoring: GolfPerformanceProfile.Scoring) -> GolfPerformanceProfile.ScoreStatistics {
-        window == 0 ? scoring.lifetime : window == 1 ? scoring.last10 : scoring.last5
+        switch window {
+        case .last5: scoring.last5
+        case .last10: scoring.last10
+        case .lifetime: scoring.lifetime
+        }
     }
 
     private func scoring(_ title: LocalizedStringKey, scoring: GolfPerformanceProfile.Scoring) -> some View {
         let stats = scores(scoring)
-        return VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(palette.displayFont(.headline))
+        return ClubCard(title: title, spacing: 8) {
             if typeSize.isAccessibilitySize {
                 Text("\(stats.count) complete cards")
                 measure("Average gross", value: stats.average.map(number) ?? unavailable)

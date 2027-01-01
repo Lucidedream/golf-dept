@@ -75,7 +75,7 @@ private struct SwingTrendSeries: View {
             }
         }
         if let latest = samples.first {
-            CaddieSection(title: "Videos with saved timing: \(samples.count)") {
+            ClubCard(title: "Videos with saved timing: \(samples.count)", spacing: 8) {
                 CaddieChoice(title: "Measurement", selection: $metric) {
                     Text(metric.title)
                 } choices: {
@@ -92,21 +92,22 @@ private struct SwingTrendSeries: View {
                     Text("Small sample. Save more swings from this angle before drawing conclusions.")
                         .font(.footnote).foregroundStyle(palette.graphite)
                 }
-                Text("Dates show when you added each video, not when it was filmed.")
-                    .font(.footnote).foregroundStyle(palette.graphite)
             }
         } else {
             Text("No comparable timings yet. Choose a camera angle and save all three markers in replay.")
         }
-        coverage
+        ClubPanel {
+            DisclosureGroup("About swing trends") {
+                Text("Dates show when you added each video, not when it was filmed.")
+                coverage
+                Text("Open one replay, then choose Ask Caddie. Only that swing’s three timing values can be sent, and only if you tap Send measurements. Trends stay on this device.")
+            }.font(.subheadline).foregroundStyle(palette.graphite)
+        }
         if !samples.isEmpty {
-            CaddieHeading(title: "Review a swing with Caddie")
-            Text("Open one replay, then choose Ask Caddie. Only that swing’s three timing values can be sent, and only if you tap Send measurements. Trends stay on this device.")
-                .font(.footnote).foregroundStyle(palette.graphite)
             LazyVStack(spacing: 12) {
                 ForEach(samples) { sample in
                     Button { review(sample.swing) } label: {
-                        VStack(alignment: .leading, spacing: 6) {
+                        ClubPanel(spacing: 6) {
                             HStack {
                                 sample.swing.addedLabel.font(palette.displayFont(.headline))
                                 Spacer()
@@ -114,11 +115,9 @@ private struct SwingTrendSeries: View {
                             }
                             sample.swing.reviewTitle.foregroundStyle(palette.saddle)
                             sample.swing.clip.context.location
-                            ForEach(SwingTrends.Metric.allCases, id: \.self) { item in
-                                CaddieValue(title: item.title, value: item.formatted(item.value(sample)))
-                            }
+                            CaddieValue(title: metric.title, value: metric.formatted(metric.value(sample)))
                         }
-                        .font(.subheadline).padding(14).golfSurface(palette).contentShape(Rectangle())
+                        .multilineTextAlignment(.leading).font(.subheadline).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityHint("Open this swing in replay to ask Caddie.")

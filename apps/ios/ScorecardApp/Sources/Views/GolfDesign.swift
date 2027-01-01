@@ -400,18 +400,29 @@ enum GolfSpace {
 struct ClubCard<Content: View>: View {
     @Environment(\.clubPalette) private var palette
     let title: LocalizedStringKey
+    var spacing: CGFloat = 0
     @ViewBuilder let content: () -> Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title).clubLabel().foregroundStyle(palette.graphite)
                 .background(palette.paper).accessibilityAddTraits(.isHeader)
-            VStack(alignment: .leading, spacing: 0, content: content)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .foregroundStyle(palette.ink)
-                .padding(.horizontal, 16).padding(.vertical, 8)
-                .golfSurface(palette, textured: true)
+            ClubPanel(spacing: spacing, content: content)
         }
+    }
+}
+
+struct ClubPanel<Content: View>: View {
+    @Environment(\.clubPalette) private var palette
+    var spacing: CGFloat = 0
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: spacing, content: content)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .foregroundStyle(palette.ink)
+            .padding(.horizontal, 16).padding(.vertical, 8)
+            .golfSurface(palette, textured: true)
     }
 }
 

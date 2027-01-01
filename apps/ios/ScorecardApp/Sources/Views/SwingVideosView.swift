@@ -286,44 +286,47 @@ private struct SwingVideoLibrary: View {
     }
 
     private var acquisition: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        ClubCard(title: "Add video") {
             SwingAnglePicker(angle: angle) { angle = $0 }
-            Text(angle.filmingTip).fixedSize(horizontal: false, vertical: true)
-            Button { request(camera: true) } label: {
-                Label("Record swing", systemImage: "video.fill").font(palette.displayFont(.headline))
-                    .frame(maxWidth: .infinity, minHeight: 56)
-                    .foregroundStyle(palette.paper)
-                    .background(palette.accent, in: RoundedRectangle(cornerRadius: 12))
-            }.buttonStyle(.plain)
-            CaddieAction(title: "Import from Photos", symbol: "photo.on.rectangle") {
+            Divider()
+            CaddieAction(title: "Record swing", symbol: "video.fill", disclosure: true) {
+                request(camera: true)
+            }
+            Divider()
+            CaddieAction(title: "Import from Photos", symbol: "photo.on.rectangle", disclosure: true) {
                 request(camera: false)
-            }.font(.body.weight(.medium))
+            }
             if AVCaptureDevice.default(for: .audio) == nil ||
                 [.denied, .restricted].contains(AVCaptureDevice.authorizationStatus(for: .audio)) {
-                Text("Microphone access is off. Videos may be silent.")
+                Text("Microphone access is off. Videos may be silent.").font(.footnote).foregroundStyle(palette.saddle)
             }
-            Text("Keep the camera steady and one golfer’s full body and club in frame. Pause at address before each swing.")
-            Text("Record up to 1 minute or import up to 3 minutes and 512 MB. Clubhouse finds swings without changing the original.")
-            Text("Clubhouse keeps its copy on this device, out of Photos and backups. Only measurements can be shared with Caddie.")
+            Divider()
+            DisclosureGroup("Filming tips & limits") {
+                Text(angle.filmingTip)
+                Text("Keep the camera steady and one golfer’s full body and club in frame. Pause at address before each swing.")
+                Text("Record up to 1 minute or import up to 3 minutes and 512 MB. Clubhouse finds swings without changing the original.")
+                Text("Clubhouse keeps its copy on this device, out of Photos and backups. Only measurements can be shared with Caddie.")
+            }.font(.subheadline).foregroundStyle(palette.graphite)
         }
-        .font(.footnote).foregroundStyle(palette.graphite)
     }
 
     @ViewBuilder private var library: some View {
-        CaddieHeading(title: "Saved swings")
-        CaddieAction(title: "Swing trends", symbol: "chart.xyaxis.line", disclosure: true) {
-            appState.voice.stop()
-            showingTrends = true
+        ClubCard(title: "Saved swings") {
+            CaddieAction(title: "Swing trends", symbol: "chart.xyaxis.line", disclosure: true) {
+                appState.voice.stop()
+                showingTrends = true
+            }
+            if loadFailed {
+                Text("Couldn’t load these videos.")
+                Button("Try Again") { reload = UUID() }
+            } else if !loaded {
+                ProgressView()
+            } else if clips.isEmpty {
+                Text("No videos yet. Record a swing or choose a video to review it here.")
+                    .font(.subheadline).foregroundStyle(palette.graphite).padding(.bottom, 8)
+            }
         }
-        if loadFailed {
-            Text("Couldn’t load these videos.")
-            Button("Try Again") { reload = UUID() }
-        } else if !loaded {
-            ProgressView()
-        } else if clips.isEmpty {
-            Text("No videos yet. Record a swing or choose a video to review it here.")
-                .foregroundStyle(palette.graphite)
-        } else {
+        if loaded && !loadFailed && !clips.isEmpty {
             LazyVStack(spacing: 12) {
                 ForEach(clips) { clip in
                     HStack(spacing: 8) {
@@ -334,7 +337,7 @@ private struct SwingVideoLibrary: View {
                                     clip.context.location.font(palette.displayFont(.headline))
                                     Text(clip.context.angle?.title ?? "Angle not set")
                                         .font(.subheadline.weight(.medium)).foregroundStyle(palette.saddle)
-                                    Text(clip.context.date, format: .dateTime.year().month().day().hour().minute().second())
+                                    Text(clip.context.date, format: .dateTime.year().month().day().hour().minute())
                                         .font(.subheadline).foregroundStyle(palette.graphite)
                                     if !clip.reviewSegments.isEmpty {
                                         Text("Swing ranges: \(clip.reviewSegments.count)").font(.caption)
@@ -353,7 +356,7 @@ private struct SwingVideoLibrary: View {
                         .accessibilityLabel("Delete swing video")
                         .accessibilityValue(Text(clip.context.date, format: .dateTime.month().day().hour().minute().second()))
                     }
-                    .buttonStyle(.plain).padding(12).golfSurface(palette)
+                    .buttonStyle(.plain).padding(16).golfSurface(palette, textured: true)
                 }
             }
         }

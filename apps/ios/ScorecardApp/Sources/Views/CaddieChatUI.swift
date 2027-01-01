@@ -8,8 +8,7 @@ struct CaddieReviewHeader: View {
     let slot: Int
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            CaddieHeading(title: "Review round")
+        ClubPanel(spacing: 5) {
             let player = entry.round.players[slot]
             Group {
                 if GolferSelectionPolicy.uniqueSlot(in: entry.round, golfer: player.name) == nil {
@@ -17,7 +16,7 @@ struct CaddieReviewHeader: View {
                 } else {
                     Text(verbatim: player.name)
                 }
-            }.font(palette.displayFont(.title2)).accessibilityAddTraits(.isHeader)
+            }.font(palette.displayFont(.headline)).accessibilityAddTraits(.isHeader)
             let score = player.score
             Text("\(GolfStats.score(entry.round, score)) gross · \(GolfStats.thru(entry.round, score))/\(entry.round.holeCount) holes scored")
                 .font(palette.displayFont(.title2).monospacedDigit())
@@ -90,8 +89,7 @@ struct CaddieLocalComparison: View {
     let evidence: CaddieRoundComparison
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Local comparison").font(palette.displayFont(.headline)).foregroundStyle(palette.ink)
+        DisclosureGroup("Local comparison") {
             Text("\(evidence.baselineCards) earlier complete cards · \(evidence.scheduledHoles) holes")
             if let gross = evidence.metrics.first(where: { $0.kind == .gross }),
                let selected = gross.selected, let baseline = gross.baseline {
@@ -112,7 +110,7 @@ struct CaddieLocalComparison: View {
             }
         }
         .font(.subheadline).foregroundStyle(palette.graphite)
-        .padding(14).golfSurface(palette, textured: true)
+        .disclosureGroupStyle(CaddieDisclosureStyle())
     }
 }
 
@@ -359,6 +357,7 @@ struct CaddieMemoryReview: View {
     @State private var editor: Editor?
     @State private var failed = false
     @State private var addingClub = ""
+    @State private var showingEntry: Bool?
     @State private var quickCarry = ""
     @State private var bagUnit = CaddieMemory.Unit.yards
     @State private var quickMiss = ""
@@ -382,53 +381,50 @@ struct CaddieMemoryReview: View {
 
     var body: some View {
         CaddiePage {
-            VStack(alignment: .leading, spacing: 6) {
-                CaddieValue(title: "Golfer", value: golfer).font(palette.displayFont(.title3))
-                Text("Hound and Whippet share memory for this golfer. Each golfer, including Guest, has a separate profile.")
-                    .font(.subheadline).foregroundStyle(palette.graphite)
-            }
+            Text(verbatim: golfer).font(palette.displayFont(.title2)).accessibilityAddTraits(.isHeader)
             if sharingAvailable { sharing }
             if showsBag && showsProfile { swing }
             if showsBag {
-                CaddieSection(title: "Golf bag") {
+                ClubCard(title: "My bag · \(memory.clubs.count) clubs") {
                     if availableClubs.isEmpty {
                         Text("All clubs have saved carries. Edit a club below.")
                     } else {
-                        quickEditor
+                        DisclosureGroup("Add club", isExpanded: Binding(
+                            get: { showingEntry ?? memory.clubs.isEmpty },
+                            set: { showingEntry = $0; if !$0 { enteringCarry = false } }
+                        )) { quickEditor }
                     }
                     ForEach(memory.clubs) { clubRow($0) }
                 }
             }
             if showsProfile {
-                CaddieSection(title: "Target & profile") {
+                ClubCard(title: "Target & profile") {
                     CaddieAction(title: "Add golf fact", symbol: "plus") { editor = .fact(nil) }
                     if memory.profileFacts.isEmpty {
                         Text("No golf facts remembered yet.").foregroundStyle(palette.graphite)
                     } else {
                         ForEach(memory.profileFacts) { fact in
-                            memoryRow(title: Text(LocalizedStringKey(fact.id == "goal" ? "Target" : fact.id)), source: fact.source,
-                                      edit: .fact(fact), key: fact.id) {
-                                Text(LocalizedStringKey(fact.value))
-                            }
+                            memoryRow(title: Text(LocalizedStringKey(fact.id == "goal" ? "Target" : fact.id)),
+                                      value: Text(LocalizedStringKey(fact.value)), source: fact.source,
+                                      edit: .fact(fact), key: fact.id) { EmptyView() }
                         }
                     }
-                    Text("Conversation-derived facts are not confirmed. Editing and saving confirms a value; manual values take priority over chat learning.")
-                        .font(.footnote).foregroundStyle(palette.graphite)
                 }
             }
-            CaddieSection(title: "Memory & privacy") {
-                if !sharingAvailable {
-                    Text("Sharing is controlled in Ask Caddie for the selected golfer and this visit.")
-                        .font(.subheadline)
-                }
-                CaddieAction(title: "Clear this golfer’s memory", symbol: "trash", destructive: true) { confirming = true }
-                    .disabled(memory.facts.isEmpty && memory.swing.cues.isEmpty)
-                if swing != nil {
-                    Text("Clear also forgets this golfer’s swing cues. Original notes stay in Swing Thoughts.")
-                        .font(.footnote).foregroundStyle(palette.graphite)
-                }
-                Text("Deleting a chat removes its learned contributions, but keeps manual edits. Forget blocks that fact from chat learning, including old and future messages, until you add it manually. Clear removes all bag and profile values and keeps chats and scorecards. New statements can be learned; old messages and individually forgotten facts stay blocked.")
-                    .font(.footnote).foregroundStyle(palette.graphite)
+            ClubPanel {
+                DisclosureGroup("Memory & privacy") {
+                    Text("Hound and Whippet share memory for this golfer. Each golfer, including Guest, has a separate profile.")
+                    if !sharingAvailable {
+                        Text("Sharing is controlled in Ask Caddie for the selected golfer and this visit.")
+                    }
+                    Text("Conversation-derived facts are not confirmed. Editing and saving confirms a value; manual values take priority over chat learning.")
+                    Text("Deleting a chat removes its learned contributions, but keeps manual edits. Forget blocks that fact from chat learning, including old and future messages, until you add it manually. Clear removes all bag and profile values and keeps chats and scorecards. New statements can be learned; old messages and individually forgotten facts stay blocked.")
+                    if swing != nil {
+                        Text("Clear also forgets this golfer’s swing cues. Original notes stay in Swing Thoughts.")
+                    }
+                    CaddieAction(title: "Clear this golfer’s memory", symbol: "trash", destructive: true) { confirming = true }
+                        .disabled(memory.facts.isEmpty && memory.swing.cues.isEmpty)
+                }.font(.subheadline).foregroundStyle(palette.graphite)
             }
         }
         .navigationTitle(showsBag && showsProfile ? "Golf Memory" : showsBag ? "Golf bag" : "Target & profile")
@@ -502,10 +498,8 @@ struct CaddieMemoryReview: View {
             Text("yards").tag(CaddieMemory.Unit.yards)
             Text("metres").tag(CaddieMemory.Unit.metres)
         }
-        Text("Unit applies to new entries only. Saved clubs keep their original values and units.")
-            .font(.footnote).foregroundStyle(palette.graphite)
         Divider()
-        CaddieChoice(title: "Add club", selection: Binding(get: { selectedClub }, set: { club in
+        CaddieChoice(title: "Club", selection: Binding(get: { selectedClub }, set: { club in
             guard club != selectedClub else { return }
             if hasDraft { pendingChange = { addingClub = club } } else { addingClub = club }
         })) {
@@ -526,6 +520,8 @@ struct CaddieMemoryReview: View {
         .accessibilityHint(Text("\(CaddieClubLabel(name: selectedClub).title) · \(Text(LocalizedStringKey(bagUnit.rawValue)))"))
         DisclosureGroup("Details", isExpanded: $detailsExpanded) {
             CaddieClubDetails(miss: $quickMiss, confidence: $quickConfidence)
+            Text("Unit applies to new entries only. Saved clubs keep their original values and units.")
+                .font(.footnote).foregroundStyle(palette.graphite)
         }
         .disclosureGroupStyle(CaddieDisclosureStyle())
         Button(action: saveNextClub) {
@@ -579,10 +575,10 @@ struct CaddieMemoryReview: View {
     }
 
     private func clubRow(_ club: CaddieMemory.Club) -> some View {
-        memoryRow(title: CaddieClubLabel(name: club.name).title, source: club.source,
+        let unit = String(localized: club.unit == .yards ? "yards" : "metres", locale: locale)
+        return memoryRow(title: CaddieClubLabel(name: club.name).title,
+                  value: Text("\(club.carry) \(unit) carry"), source: club.source,
                   edit: .club(club), key: "club:" + club.name) {
-            Text("\(club.carry) \(String(localized: club.unit == .yards ? "yards" : "metres", locale: locale)) carry")
-                .monospacedDigit()
             if let miss = club.miss { Text("Typical miss: \(Text(LocalizedStringKey(miss)))") }
             if let confidence = club.confidence {
                 Text("Confidence: \(Text(LocalizedStringKey(confidence)))")
@@ -590,14 +586,14 @@ struct CaddieMemoryReview: View {
         }
     }
 
-    private func memoryRow<Detail: View>(title: Text, source: CaddieMemory.Source, edit: Editor, key: String,
-                                         @ViewBuilder detail: () -> Detail) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Divider().padding(.bottom, 6)
-            title.font(palette.displayFont(.headline)).accessibilityAddTraits(.isHeader)
+    @ViewBuilder private func memoryRow<Detail: View>(
+        title: Text, value: Text, source: CaddieMemory.Source, edit: Editor, key: String,
+        @ViewBuilder detail: @escaping () -> Detail
+    ) -> some View {
+        Divider()
+        DisclosureGroup {
             detail().font(.subheadline)
-            Text(source == .confirmed ? "User-confirmed" : "From conversation · not confirmed")
-                .font(.footnote).foregroundStyle(palette.graphite)
+            if source == .confirmed { Text("User-confirmed").font(.footnote).foregroundStyle(palette.graphite) }
             HStack(spacing: 16) {
                 Button { editor = edit } label: {
                     Text("Edit").frame(minWidth: GolfSpace.target, minHeight: GolfSpace.target)
@@ -608,8 +604,18 @@ struct CaddieMemoryReview: View {
                         .frame(minWidth: GolfSpace.target, minHeight: GolfSpace.target)
                 }.accessibilityLabel(Text("Forget: \(title)"))
             }.buttonStyle(.plain)
+        } label: {
+            VStack(alignment: .leading, spacing: 3) {
+                let carry = value.font(.subheadline.monospacedDigit()).foregroundStyle(palette.graphite)
+                ViewThatFits(in: .horizontal) {
+                    HStack { title.fixedSize(); Spacer(); carry.fixedSize() }
+                    VStack(alignment: .leading, spacing: 2) { title; carry }
+                }
+                if source != .confirmed {
+                    Text("From conversation · not confirmed").font(.footnote).foregroundStyle(palette.saddle)
+                }
+            }.padding(.vertical, 6)
         }
-        .accessibilityElement(children: .contain)
     }
 
     private func forgetValue(_ key: String) {
@@ -620,6 +626,7 @@ struct CaddieMemoryReview: View {
         guard let entry = quickEntry else { return }
         do {
             try saveClub(entry)
+            showingEntry = true
             addingClub = memory.nextUnsavedClub(after: entry.name) ?? ""
             quickCarry = ""
             enteringCarry = !addingClub.isEmpty
@@ -682,7 +689,7 @@ struct CaddieClubEditor: View {
 
     var body: some View {
         CaddiePage {
-            CaddieSection(title: "Golf bag") {
+            ClubCard(title: "Golf bag", spacing: 8) {
                 if club == nil {
                     CaddieChoice(title: "Club", selection: $name) { CaddieClubLabel(name: name) } choices: {
                         ForEach(CaddieMemory.clubNames.filter { !existingClubs.contains($0) }, id: \.self) {
@@ -711,11 +718,11 @@ struct CaddieClubEditor: View {
                 }
                 DisclosureGroup("Details") {
                     CaddieClubDetails(miss: $miss, confidence: $confidence)
+                    Text("Saving confirms only this club’s values. Other clubs are unchanged.")
+                        .font(.subheadline).foregroundStyle(palette.graphite)
                 }
                 .disclosureGroupStyle(CaddieDisclosureStyle())
             }
-            Text("Saving confirms only this club’s values. Other clubs are unchanged.")
-                .font(.subheadline).foregroundStyle(palette.graphite)
         }
         .navigationTitle(club == nil ? "Add club" : "Edit club")
         .modifier(MemoryDraftGuard(changed: carry != (club.map { String($0.carry) } ?? "") ||
@@ -763,7 +770,7 @@ struct CaddieFactEditor: View {
 
     var body: some View {
         CaddiePage {
-            CaddieSection(title: "Target & profile") {
+            ClubCard(title: "Target & profile", spacing: 8) {
                 if fact == nil {
                     CaddieChoice(title: "Golf fact", selection: $key) {
                         Text(LocalizedStringKey(key == "goal" ? "Target" : key))

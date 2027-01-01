@@ -55,20 +55,22 @@ private struct SwingNotebook: View {
                 Text("Guest · separate profile").font(palette.displayFont(.title2))
             }
             if loadFailed {
-                CaddieSection(title: "Notebook") {
+                ClubCard(title: "Notebook", spacing: 8) {
                     Text("Couldn’t open your swing notes.")
                     CaddieAction(title: "Try Again", action: load)
                 }
             } else {
-                CaddieSection(title: "Notebook") {
+                ClubCard(title: "Notebook") {
                     CaddieAction(title: "New swing thought", symbol: "square.and.pencil") {
                         editing = Editing(note: nil)
                     }
-                    Text("Write freely. Clubhouse finds tags and a short cue on this device. Saving never sends your note.")
-                        .font(.subheadline).foregroundStyle(palette.graphite)
+                    Divider()
+                    DisclosureGroup("About this notebook") {
+                        Text("Write freely. Clubhouse finds tags and a short cue on this device. Saving never sends your note.")
+                    }.font(.subheadline).foregroundStyle(palette.graphite)
                 }
-                SwingMemorySection(golfer: golfer, store: store, inNotebook: true)
                 entries
+                SwingMemorySection(golfer: golfer, store: store, inNotebook: true)
             }
         }
         .onAppear(perform: load)
@@ -91,9 +93,9 @@ private struct SwingNotebook: View {
     @ViewBuilder private var entries: some View {
         if !store.notes(for: golfer).isEmpty {
             let notes = store.notes(for: golfer, search: search, tag: tag)
-            CaddieSection(title: "Saved thoughts") {
+            ClubCard(title: "Saved thoughts", spacing: 6) {
                 CaddieField(title: "Search notes and cues") {
-                    TextField("Search notes and cues", text: $search)
+                    TextField("", text: $search)
                 }
                 CaddieChoice(title: "Filter by tag", selection: $tag) {
                     Text(tag?.title ?? "All tags")
@@ -113,26 +115,27 @@ private struct SwingNotebook: View {
             }
             LazyVStack(alignment: .leading, spacing: 14) {
                 ForEach(notes) { note in
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(note.date, style: .date).font(.subheadline).foregroundStyle(palette.graphite)
-                        if !note.cue.isEmpty {
-                            Text(verbatim: note.cue).font(palette.displayFont(.headline))
-                                .fixedSize(horizontal: false, vertical: true)
+                    Button { editing = Editing(note: note) } label: {
+                        ClubPanel(spacing: 5) {
+                            HStack {
+                                Text(note.date, style: .date).font(.subheadline).foregroundStyle(palette.graphite)
+                                Spacer()
+                                Image(systemName: "chevron.forward").font(.footnote).accessibilityHidden(true)
+                            }
+                            if !note.cue.isEmpty {
+                                Text(verbatim: note.cue).font(palette.displayFont(.headline))
+                            }
+                            Text(verbatim: note.text).lineLimit(2)
+                            if !note.tags.isEmpty { SwingTagsLabel(tags: note.tags) }
+                            if note.remembered && !note.cue.isEmpty {
+                                Label("Remembered by both caddies", systemImage: "checkmark.circle")
+                                    .font(.footnote).foregroundStyle(palette.accent)
+                            } else {
+                                Text("Notebook only").font(.footnote).foregroundStyle(palette.graphite)
+                            }
                         }
-                        SwingTagsLabel(tags: note.tags)
-                        Text(verbatim: note.text).lineLimit(4)
-                        if note.remembered && !note.cue.isEmpty {
-                            Label("Remembered by both caddies", systemImage: "checkmark.circle")
-                                .font(.subheadline).foregroundStyle(palette.accent)
-                        } else {
-                            Text("Notebook only").font(.subheadline).foregroundStyle(palette.graphite)
-                        }
-                        Divider()
-                        CaddieAction(title: "Read or edit", symbol: "square.and.pencil", disclosure: true) {
-                            editing = Editing(note: note)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(14).golfSurface(palette)
+                        .multilineTextAlignment(.leading).contentShape(Rectangle())
+                    }.buttonStyle(.plain).accessibilityHint("Read or edit")
                 }
             }
         }
@@ -152,7 +155,7 @@ struct SwingMemorySection: View {
 
     var body: some View {
         let cues = store.remembered(for: golfer)
-        CaddieSection(title: inNotebook ? "Hound & Whippet" : "Swing Thoughts") {
+        ClubCard(title: inNotebook ? "Hound & Whippet" : "Swing Thoughts", spacing: 6) {
             if cues.isEmpty {
                 Text("No remembered cues yet. Both caddies use the same cues.")
                     .font(.subheadline).foregroundStyle(palette.graphite)
@@ -163,11 +166,9 @@ struct SwingMemorySection: View {
                     Text("Off by default. Only for this golfer, destination and chat visit. Changing notes turns sharing off. Private notes are never sent.")
                         .font(.subheadline).foregroundStyle(palette.graphite)
                 }
-                Text("Both caddies can recall up to two relevant cues. Only the previews below can go to OpenClaw when sharing is on in chat.")
-                    .font(.subheadline).foregroundStyle(palette.graphite)
-                if inNotebook {
-                    DisclosureGroup("Remembered cues (\(cues.count))") { cueRows(cues) }
-                } else {
+                DisclosureGroup("Remembered cues (\(cues.count))") {
+                    Text("Both caddies can recall up to two relevant cues. Only the previews below can go to OpenClaw when sharing is on in chat.")
+                        .font(.subheadline).foregroundStyle(palette.graphite)
                     cueRows(cues)
                 }
             }
@@ -248,11 +249,11 @@ struct SwingThoughtEditor: View {
 
     var body: some View {
         CaddiePage {
-            CaddieSection(title: "Private note") {
+            ClubCard(title: "Private note", spacing: 8) {
                 if let note { Text(note.date, style: .date).font(.subheadline).foregroundStyle(palette.graphite) }
                 CaddieField(title: "What did you notice?") {
-                    TextField("What did you notice?", text: $draft.text, axis: .vertical)
-                        .lineLimit(5...)
+                    TextField("", text: $draft.text, axis: .vertical)
+                        .lineLimit(3...)
                 }
                 SwingTagsLabel(tags: draft.tags)
                 tagPicker
@@ -321,7 +322,7 @@ struct SwingThoughtEditor: View {
     }
 
     private var cueEditor: some View {
-        CaddieSection(title: "Caddie cue") {
+        ClubCard(title: "Caddie cue", spacing: 8) {
             CaddieField(title: "Short reminder") {
                 TextField("Short reminder", text: Binding(get: { draft.cueOverride ?? draft.cue },
                                                          set: { draft.cueOverride = $0 }), axis: .vertical)

@@ -101,7 +101,7 @@ struct CaddieDisclosureStyle: DisclosureGroupStyle {
                     configuration.label.font(palette.displayFont(.headline))
                         .fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
-                    Image(systemName: configuration.isExpanded ? "chevron.down" : "chevron.forward")
+                    Image(systemName: configuration.isExpanded ? "chevron.up" : "chevron.down")
                         .font(.subheadline.weight(.semibold)).accessibilityHidden(true)
                 }
                 .foregroundStyle(palette.accent).frame(minHeight: GolfSpace.target).contentShape(Rectangle())
