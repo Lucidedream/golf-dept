@@ -20,7 +20,7 @@ land keep everything and get the new plots around it.
 
 **Running the club:** *Home* lists what needs doing, most pressing first, with a button that does it or takes you there, and how close the next
 star is. The number on Home counts what is going wrong now. Everything else is in four places: *Course* (holes, combos, projects), *Club* (clubhouse,
-staff, books, story), *People* (customers, promotion, festivals) and *Play* (your holes, contests, Azalea Hollow). What counts as needing doing is decided in `todo.js`.
+staff, books, story), *People* (customers, promotion, festivals) and *Play* (your holes, contests, World Tour). What counts as needing doing is decided in `todo.js`.
 
 **Time:** each month has four equal weeks. The hourglass shows how much of the month remains. Pause stops the clock;
 2x runs it twice as fast. *Menu → Settings → Developer speeds* adds 3x and 8x on this device.
@@ -79,10 +79,18 @@ The app runs this same folder offline. It uses `App.save()` for background saves
 - Before every push, run `node test.cjs` and `node phone.cjs`. The second one plays with real touches at four iPhone sizes in Edge or Chrome. It can’t
   replace Safari or a real phone.
 
-**Every April** the club is invited to the Azalea Invitational: 18 holes at Azalea Hollow, a tribute
-to golf’s most famous spring course, at its full 7,565 yards, with
-pines between every hole. Four rounds, with the flags moved every day and a blazer
-for the champion. Play it yourself or send a golfer, and go home between rounds if you like. In Free build it is open all year.
+**Play → World Tour** lists five 18-hole, par-72 destinations. Choose **Visit** to see the
+course, enter its four-round championship yourself or send a golfer. The flags move each
+day. Go home between rounds and resume during the invitation month. For practice, pick a
+day’s flags and play one hole or the whole course. Free build opens all five year-round.
+
+| Month | Course | Yards | What to expect |
+| --- | --- | ---: | --- |
+| April | Azalea Hollow | 7,565 | The Azalea Invitational, a winding creek among the pines and a blazer for the champion. |
+| May | Heron Marsh | 7,352 | A [Sawgrass](https://www.pgatour.com/tournaments/2026/the-players-championship/R2026011/course-stats) tribute. Carry the lake to the island on 17, then follow its edge home. |
+| June | Pacific Bluffs | 6,817 | Pebble Beach’s blue tees. Climb the bluff on six, drop a wedge onto the point on seven and carry the inlet on eight. |
+| July | King’s Links | 6,721 | [St Andrews](https://www.thecaddy.co.uk/courses/st-andrews-golf-links-old) white tees. Wind, firm turf and seven double greens. The two hole numbers on each add up to 18. |
+| August | Whispering Pines | 6,966 | A [Pinehurst No. 2](https://course.bluegolf.com/bluegolf/course/course/pinehurst2/detailedscorecard.htm) tribute. Pick your way through the sand and keep approaches on top of the crowned greens. |
 
 **Bellwick remembers.** Holes keep plaques for what happened on them, rivals practise after a defeat and may turn up
 for a private match, and each year ends with a front page and an awards evening. The museum keeps it all.
@@ -107,7 +115,8 @@ for a private match, and each year ends with a front page and an awards evening.
 | `bonds.js` | Friendships, rivalries and grudges between golfers |
 | `grounds.js` | The buildings finished projects put beside the drive, and the golfers who use them |
 | `range.js` | The practice range: its field, what each shot did, the eleven lessons, the coach’s advice and your records |
-| `azalea.js` | The Azalea Invitational: its 18 holes with their true lengths, heights, green contours and daily flags, the four rounds, the field, the prizes, the champion’s blazer and our record there |
+| `tour.js` | Visiting course terrain, daily flags, four-round tournaments, playoffs, prizes and saved records |
+| `azalea.js`, `heron.js`, `pacific.js`, `links.js`, `pines.js` | Each destination’s routing, hazards, elevations, green contours, conditions and invitation |
 | `legacy.js` | What the club remembers: plaques, holes with a reputation, champions and their scorecards, rivals’ voices, grudges and private matches, hosting, statues, members’ ideas and the yearly paper. Also the sums under the profit goal, and what a new hole does to the others |
 | `golfers.js` | The club golfers, townsfolk, staff and rivals, one letter per pixel. Edit the letters to change a face |
 | `pixel.js` | Poses, trees, flowers, buildings, signs and icons, all drawn in code |
@@ -129,5 +138,5 @@ step of height makes a hole play about 7 yards longer or shorter.
 
 Everything is painted at low resolution and enlarged by whole numbers, so pixels stay
 square. Azalea Hollow’s routing is based on map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, under the ODbL.
-It is a tribute, not connected with any real club or tournament. All sprites are original, and the characters are redrawn from the iOS art. The
+The other layouts are original interpretations using real scorecard lengths. These tributes are not connected with any real club or tournament. All sprites are original, and the characters are redrawn from the iOS art. The
 font is [Jersey 15](https://github.com/scfried/soft-type-jersey), under the licence in `font/OFL.txt`.

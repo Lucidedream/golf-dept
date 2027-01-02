@@ -25,6 +25,8 @@
   function pointOn(h, t) { const l = line(h), d = Math.max(0, Math.min(1, t)) * l.len; let i = 1; while (i < l.pts.length - 1 && l.sum[i] < d) i++; const a = l.pts[i - 1], b = l.pts[i], f = (d - l.sum[i - 1]) / (l.sum[i] - l.sum[i - 1] || 1); return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]; }
   /** Where to send the next shot: the flag, or as far round the corner as this golfer can hit. */
   function aimAt(h, from, most, plan = 'even') {
+    if (h.island && plan !== 'bold' && span(from, mid(h.tee)) < 0.5) return mid(h.green.at);
+    if (h.layup && plan !== 'bold' && span(from, mid(h.tee)) < 0.5 && span(from, mid(h.bend)) <= most) return mid(h.bend);
     const cup = mid(h.cup); if (!h.bend) return cup; const gap = span(from, cup); if (gap <= most || (plan === 'bold' && gap <= most * 1.7)) return cup;
     const o = offHole(h, ...from); for (let t = 1; t > o.t + 0.08; t -= 0.04) { const p = pointOn(h, t); if (span(from, p) > most) continue; if ([0.25, 0.5, 0.75].every((f) => offLine(...pointOn(h, o.t + (t - o.t) * f), from, p).off < 1.2)) return p; }
     return pointOn(h, o.t + 0.2);
@@ -143,7 +145,7 @@
   // ---- What the ground is at any point. Drawing and golf both ask here, so a ball that looks to be on the green is on it.
   // Anything laid by hand, tile by tile, gets one smooth, slightly wandering edge instead.
   const LEVEL = { fairway: 1, green: 2, bunker: 3, pond: 4, bridge: 4 }, NAMES = ['rough', 'fairway', 'green', 'bunker', 'pond'], DRIFT = 0.34, COLLAR = 0.22, SIZE = 40, wave = [1, 2].map((n) => Float32Array.from({ length: SIZE * SIZE }, (_, i) => { let h = (Math.imul(i + 1, 374761393) + Math.imul(n, 982451653)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return (((h ^ (h >>> 16)) >>> 0) / 4294967296) * 2 - 1; }));
-  const drift = (w, x, y) => { x = x / 1.7 + 4; y = y / 1.7 + 4; const a = Math.floor(x), b = Math.floor(y); let f = x - a, g = y - b; f = f * f * (3 - 2 * f); g = g * g * (3 - 2 * g); const i = b * SIZE + a; return (w[i] * (1 - f) + w[i + 1] * f) * (1 - g) + (w[i + SIZE] * (1 - f) + w[i + SIZE + 1] * f) * g; };
+  const drift = (w, x, y) => { x = Math.min(SIZE - 1, x / 1.7 + 4); y = Math.min(SIZE - 1, y / 1.7 + 4); const a = Math.min(SIZE - 2, Math.floor(x)), b = Math.min(SIZE - 2, Math.floor(y)); let f = x - a, g = y - b; f = f * f * (3 - 2 * f); g = g * g * (3 - 2 * g); const i = b * SIZE + a; return (w[i] * (1 - f) + w[i + 1] * f) * (1 - g) + (w[i + SIZE] * (1 - f) + w[i + SIZE + 1] * f) * g; };
   /** Everything about a course's ground that only changes when something is built. */
   const plain = (s) => G.memo(s, 'plain', () => {
     const lev = Uint8Array.from(s.grid, (k) => LEVEL[k] || 0), calm = new Uint8Array(N * N), W = N * Q, art = [null, null], covered = [null, null], gone = [null, null];

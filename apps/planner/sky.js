@@ -13,10 +13,10 @@
   const LIKES = ['sun', 'cloud', 'heat', 'sun', 'cloud', 'rain', 'wind', 'frost', 'wind', 'rain', 'cloud', 'storm', 'heat', 'sun'];
   const mix = (a, b) => { let t = Math.imul((a ^ Math.imul(b + 1, 0x9e3779b1)) >>> 0, 0x85ebca6b); t ^= t >>> 13; t = Math.imul(t, 0xc2b2ae35); return ((t ^ (t >>> 16)) >>> 0) / 4294967296; };
   /** Three spells for any month. The first month is kind to newcomers. */
-  const forecast = (s, month = s.month) => Array.from({ length: SPELLS }, (_, i) => { if (s.range || s.away) return 'sun'; if (!month) return i === 1 ? 'cloud' : 'sun'; const list = yearOf(s)[Math.floor((month % 12) / 3)]; return list[Math.floor(mix(s.climate || 1, month * SPELLS + i) * list.length)]; });
-  const spell = (s) => Math.min(SPELLS - 1, Math.floor((s.clock || 0) * SPELLS)), skyId = (s) => forecast(s)[spell(s)], sky = (s) => SKIES[skyId(s)];
+  const forecast = (s, month = s.month) => Array.from({ length: SPELLS }, (_, i) => { if (s.range || s.away) return s.weather || 'sun'; if (!month) return i === 1 ? 'cloud' : 'sun'; const list = yearOf(s)[Math.floor((month % 12) / 3)]; return list[Math.floor(mix(s.climate || 1, month * SPELLS + i) * list.length)]; });
+  const spell = (s) => Math.min(SPELLS - 1, Math.floor((s.clock || 0) * SPELLS)), skyId = (s) => forecast(s)[spell(s)], sky = (s) => s.conditions || SKIES[skyId(s)];
   const upNext = (s) => (spell(s) < SPELLS - 1 ? forecast(s)[spell(s) + 1] : forecast(s, s.month + 1)[0]);
-  const likes = (s, i) => LIKES[i] === skyId(s) || (LIKES[i] === 'storm' && skyId(s) === 'rain') || (LIKES[i] === 'rain' && skyId(s) === 'storm');
+  const likes = (s, i, weather = skyId(s)) => LIKES[i] === weather || (LIKES[i] === 'storm' && weather === 'rain') || (LIKES[i] === 'rain' && weather === 'storm');
   /** Wind for one hole. Everyone in a contest meets the same wind there. */
   const gust = (s, r = () => G.random(s)) => { const a = r() * Math.PI * 2, m = Math.min(22, r() * 11 * sky(s).gust); return [Math.cos(a) * m, Math.sin(a) * m]; };
   /** Joy a golfer takes from the weather after a hole. */

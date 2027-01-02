@@ -37,7 +37,7 @@ git switch -c feat/bellwick-putting origin/main
    in portrait and landscape. Try 393 × 852 and 852 × 393 CSS pixels. Check
    that actions work without hover, right-click or a keyboard. Use
    `index.html#sandbox` in a separate browser profile for quick access to
-   Azalea Hollow. Turning Free Build off does **not** undo its unlocks.
+   every course under **Play → World Tour**. Turning Free Build off does **not** undo its unlocks.
 3. Run `node apps/planner/test.cjs`. Add a focused test for changed rules
    or save migrations. `make test-web` tests the round viewer, not Bellwick.
 4. Commit and push the feature branch, then open a PR against `main`.
@@ -96,7 +96,7 @@ the browser, device and CI checks pass. Start the next feature from `main`.
 
 - Keep `window.App.save()` callable by Swift on backgrounding. The shared toolbar uses `App.saveNow()` for manual saves.
   Show **Menu → Exit** only when `window.webkit.messageHandlers.bellwickExit` is available. Signal it only after saving successfully.
-  The game also autosaves once a minute and after key changes. Azalea
+  The game also autosaves once a minute and after key changes. The World Tour
   checkpoints between rounds; unfinished sketches and shots do not resume.
 - Keep `window.webkit.messageHandlers.bellwickExport` optional. iOS uses it
   for **Menu → Share → Save file**; the browser downloads JSON directly.

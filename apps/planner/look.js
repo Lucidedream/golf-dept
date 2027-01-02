@@ -13,7 +13,13 @@
     summer: { r1: [0.055, 0.185, 0.028], r2: [0.100, 0.275, 0.038], r3: [0.215, 0.325, 0.060], fair: [0.100, 0.325, 0.052], green: [0.170, 0.435, 0.088] },
     autumn: { r1: [0.150, 0.175, 0.035], r2: [0.230, 0.235, 0.050], r3: [0.360, 0.275, 0.070], fair: [0.165, 0.330, 0.058], green: [0.215, 0.440, 0.090] },
     winter: { r1: [0.520, 0.600, 0.680], r2: [0.640, 0.710, 0.780], r3: [0.720, 0.770, 0.820], fair: [0.200, 0.370, 0.190], green: [0.255, 0.500, 0.215] },
-  }, PLACE = { dunes: { r1: [0.270, 0.240, 0.105], r2: [0.380, 0.320, 0.150], r3: [0.470, 0.380, 0.180] }, highland: { r1: [0.075, 0.180, 0.040], r2: [0.135, 0.250, 0.052], r3: [0.245, 0.270, 0.085] } };
+  }, PLACE = {
+    dunes: { r1: [0.270, 0.240, 0.105], r2: [0.380, 0.320, 0.150], r3: [0.470, 0.380, 0.180] }, highland: { r1: [0.075, 0.180, 0.040], r2: [0.135, 0.250, 0.052], r3: [0.245, 0.270, 0.085] },
+    pacific: { r1: lin('#647e39'), r2: lin('#81964c'), r3: lin('#a0ad62'), fair: lin('#68ac50'), green: lin('#99cb66') },
+    links: { r1: lin('#947f41'), r2: lin('#ad9958'), r3: lin('#c4b367'), fair: lin('#8aac4b'), green: lin('#aac661') },
+    heron: { r1: lin('#346f44'), r2: lin('#47853d'), r3: lin('#549447'), fair: lin('#70ae43'), green: lin('#97c961') },
+    pines: { r1: lin('#897b42'), r2: lin('#a48d4d'), r3: lin('#b9a461'), fair: lin('#78a349'), green: lin('#9cbe65') },
+  };
   const LEAVES = {
     spring: { pine: '#2f7f4a', maple: '#ff9dbd', birch: '#6cb548', ginkgo: '#7db545', hedge: '#43903a', heather: '#a566cc' }, summer: { pine: '#2c7745', maple: '#43923a', birch: '#63ab43', ginkgo: '#6fa93f', hedge: '#3f8a37', heather: '#a15fca' },
     autumn: { pine: '#3a7a42', maple: '#e25a26', birch: '#a8b040', ginkgo: '#f2b624', hedge: '#4f8a38', heather: '#a8588f' }, winter: { pine: '#3a7454', maple: '#b9b3a6', birch: '#9fae84', ginkgo: '#a8a98a', hedge: '#4a7d55', heather: '#8d6f92' },
@@ -99,8 +105,28 @@
           N = normalize(N + vec3(fall.x, 0., fall.y) * (.55 - .25 * sa) + vec3(rake * .16 * along.x, 0., rake * .16 * along.y) * sa); hid = mix(1., smoothstep(.18, .62, min(texture(turf, uv + toSun * .9).b, texture(turf, uv + toSun * 1.9).b)) * .85 + .15, sa); warmth = sa; gloss = mix(gloss, .05, sa); }
         if (shore > .5) { float e = max(max(-p.x, p.x - area.x), max(-area.z - p.y, p.y - (area.y - area.z))) + (g2.g - .5) * .5; c = mix(c, vec3(.80,.68,.45) * (.9 + .2 * g1.b), smoothstep(-.15, .1, e)); c = mix(c, c * vec3(.50,.48,.44), smoothstep(1.05, 1.5, e)); }
         float wet = cut(a.a, clamp(fwidth(a.a) * .7, .015, .5)); if (a.a > .04) { vec2 fall = vec2(texture(turf, uv + vec2(px.x, 0.)).a - texture(turf, uv - vec2(px.x, 0.)).a, texture(turf, uv + vec2(0., px.y)).a - texture(turf, uv - vec2(0., px.y)).a); float bank = a.a + (g2.g - .5) * .24 + edge * .45; c = mix(c, mix(vec3(.40,.32,.185), vec3(.56,.48,.32), smoothstep(.45, .7, g1.b)) * (.75 + .5 * g1.g), cut(bank + .12, w) * (1. - snow * .4)); c *= mix(1., .48, smoothstep(.36, .5, bank)); N = normalize(N + vec3(fall.x, 0., fall.y) * .6); }
+        if (shore < -.5) {
+          float cliff = (1. - smoothstep(.72, .96, N.y)) * smoothstep(.05, .42, a.a);
+          c = mix(c, vec3(.27,.16,.08) * (.7 + g1.b * .5), cliff);
+          wet *= 1. - smoothstep(-.74, -.66, vP.y);
+        }
         float s = shade(vP, .005) * cover(vP) * hid; vec3 L = c * (sunCol * max(dot(N, sun), 0.) * s + amb(N) * mix(vec3(1.), vec3(1.30,1.02,.74), warmth) * (.82 + .18 * hid) * (1. - .30 * b.b)); L += (c * .9 + .02) * sunCol * s * pow(1. - max(dot(v, N), 0.), 4.) * gloss * (.35 + .9 * pow(max(dot(-v, sun), 0.), 3.));
-        if (wet > 0.) { float in_ = hollow.r + (a.a - .5) * .16; vec3 m = pool(vP, v, clamp(in_ / 1.5, 0., 1.), s, .17); float look_ = max(dot(v, vec3(0., 1., 0.)), .15), net = texture(grain, q * .33 + time * .03).g * texture(grain, q * .29 - time * .026).g, clear = exp(-in_ * 9. / (.35 + look_)) * (.35 + .65 * look_); vec3 floor_ = vec3(.30,.26,.15) * (.7 + .5 * g1.g) * (sunCol * s * (.45 + 1.5 * smoothstep(.26, .42, net)) * .6 + skyAmb * .6) * vec3(.75,1.,.92); m = mix(m, floor_, clear); float line = in_ + (texture(grain, q * .12 + time * .012).g - .5) * .05; m = mix(m, vec3(.85,.93,.92) * (sunCol * .35 * s + skyAmb * .7), smoothstep(.035, .012, abs(line - .03 - .012 * sin(time * 1.1 + g2.r * 20.))) * .42); L = mix(L, m, wet); }
+        if (wet > 0.) {
+          float in_ = hollow.r + (a.a - .5) * .16;
+          vec3 m = pool(vP, v, clamp(in_ / 1.5, 0., 1.), s, shore < -.5 ? .055 : .17);
+          vec3 foam = vec3(.85,.93,.92) * (sunCol * .35 * s + skyAmb * .7);
+          if (shore < -.5) {
+            float surf = a.a + (texture(grain, q * .12 + time * .01).g - .5) * .2;
+            m = mix(m, foam, (1. - smoothstep(.54, .94, surf)) * (.35 + .25 * sin(surf * 40. - time * 1.6)));
+          } else {
+            float look_ = max(dot(v, vec3(0., 1., 0.)), .15), net = texture(grain, q * .33 + time * .03).g * texture(grain, q * .29 - time * .026).g, clear = exp(-in_ * 9. / (.35 + look_)) * (.35 + .65 * look_);
+            vec3 floor_ = vec3(.30,.26,.15) * (.7 + .5 * g1.g) * (sunCol * s * (.45 + 1.5 * smoothstep(.26, .42, net)) * .6 + skyAmb * .6) * vec3(.75,1.,.92);
+            m = mix(m, floor_, clear);
+            float line = in_ + (texture(grain, q * .12 + time * .012).g - .5) * .05;
+            m = mix(m, foam, smoothstep(.035, .012, abs(line - .03 - .012 * sin(time * 1.1 + g2.r * 20.))) * .42);
+          }
+          L = mix(L, m, wet);
+        }
         o = vec4(film(air(L, vP)), 1.); }` };
 
     // Blades of grass in the rough, close to the camera. A few of them are flowers
@@ -176,7 +202,10 @@
     return { noise, fbm: (x, y, n = 4) => { let s = 0, a = 0.5; for (let i = 0; i < n; i++) { s += a * noise(x, y); x = x * 2.03 + 17; y = y * 2.03 - 9; a *= 0.5; } return s; }, ridge: (x, y, n = 5) => { let s = 0, a = 0.5, w = 1; for (let i = 0; i < n; i++) { let r = 1 - Math.abs(noise(x, y)); r *= r * w; w = clamp(r * 1.6); s += a * r; x = x * 2.07 + 31; y = y * 2.07 + 11; a *= 0.48; } return s; } };
   }
   // How far off the land starts, and how high its hills and peaks rise, in tiles
-  const BEYOND = { harbour: { gap: 15, hills: 1, peaks: 1 }, highland: { gap: 9, hills: 1.5, peaks: 1.25 }, dunes: { gap: 20, hills: 0.55, peaks: 0.5 }, azalea: { gap: 0, hills: 0.75, peaks: 0.55 } };
+  const BEYOND = {
+    harbour: { gap: 15, hills: 1, peaks: 1 }, highland: { gap: 9, hills: 1.5, peaks: 1.25 }, dunes: { gap: 20, hills: 0.55, peaks: 0.5 }, azalea: { gap: 0, hills: 0.75, peaks: 0.55 },
+    pacific: { gap: 52, hills: 0.6, peaks: 0.35 }, links: { gap: 0, hills: 0.25, peaks: 0.05 }, heron: { gap: 0, hills: 0.18, peaks: 0 }, pines: { gap: 0, hills: 0.55, peaks: 0.25 },
+  };
   /** Hills and mountains in a ring round a course that runs from (x0, y0) to (x1, y1), and where trees stand on them. */
   function beyond(site, [x0, y0, x1, y1], share) {
     const rnd = dice(77), { noise, fbm, ridge } = noises(rnd), B = BEYOND[site] || BEYOND.harbour, W = 288, H = 84, cx = (x0 + x1) / 2, cz = (y0 + y1) / 2, hx = (x1 - x0) / 2, hz = (y1 - y0) / 2, v = new Float32Array((W + 1) * (H + 1) * 6), dOf = (j) => (190 * Math.sinh((j / H) * 2.6)) / Math.sinh(2.6);
