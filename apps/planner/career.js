@@ -96,7 +96,8 @@
   /** Keeps the scorecard of a win: always the first of each cup, and the latest few. */
   function keepCard(s, entry, name, scores, foe) { s.cards.push({ ...(foe ? { foe: { name: foe.name, scores: [...foe.scores] } } : {}), ids: entry.holes.map((h) => h.id), names: entry.holes.map((h) => G.called(s, h)), m: s.month, c: entry.contest.id, who: name, holes: entry.holes.map((h) => s.holes.indexOf(h) + 1), pars: entry.holes.map((h) => G.rate(s, h).par), scores: [...scores], extra: entry.extra ? 1 : 0 }); if (s.cards.length > 24) { const i = s.cards.findIndex((q, n) => s.cards.findIndex((z) => z.c === q.c) < n); s.cards.splice(Math.max(0, i), 1); } }
   function adoptCareer(s) {
-    G.adoptAzalea?.(s); if (!Object.hasOwn(SITES, s.site || '')) s.site = 'harbour'; s.chapters = s.chapters || 0; for (const k of ['cards', 'alumni', 'fairLog']) if (!Array.isArray(s[k])) s[k] = []; s.total = Math.max(s.total || 0, s.holes.reduce((n, h) => n + h.played, 0)); s.heat.land = s.heat.land || Array(N * N).fill(0);
+    for (const a of G.TOUR) a.adopt(s);
+    if (!Object.hasOwn(SITES, s.site || '')) s.site = 'harbour'; s.chapters = s.chapters || 0; for (const k of ['cards', 'alumni', 'fairLog']) if (!Array.isArray(s[k])) s[k] = []; s.total = Math.max(s.total || 0, s.holes.reduce((n, h) => n + h.played, 0)); s.heat.land = s.heat.land || Array(N * N).fill(0);
     if (!Array.isArray(s.album)) { s.album = []; snap(s, s.month ? 'The museum opens' : 'Opening day'); }
   }
   Object.assign(G, { SITES, siteOf, settleSite, growLand, SISTER, sisterOff, foundSister, CHAPTERS, PRIZE, chapter, turnPage, slam, finished, KEEP, KEEPS, TURF, turfKeep, turfBy, turfOrder, outlook, relayDue, landed, picture, snap, keepCard, adoptCareer });

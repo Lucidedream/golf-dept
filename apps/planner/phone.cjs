@@ -211,6 +211,18 @@ async function check([name, w, h, insets, inApp]) {
     ok('Menu exits only after a successful save', exit); await press('[data-area="menu"]');
     await run("App.s.money = 54321; App.save(); globalThis.out = null; window.webkit = { messageHandlers: { bellwickExport: { postMessage: (j) => { out = j; } } } }; App.act('download'); delete window.webkit; 0"); ok('saves, and hands the app a file that opens again', await run("Object.values(localStorage).some((v) => v.includes('54321')) && !!G.receive(out)"));
 
+    const club = await run('globalThis.club = App.s; globalThis.free = club.sandbox; club.sandbox = true; club.site');
+    await press('[data-area="play"]'); await press('[data-tab="tour"]'); await shot('World Tour');
+    for (const [site, id, hole, yards] of [['pacific', 'P', 7, 106], ['heron', 'H', 17, 141], ['links', 'L', 11, 174], ['pines', 'W', 9, 175]]) {
+      await press(`[data-do="page:${site}"]`); await press('[data-do="tourday:0"]');
+      await press(`[data-do="tourhole:${id}:${hole - 1}"]`); await sleep(1200);
+      ok(`${site} practice uses the selected flag`, await run(`App.s.site === '${site}' && App.s.day === 0 && App.play.h.yards === ${yards}`));
+      await clear(`${site} ${hole}`, '3D'); await press('#quit');
+      ok(`leaving ${site} restores the club`, await run("App.s === club && !App.play && club.site") === club);
+      await press('[data-tab="tour"]');
+    }
+    await run('club.sandbox = free');
+
     // Playing
     const end = await run("document.querySelector('#hud').getBoundingClientRect().bottom - 4"); await run("App.act('play:' + App.s.holes[0].id)"); await sleep(1200);
     await clear('a hole', '3D');
@@ -226,7 +238,10 @@ async function check([name, w, h, insets, inApp]) {
     const hit = await run('[App.play.phase, App.play.power]'); ok('a full swing fits on the screen', hit[0] === 'fly' && Math.abs(hit[1] - 1) < 0.04, String(hit));
     for (let i = 0; i < 100 && (await run('App.play?.phase')) === 'fly'; i++) await sleep(100); await sleep(300);
     await run("(() => { const g = document.querySelector('#stage').getContext('webgl2').getExtension('WEBGL_lose_context'); globalThis.gpu = g; g.loseContext(); })()"); await sleep(400); const flat = await run("!document.body.classList.contains('solid') && !!App.play"); await run('gpu.restoreContext()'); await sleep(900); ok('the 3D view comes back after the phone takes it away', flat && (await run("document.body.classList.contains('solid') && !!App.deck")), String(flat)); await shot('again');
-    await run("document.querySelector('#quit').click(); [...document.querySelectorAll('#box button')].find((q) => /leave|quit|walk/i.test(q.textContent))?.click(); App.s.month += 2; App.s.played = {}; for (let y = 24; y < 58 && App.s.holes.length < 9; y += 5) for (let x = 6; x < 50; x += 14) G.addHole(App.s, [x, y], [x + 9, y]); App.s.rev++; 0"); await sleep(300); await run("for (const q of G.CONTESTS) { App.act('enter:' + q.id); if (App.play) break; }"); await sleep(1200); ok('a contest starts', await run('!!App.play?.entry')); await clear('a contest', '3D'); await press('#details'); await clear('a contest with its scores open', '3D'); await press('#details');
+    await run("document.querySelector('#quit').click(); [...document.querySelectorAll('#box button')].find((q) => /leave|quit|walk/i.test(q.textContent))?.click(); App.s.month = 2; App.s.played = {}; for (let y = 24; y < 58 && App.s.holes.length < 9; y += 5) for (let x = 6; x < 50; x += 14) G.addHole(App.s, [x, y], [x + 9, y]); App.s.rev++; 0"); await sleep(300);
+    ok('May invites us to Heron Marsh', await run("document.querySelector('#box').open && document.querySelector('#box').innerText.includes('Heron Marsh')"));
+    await press('=Maybe later');
+    await run("for (const q of G.CONTESTS) { App.act('enter:' + q.id); if (App.play) break; }"); await sleep(1200); ok('a contest starts', await run('!!App.play?.entry')); await clear('a contest', '3D'); await press('#details'); await clear('a contest with its scores open', '3D'); await press('#details');
     await press('#dim'); await sleep(500); await clear('a contest', 'map view'); await press('#hit'); ok('map view swings by touch', (await run('App.play.phase')) === 'power'); await shot('map');
   } catch (e) { ok(`stopped: ${e.message}`, false); await shot('stopped').catch(() => {}); }
   ok('nothing is fetched from outside', !b.outside.length, b.outside.join(' ')); ok('no errors', !b.errors.length, b.errors.join(' ')); await b.close(); return [lines, bad];
