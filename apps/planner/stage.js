@@ -161,7 +161,8 @@
     const spot = (x, y, z) => { const c = [0, 1, 3].map((r) => sight[r] * x + sight[4 + r] * y + sight[8 + r] * z + sight[12 + r]); return c[2] > 0 ? [(c[0] / c[2] * 0.5 + 0.5) * size[0], (0.5 - c[1] / c[2] * 0.5) * size[1], c[2]] : null; };
     function film(e, dt, ground) {
       const F = [Math.cos(e.angle), 0, Math.sin(e.angle)], R = [-F[2], 0, F[0]], K = e.scale, near = Math.pow(0.8, e.closer || 0), [bx, by] = e.from, wide = size[0] / size[1], tall = wide < 0.8 ? 1.5 : 1; let eye, at, pace = 5;
-      const behind = () => { const back = K * 4.5 * near * tall, p = [bx - F[0] * back + R[0] * K * 0.55, 0, by - F[2] * back + R[2] * K * 0.55]; p[1] = Math.max(ground(bx, by), ground(p[0], p[2])) + K * 2.15 * near * tall; const on = Math.min(e.far, K * 9), t = [bx + F[0] * on, 0, by + F[2] * on]; t[1] = lerp(ground(bx, by), ground(t[0], t[2]), 0.75) - K * 0.35; return [p, t]; };
+      const behind = () => { const back = K * 4.5 * near * tall, side = K * (e.putt && wide < 0.8 ? 0.15 : 0.55), p = [bx - F[0] * back + R[0] * side, 0, by - F[2] * back + R[2] * side]; // an upright phone has no room to stand aside on the green
+        p[1] = Math.max(ground(bx, by), ground(p[0], p[2])) + K * 2.15 * near * tall; const on = Math.min(e.far, K * 9), t = [bx + F[0] * on, 0, by + F[2] * on]; t[1] = lerp(ground(bx, by), ground(t[0], t[2]), 0.75) - K * 0.35; return [p, t]; };
       if (e.ball && e.shot) { // the ball is away: hold for a moment, then go after it
         const [x, y, z] = e.ball, g = ground(x, y) + z * 1, p = e.shot.path, a = p[0], b = p.at(-1), d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, U = [(b[0] - a[0]) / d, 0, (b[1] - a[1]) / d];
         if (e.putt) { [eye, at] = behind(); const k = clamp(Math.hypot(x - a[0], y - a[1]) / d, 0, 1) * Math.max(0, d - K * 3.5); eye = [eye[0] + U[0] * k, 0, eye[2] + U[2] * k]; eye[1] = ground(eye[0], eye[2]) + K * 1.9 * near * tall; at = [x + U[0] * K, g + K * 0.2, y + U[2] * K]; pace = 3.5; }
@@ -170,8 +171,8 @@
       } else [eye, at] = behind();
       if (!view.set || Math.hypot(...sub(view.eye, eye)) > (e.ball ? 99 : 14)) { view.eye = eye; view.at = at; view.set = true; } const k = 1 - Math.exp(-dt * pace); view.eye = view.eye.map((n, i) => n + (eye[i] - n) * k); view.at = view.at.map((n, i) => n + (at[i] - n) * Math.min(1, k * 1.25)); view.eye[1] = Math.max(view.eye[1], ground(view.eye[0], view.eye[2]) + 0.06);
       const t = Math.tan(0.44 * (wide < 0.8 ? 1.15 : 1)), n = 0.02, f = 140; proj = new Float32Array([1 / (t * wide), 0, 0, 0, 0, 1 / t, 0, 0, 0, 0, -(f + n) / (f - n), -1, 0, 0, -2 * f * n / (f - n), 0]); const place = look(view.eye, view.at); sight = times(proj, place);
-      // Slide the picture up when the panel at the bottom would cover the ball
-      const here = e.ball && !e.putt ? null : spot(bx, ground(bx, by), by), want = here && e.floor ? clamp((here[1] - e.floor) / size[1] * 2, 0, 0.55) : 0; view.up = (view.up || 0) + (want - (view.up || 0)) * (view.up === undefined ? 1 : 1 - Math.exp(-dt * 4)); proj[9] = -view.up; sight = times(proj, place); view.t = t; view.wide = wide;
+      // Slide the picture up when the panel at the bottom would cover the ball, and hold it there until the ball is away
+      const gone = e.ball && e.shot && !e.putt && e.at >= 16, [hx, hy] = e.ball && e.putt ? e.ball : e.from, here = gone ? null : spot(hx, ground(hx, hy), hy), want = here && e.floor ? clamp((here[1] - e.floor) / size[1] * 2, 0, 0.9) : 0; view.up = (view.up || 0) + (want - (view.up || 0)) * (view.up === undefined ? 1 : 1 - Math.exp(-dt * 4)); proj[9] = -view.up; sight = times(proj, place); view.t = t; view.wide = wide;
     }
 
     // ---- Flat things lying on the grass or hanging in the air

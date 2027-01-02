@@ -21,8 +21,14 @@ a shot less certain: it can come out long or short, drift off line, and lose its
 On the green, darts point downhill: pale is gentle, yellow is clear, red is steep.
 
 **Holes are played in 3D**, on the same land you built; running the club stays on the map. Drag to turn, or tap the small map, to
-aim. Then swing one of two ways: *Flick*, where you pull the ball back to the gold mark and flick up straight, or *Timing*, where you
+aim. Then swing one of two ways: *Flick*, where you pull the ball back to the gold mark and flick up straight (the lowest point of the pull sets the power, and a full swing always fits the screen), or *Timing*, where you
 tap three times. Pull past the top of the gauge and the ball can go anywhere. *Map view* goes back to the old way of playing.
+
+**On a phone** the layout comes from `phone.css`: drag to look around, tap *Build* for the tools, and swipe the office tabs sideways.
+
+**The iOS app** runs this folder as it is, so change the game here and not in the app. It relies on `App.save()`, on `bellwickExport` for
+saving a course as a file, and on the `club-app` class, which leaves room for its close button. The club saves itself once a minute,
+after changes, and when you leave the page.
 
 **Every April** the club is invited to the Azalea Invitational: 18 holes at Azalea Hollow, a tribute
 to golf’s most famous spring course, at its full 7,565 yards, with
@@ -59,7 +65,8 @@ for a private match, and each year ends with a front page and an awards evening.
 | `groundsart.js` | The grandstand, museum, golf school, guest rooms and building sites |
 | `stage.js` | The course, golfers and camera in 3D. It only draws: shots come from `ball.js` |
 | `draw.js` | Ground textures, seasons, the scene from four sides, the map and heatmaps |
-| `app.js` | Mouse, keys, panels, saving and the swing meter |
+| `phone.css` | The layout on phones and in the iOS app, clear of the notch and the home indicator |
+| `app.js` | Mouse, touch, keys, panels, saving and the swing meter |
 | `test.cjs` | Rule checks that need no browser: `node test.cjs`, or `node test.cjs 1/4` for the first quarter |
 
 Guests, contest rivals and you all use the same ball physics. A tile is 30 yards, and a

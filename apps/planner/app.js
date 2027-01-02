@@ -716,8 +716,8 @@
   }
   /** Everything that lies over the 3D picture: distances, calls, the gauge and the map from above. */
   function overlay(q) {
-    const tags = []; if (time - measured > 0.2 || measured > time) { measured = time; floor = play.bot || $('#swing').hidden ? 0 : $('#swing').getBoundingClientRect().top - 26; }
-    const mark = (x, y, up, text, kind = '') => { const p = deck.spot(x, deck.ground(x, y) + up, y); if (p && p[0] > -40 && p[0] < innerWidth + 40 && p[1] > 0) tags.push(`<b class="${kind}" style="left:${Math.round(p[0])}px;top:${Math.round(p[1])}px">${text}</b>`); };
+    $('#pad').style.setProperty('--pull', `${pull ? Math.round(pull.now * pull.reach) : 0}px`); const tags = []; if (time - measured > 0.2 || measured > time) { measured = time; floor = play.bot || $('#swing').hidden ? 0 : $('#swing').getBoundingClientRect().top - 26; }
+    const mark = (x, y, up, text, kind = '') => { const p = deck.spot(x, deck.ground(x, y) + up, y); if (p && p[0] > -40 && p[0] < innerWidth + 40 && p[1] > 0) tags.push(`<b class="${kind}" style="left:${Math.round(p[0])}px;top:${Math.max(30, Math.round(p[1]))}px">${text}</b>`); };
     const gap = span(play.from, q.cup), d = Math.hypot(q.cup[0] - deck.view.eye[0], q.cup[1] - deck.view.eye[2]); if (!q.shot) mark(...q.cup, Math.max(q.scale * 1.45, d * 0.062) * 1.12, q.putt ? feet(gap) : yards(gap), 'pin'); for (const l of q.labels || []) if (!l.big) mark(l.at[0], l.at[1], 0.1, l.text);
     const html = tags.join(''); if (html !== overlay.was) $('#tags').innerHTML = overlay.was = html;
     $('#wind svg').style.transform = `rotate(${Math.atan2(play.wind[1], play.wind[0]) - play.angle - Math.PI / 2}rad)`; // from where you stand: up is away from you
@@ -727,24 +727,25 @@
   }
   /** One finished swing, however it was made: on the meter, with a flick, or one day from a watch. power: 1 is a full swing. miss: -1 left to 1 right. */
   function hit(power, miss) { if (!play || play.bot || box.open || !['aim', 'pull', 'strike'].includes(play.phase)) return false; play.power = Math.max(0.02, Math.min(1.12, power)); if (play.power > 1) miss += (Math.random() - 0.5) * (play.power - 1) * 9; swing(Math.max(-1, Math.min(1, miss))); return true; }
-  const reachOf = () => Math.min(230, innerHeight * 0.3);
-  function pulling(e) {
-    if (!pull) return;
-    const now = performance.now(), dy = e.clientY - pull.y, n = Math.max(0, Math.min(1.1, dy / pull.reach));
-    pull.now = n;
-    pull.trail.push([now, e.clientX, e.clientY, phone.matches ? n : play.needle]);
-    while (pull.trail.length > 2 && now - pull.trail[0][0] > 160) pull.trail.shift();
-    const low = pull.trail.reduce((a, b) => (b[2] > a[2] ? b : a)), rise = low[2] - e.clientY, took = Math.max(1, now - low[0]); if (rise > 26 && rise / took > 0.55 && low[3] > 0.03) { const slant = (e.clientX - low[1]) / rise, miss = Math.abs(slant) < 0.12 * room() ? 0 : Math.max(-1, Math.min(1, (slant * 1.5) / room())); pull = null; hit(low[3], miss); }
+  /** How far down a full swing is, in pixels. There must be room for it, and a little over, between the finger and the bottom of the screen, or the home indicator on a phone. */
+  const reachOf = (y) => { const r = $('#pad').getBoundingClientRect(), end = phone.matches ? $('#hud').getBoundingClientRect().bottom - 4 : innerHeight - 16, room = (from) => (end - from) / 1.1; return Math.max(50, Math.min(230, room(r.top + r.height / 2), room(y))); };
+  /** A gap in the trail is a finger at rest, unless it was already on its way up: then the picture only stuttered. */
+  const rested = (trail, i, still) => { const gap = trail[i + 1][0] - trail[i][0]; if (gap <= 70) return false; if (gap > 200) return true; let k = i; while (k > 0 && trail[i][0] - trail[k][0] < 40) k--; return (trail[k][2] - trail[i][2]) / Math.max(8, trail[i][0] - trail[k][0]) < still * 4; };
+  /** The flick is the last stroke up without a stop. Walk back to where it began: that lowest point is the backswing, however fast it was made. */
+  function stroke(trail, still) {
+    const end = trail.at(-1); let low = end, j = trail.length - 1;
+    for (let i = j; i >= 0; i--) { if (trail[i][2] > low[2]) low = trail[i]; if (i < trail.length - 1 && rested(trail, i, still)) break; while (j > i && trail[j - 1][0] - trail[i][0] >= 50) j--; const q = trail[j], t = q[0] - trail[i][0]; if (t >= 50 && (trail[i][2] - q[2]) / t < still) break; }
+    let up = 0, took = 0; for (let i = trail.length - 1; i > 0 && trail[i] !== low && end[0] - trail[i][0] <= 90; i--) { up += trail[i - 1][2] - trail[i][2]; took += Math.min(32, trail[i][0] - trail[i - 1][0]); } // a long gap is a finger at rest, not a slow one
+    return { low, rise: low[2] - end[2], side: end[1] - low[1], speed: up / Math.max(8, took) };
   }
-  $('#pad').addEventListener('pointerdown', (e) => {
-    if (!play || play.bot || play.phase !== 'aim' || box.open) return;
-    $('#pad').setPointerCapture(e.pointerId);
-    // Leave enough room to reach the top of the gauge above the home indicator.
-    const reach = phone.matches ? Math.min(reachOf(), ($('#hud').getBoundingClientRect().bottom - e.clientY) / 1.15) : reachOf();
-    pull = { y: e.clientY, reach, now: 0, trail: [[performance.now(), e.clientX, e.clientY, 0]] };
-    play.phase = 'pull'; play.needle = 0; hud();
-  });
-  $('#pad').addEventListener('pointermove', pulling); for (const k of ['pointerup', 'pointercancel']) $('#pad').addEventListener(k, () => { if (pull) { pull = null; if (play?.phase === 'pull') { play.phase = 'aim'; play.needle = 0; hud(); } } });
+  function pulling(e) {
+    if (!pull) return; const all = e.getCoalescedEvents?.() || [], up = e.type === 'pointerup'; // every point the finger passed through, not one a frame
+    for (const q of all.length ? all : [e]) { const last = pull.trail.at(-1); pull.trail.push([Math.max(last[0], q.timeStamp || e.timeStamp), up ? last[1] : q.clientX, up ? last[2] : q.clientY]); } while (pull.trail.length > 2 && e.timeStamp - pull.trail[1][0] > 700) pull.trail.shift();
+    const putt = G.CLUBS[play.club].putt, powerAt = (y) => Math.max(0, Math.min(1.1, (y - pull.y) / pull.reach)), { low, rise, side, speed } = stroke(pull.trail, putt ? 0.03 : 0.1), power = powerAt(low[2]); pull.now = powerAt(pull.trail.at(-1)[2]);
+    if (power > 0.02 && rise > (putt ? (up ? 6 : 14) : up ? 14 : 26) && speed > (putt ? (up ? 0.06 : 0.12) : 0.45)) { const slant = (putt ? Math.sign(side) * Math.max(0, Math.abs(side) - 2) : side) / rise, miss = Math.abs(slant) < 0.12 * room() ? 0 : Math.max(-1, Math.min(1, (slant * 1.5) / room())); pull = null; hit(power, miss); }
+  }
+  $('#pad').addEventListener('pointerdown', (e) => { if (!play || play.bot || play.phase !== 'aim' || box.open) return; $('#pad').setPointerCapture(e.pointerId); pull = { y: e.clientY, now: 0, reach: reachOf(e.clientY), trail: [[e.timeStamp, e.clientX, e.clientY]] }; play.phase = 'pull'; play.needle = 0; hud(); });
+  $('#pad').addEventListener('pointermove', pulling); for (const k of ['pointerup', 'pointercancel']) $('#pad').addEventListener(k, (e) => { if (k === 'pointerup') pulling(e); if (pull) { pull = null; if (play?.phase === 'pull') { play.phase = 'aim'; play.needle = 0; hud(); } } });
   glass.addEventListener('pointerdown', (e) => { if (!play || play.bot || e.button !== 0) return; if (play.phase !== 'aim') return tap(); glass.setPointerCapture(e.pointerId); turnBy = { x: e.clientX, y: e.clientY, angle: play.angle, far: play.far, way: '' }; });
   glass.addEventListener('pointermove', (e) => { const t = turnBy; if (!t || play?.phase !== 'aim') return; const dx = e.clientX - t.x, dy = e.clientY - t.y, putt = lieOf() === 'green'; if (!t.way) { if (Math.hypot(dx, dy) < 7) return; t.way = Math.abs(dx) > Math.abs(dy) ? 'turn' : 'far'; } if (t.way === 'turn') play.angle = t.angle + dx * (putt ? 0.0012 : 0.002); else play.far = Math.max(0.1, Math.min(12, t.far - dy * (putt ? 0.006 : 0.018))); choose(); });
   for (const k of ['pointerup', 'pointercancel']) glass.addEventListener(k, () => { const t = turnBy; turnBy = null; if (k === 'pointerup' && t && !t.way && how === 'tap') tap(); });
@@ -779,7 +780,7 @@
     const c = G.CLUBS[play.club], [wx, wy] = play.wind, [a, b] = heading(wx, wy), mph = Math.round(Math.hypot(wx, wy)); $('#club').textContent = c.name; $('#reach').textContent = `Aim ${dist(Math.min(play.far, play.max))} · full swing ${dist(play.max)}${Math.abs(play.climb) > 0.1 ? ` · plays ${dist(Math.max(0, Math.min(play.far, play.max) + play.climb))} ${play.climb > 0 ? 'uphill' : 'downhill'}` : ''}`; { const soil = G.sky(s).soil, air = G.flight(c, play.need, lie, bent()), roll = Math.max(0, G.reach(c, play.need, lie, play.land, soil, bent()) - air); $('#flight').textContent = c.putt ? '' : `Lands about ${yards(air)} out, then rolls ${Math.round(roll * G.per(play.h))}`; const g = G.grip(lie, c); if (g) $('#flight').textContent = `${lie === 'bunker' ? 'Sand' : G.TREES.has(lie) ? 'Under the trees' : KINDS[lie].name}: give or take ${yards(Math.min(play.far, play.max) * g.far)}${bent() ? `, and a ${G.SHAPES[bent()].name.toLowerCase()} may not turn` : ''}`; } const way = bent(), mine = G.natural(s.you); for (const q of document.querySelectorAll('#shapes button')) { const n = +q.dataset.shape; q.className = n === way ? 'on' : ''; q.disabled = play.phase !== 'aim' || (!!n && !G.bends(c)); q.title = `${G.SHAPES[n].does}${n ? n === mine ? `. Comes naturally to ${GUESTS[s.you].name}` : '. Needs a cleaner strike' : ''}`; } $('#shapes').hidden = !!c.putt; $('#sweet').style.left = `${12 - 3 * room()}%`; $('#sweet').style.width = `${6 * room()}%`;
     if (!solid()) $('#wind svg').style.transform = `rotate(${Math.atan2(b, a)}rad)`; $('#wind svg').style.opacity = mph ? 1 : 0.2; $('#wind b').textContent = `${mph} mph`;
     $('#want').style.left = `${12 + 86 * play.need}%`; $('#less').disabled = play.phase !== 'aim' || play.club === 0; $('#more').disabled = play.phase !== 'aim' || play.club === G.PUTTER;
-    const d3 = solid(); $('#dim').textContent = d3 ? 'Map view' : '3D view'; $('#dim').hidden = play.phase === 'fly' || play.phase === 'done' || deck === false; $('#pad').hidden = how !== 'flick' || !!play.bot; $('#gauge').hidden = !!play.bot; $('#ways').hidden = !!play.bot || play.phase !== 'aim'; for (const b of document.querySelectorAll('[data-way]')) b.classList.toggle('on', b.dataset.way === how);
+    const d3 = solid(); $('#dim').textContent = d3 ? 'Map view' : '3D view'; $('#dim').hidden = play.phase === 'fly' || play.phase === 'done' || deck === false; $('#pad').hidden = how !== 'flick' || !!play.bot; $('#pad').classList.toggle('held', play.phase === 'pull'); $('#pad span').innerHTML = play.phase === 'pull' ? 'Flick up' : 'Pull back,<br>flick up'; $('#swing').classList.toggle('away', d3 && ['pull', 'fly'].includes(play.phase)); $('#gauge').hidden = !!play.bot; $('#ways').hidden = !!play.bot || play.phase !== 'aim'; for (const b of document.querySelectorAll('[data-way]')) b.classList.toggle('on', b.dataset.way === how);
     $('#ask').textContent = d3 && play.phase === 'pull' ? 'Match the gold mark, then flick up straight.' : d3 && play.phase === 'aim' && !play.stop ? (how === 'flick' ? 'Drag to aim. Pull the ball back, then flick up.' : 'Drag to aim. Tap to start the swing.') : d3 && play.phase === 'strike' ? 'Tap as it reaches the red mark.' : d3 && play.phase === 'power' ? 'Tap at the gold mark.' : { aim: lie === 'green' ? 'Aim with the mouse. Darts run downhill: red is steep. Click to start.' : play.stop ? `The ${KINDS[play.stop[0]].name.toLowerCase()} ${/[^s]s$/.test(KINDS[play.stop[0]].name) ? 'are' : 'is'} in the way.${play.stop[1].length ? ` ${play.stop[1][0] === 'straight' ? 'A straight shot misses it.' : `A ${play.stop[1][0]} gets round it.`}` : ''}` : way ? `${G.SHAPES[way].does}. The ring is still where it finishes.` : 'Aim with the mouse, then click to start the swing.', power: 'Click at the gold mark for the right power.', strike: 'Click on the red mark to hit it straight.', fly: '', done: '' }[play.phase];
     $('#clubs').style.opacity = play.phase === 'aim' ? 1 : 0.5; $('#quit').hidden = play.phase === 'fly' || play.phase === 'done';
     if (phone.matches) {
@@ -899,7 +900,7 @@
       if (play.phase === 'aim') return b.mode === 'coach' && lieOf() !== 'green' ? desk() : windUp();
       if (play.duel) return nextUp(); if (play.extra) return duel(); if (play.n < play.holes.length - 1) { play.n++; return teeOff(); } return wrap();
     }
-    if (play.phase === 'pull' && pull) play.needle = Math.max(0, pull.now + Math.sin(time * 5.5) * 0.022 * Math.min(1, pull.now * 3)); // nobody can hold a club quite still
+    if (play.phase === 'pull' && pull) play.needle = pull.now;
     const pace = G.CLUBS[play.club].putt ? 0.72 : 0.95;
     if (play.phase === 'power') { play.needle += (play.up ? 1 : -1) * dt * pace; if (play.needle >= 1) { play.needle = 1; play.up = false; } if (play.needle <= 0 && !play.up) { play.phase = 'aim'; play.needle = 0; hud(); } }
     else if (play.phase === 'strike') { play.needle -= dt * pace; if (play.needle <= -0.13) swing(-0.9); }
