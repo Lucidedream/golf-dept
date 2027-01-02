@@ -467,11 +467,12 @@
     },
     menu: () => `<h2>Menu</h2>${window.webkit?.messageHandlers?.bellwickExit ? `<div class="row"><div><b>Return to Clubhouse</b><small>Save course ${slot + 1} and leave Bellwick.</small></div>${button('exit', 'Exit')}</div>` : ''}
       <h3>Settings</h3><div class="row"><div><b>Sound</b></div>${button('sound', sound ? 'Turn off' : 'Turn on')}</div>
+      <div class="row"><div><b>Timing swing</b><small>Use three taps instead of pulling back and flicking the ball.</small></div>${button('timing', how === 'tap' ? 'Turn off' : 'Turn on')}</div>
       <div class="row"><div><b>Developer speeds</b><small>Add 3x and 8x to the time controls.</small></div>${button('devspeed', developerSpeeds ? 'Turn off' : 'Turn on')}</div>
       <div class="row"><div><b>Free build</b><small>Everything unlocked, no costs, all land. Turning it off keeps the land and unlocks.</small></div>${button('sandbox', s.sandbox ? 'Turn off' : 'Turn on')}</div><div class="row"><div><b>Start again</b><small>Deletes course ${slot + 1}.</small></div>${button('fresh', 'New course')}</div>
       <h3>Your courses</h3>${[0, 1, 2].map((n) => { const q = n === slot ? s : G.restore(read(slotKey(n)) || ''); return `<div class="row"><div><b>Course ${n + 1}</b><small>${q ? `${G.siteOf(q).name} · ${q.holes.length} hole${q.holes.length > 1 ? 's' : ''} · ${'★'.repeat(q.rank) || 'no stars'} · year ${Math.floor(q.month / 12) + 1}` : 'Empty'}</small></div>${n === slot ? '<small>Open now</small>' : button(`slot:${n}`, q ? 'Open' : 'Start here', 'go')}</div>`; }).join('')}<div class="row"><div><b>Found a sister club</b><small>A new club in another place, paid for by this one: ${gold(G.SISTER.money)} G and ${G.hearts(G.SISTER.hearts)}</small></div>${button('sister', s.rank < 5 ? 'Needs ★★★★★' : 'Choose a place', 'go', s.sandbox ? 'Turn off free build first' : G.sisterOff(s))}</div><div class="row"><div><b>Share</b><small>Save this course as a file, or open one from a friend.</small></div><div style="flex:none;display:grid;gap:4px">${button('download', 'Save file')}${button('upload', 'Open file')}</div></div>
       <h3>Landscaping</h3><p>Draw a preview with a Course or Nature tool. Choose Brush to change the shape. Gold plus signs show extra tiles included in the price. Erase edits the preview. Build pays for it, Cancel discards it.</p>
-      ${phone.matches || touch ? '<h3>Touch controls</h3><p>Drag to look around. Pinch to zoom, or use + and −. Swipe the building tools sideways for more. Tap Done to put a tool down.</p><p>While you build, one finger draws and two fingers move the map. For a hole, a shop or furniture, tap a spot to see what it costs and changes, then tap it again or press the button. Hold a button to read what it does.</p><p>In 3D, drag to aim, then pull the ball back to the gold mark and flick up. For Timing, tap to start, then tap at the gold mark for power and the red mark for accuracy. In Map view, tap Swing to start.</p><p>Your courses save automatically on this device.</p>' :
+      ${phone.matches || touch ? '<h3>Touch controls</h3><p>Drag to look around. Pinch to zoom, or use + and −. Swipe the building tools sideways for more. Tap Done to put a tool down.</p><p>While you build, one finger draws and two fingers move the map. For a hole, a shop or furniture, tap a spot to see what it costs and changes, then tap it again or press the button. Hold a button to read what it does.</p><p>Drag to aim, then pull the ball back to the gold mark and flick up. Tap the centre club to see the whole bag. With Timing on, tap to start, then tap at the gold mark for power and the red mark for accuracy.</p><p>Your courses save automatically on this device.</p>' :
       '<h3>Keys</h3><p>Space pauses. 1 and 2 set the speed. Developer speeds also enable 3 and 8. WASD moves the view. Right-drag moves it while you build. Hold Shift and drag to preview a square area.</p><p>Playing golf: 1 to 5 choose a club, or A and D for the next one. V looks around, G shows the green, and H colours its slopes. Q and E walk round the course. M shows the map. R turns furniture and copies. Ctrl+Z undoes building. Esc puts a tool down.</p><p>The course saves itself in this browser.</p>'}`,
     /** A building beside the drive, and who is using it. */
     place() {
@@ -577,6 +578,7 @@
       if (r.ok && name === 'enter') return beginRound(r.holes, r);
     } else if (name === 'sandbox') sandbox(!s.sandbox);
     else if (name === 'sound') { sound = !sound; write(`${SAVE}-sound`, sound ? 'on' : 'off'); }
+    else if (name === 'timing') { how = how === 'tap' ? 'flick' : 'tap'; write(`${SAVE}-swing`, how); }
     else if (name === 'devspeed') {
       developerSpeeds = !developerSpeeds;
       write(`${SAVE}-developer-speeds`, developerSpeeds ? 'on' : 'off');
@@ -872,7 +874,7 @@
   let closer = 0; // how much nearer or further than usual you like to watch
   function zoom(by) { if (!play || play.fete || play.after) return; if (eyes) { eyes.far = Math.max(0.35, Math.min(1.8, eyes.far * 0.85 ** by)); return; } if (solid()) { closer = Math.max(-3, Math.min(4, closer + by)); return; } const was = want.z; closer += by; frame(); if (want.z === was) closer -= by; }
   // ---- Playing in 3D. The stage only draws: every shot still comes from the same rules as on the map
-  const glass = $('#stage'); let deck = null, deep = read(`${SAVE}-flat`) !== 'on', how = read(`${SAVE}-swing`) === 'tap' ? 'tap' : 'flick', pull = null, turnBy = null, overAt = null, floor = 0, measured = -1, lastCheer = '';
+  const glass = $('#stage'); let deck = null, deep = read(`${SAVE}-flat`) !== 'on', how = read(`${SAVE}-swing`) === 'tap' ? 'tap' : 'flick', pull = null, turnBy = null, overAt = null, floor = 0, cardBottom = 0, measured = -1, lastCheer = '';
   // A phone may take the graphics away while the game is in the background. Play goes on on the map until they are back.
   let lost = false; const regain = (gone) => { lost = gone; if (!gone) deck = null; if (play?.phase === 'pull') { pull = null; play.phase = 'aim'; play.needle = 0; } if (play) hud(); };
   glass.addEventListener('webglcontextlost', (e) => { e.preventDefault(); regain(true); }); glass.addEventListener('webglcontextrestored', () => regain(false));
@@ -920,11 +922,17 @@
     q.swing = putt ? puttSwing() : ['power', 'pull', 'strike'].includes(play.phase) ? Math.max(0, play.needle) * 2.2 : play.phase === 'wind' ? 1.76 * (1 - Math.max(0, play.hold) / 0.45) : play.phase === 'fly' ? (play.at < 0 ? (play.power || 0.8) * 2.2 * wind : -Math.min(2.2, play.at * 0.3)) : 0;
     // The same swing in more detail: how far up, how far down again, and how long since the strike
     { const h = Math.max(0, play.hold || 0), t = play.phase, power = play.power || 0.8; q.full = ['power', 'pull', 'strike'].includes(t) ? { back: Math.max(0, play.needle) } : t === 'wind' ? { back: 0.95 * Math.min(1, (0.45 - h) / 0.28), down: Math.max(0, 1 - h / 0.15) } : t === 'fly' ? (play.at < 0 ? { back: power, down: Math.min(1, 1 + play.at / 6) } : { after: play.at / 30, power: play.bot ? 1 : power }) : {}; }
+    q.cardBottom = cardBottom;
     q.mood = play.phase === 'done' ? (play.feat <= G.rate(s, play.h).par ? 'cheer' : 'sad') : ''; return q;
   }
   /** Everything that lies over the 3D picture: distances, calls, the gauge and the map from above. */
   function overlay(q, map) {
-    $('#pad').style.setProperty('--pull', `${pull ? Math.round(pull.now * pull.reach) : 0}px`); const tags = []; if (time - measured > 0.2 || measured > time) { measured = time; floor = play.bot || $('#swing').hidden ? 0 : $('#swing').getBoundingClientRect().top - 26; }
+    const tags = [];
+    if (time - measured > 0.2 || measured > time) {
+      measured = time;
+      floor = play.bot ? 0 : (phone.matches ? $('#hud').getBoundingClientRect().bottom : innerHeight) - 80;
+      cardBottom = $('#card').getBoundingClientRect().bottom;
+    }
     const mark = (x, y, up, text, kind = '') => { const p = deck.spot(x, deck.ground(x, y) + up, y); if (p && p[0] > -40 && p[0] < innerWidth + 40 && p[1] > 0) tags.push(`<b class="${kind}" style="left:${Math.round(p[0])}px;top:${Math.max(30, Math.round(p[1]))}px">${text}</b>`); };
     const gap = span(play.from, q.cup); if (!q.shot) mark(...q.cup, deck.view.pinHeight * 1.12, q.putt ? feet(gap) : yards(gap), 'pin'); for (const l of q.labels || []) if (!l.big) mark(l.at[0], l.at[1], 0.1, l.text);
     const html = tags.join(''); if (html !== overlay.was) $('#tags').innerHTML = overlay.was = html;
@@ -961,7 +969,7 @@
     const whole = putt || up || rise > Math.max(40, (low[2] - pull.y) * 0.75) || pull.trail.at(-1)[0] - low[0] > 170; // wait for the whole flick: its speed and its slant are what shape the shot
     if (whole && power > 0.02 && rise > (putt ? (up ? 6 : 14) : up ? 14 : 26) && speed > (putt ? (up ? 0.06 : 0.12) : 0.45)) { const slant = (Math.sign(side) * Math.max(0, Math.abs(side) - 2)) / rise, trail = pull.trail, reach = pull.reach; pull = null; if (putt) hit(power, Math.abs(slant) < 0.12 ? 0 : slant * 1.5); else hit(power, curlOf(side, rise), tempo(trail, low, reach)); }
   }
-  $('#pad').addEventListener('pointerdown', (e) => { if (!play || play.bot || play.phase !== 'aim' || box.open) return; $('#pad').setPointerCapture(e.pointerId); pull = { x: e.clientX, y: e.clientY, now: 0, reach: reachOf(e.clientY), trail: [[e.timeStamp, e.clientX, e.clientY]] }; play.phase = 'pull'; play.needle = 0; hud(); });
+  $('#pad').addEventListener('pointerdown', (e) => { if (how !== 'flick' || !play || play.bot || play.phase !== 'aim' || box.open) return; $('#pad').setPointerCapture(e.pointerId); pull = { x: e.clientX, y: e.clientY, now: 0, reach: reachOf(e.clientY), trail: [[e.timeStamp, e.clientX, e.clientY]] }; play.phase = 'pull'; play.needle = 0; hud(); });
   $('#pad').addEventListener('pointermove', pulling); for (const k of ['pointerup', 'pointercancel']) $('#pad').addEventListener(k, (e) => { if (k === 'pointerup') pulling(e); if (pull) { pull = null; if (play?.phase === 'pull') { play.phase = 'aim'; play.needle = 0; play.curl = 0; hud(); } } });
   // ---- Looking about before a shot: from where you stand, or round the green. It changes nothing but the view
   let eyes = null, heat = read(`${SAVE}-slopes`) !== 'off';
@@ -1001,7 +1009,7 @@
   function hud() {
     const field = play?.range; $('#range').hidden = !field; if (!field) $('#spread').hidden = true;
     $('#card').hidden = $('#wind').hidden = !!play?.fete; $('#swing').hidden = !!play && (!!play.bot || !!play.fete); board(); desk();
-    if (!play) return; if (play.fete) { $('#quit').hidden = true; return; }
+    if (!play) return; if (play.fete) { $('#quit').hidden = $('#pad').hidden = true; return; }
     const r = G.rate(s, play.h), lie = lieOf(), gap = span(play.from, mid(play.h.cup)), total = play.scores.reduce((a, b) => a + b, 0), dist = (d) => (lie === 'green' ? feet(d) : yards(d));
     const c0 = play.range; if (c0) ranging(); $('#quit').textContent = c0 ? 'Leave the range' : play.duel ? 'Leave the playoff' : 'Leave hole'; if (c0) $('#card').innerHTML = `<small>Practice range</small><b>${c0.drill ? c0.drill.name : 'Free practice'}</b>${c0.drill ? c0.drill.text : `${dist(gap)} to the flag · ${c0.shots.length} ball${c0.shots.length === 1 ? '' : 's'} hit`}`; else $('#card').innerHTML = `<small>${play.entry ? play.entry.contest.title || play.entry.contest.name : play.duel ? play.duel.name : away ? 'Azalea Hollow practice' : 'Casual round'}${play.holes.length > 1 ? ` · ${play.n + 1} of ${play.holes.length}` : ''}</small><b>${G.called(s, play.h)}, par ${r.par}</b>Stroke ${play.strokes + (play.phase === 'fly' || play.phase === 'done' ? 0 : 1)} · ${dist(gap)} to the flag<br>Lie: ${KINDS[lie].name} · ${G.sky(s).name.toLowerCase()}${play.scores.length ? `<br>Total ${total}` : ''}${s.away && !play.strokes && play.phase !== 'fly' ? `<br><i>${G.AZALEA.HOLES[play.h.id - 1].about}</i>` : ''}${!play.strokes && play.phase !== 'fly' && (play.duel ? G.told(s, play.h) : play.h.tales || []).length ? ((q) => `<br><i class="brass">${q[1]}, ${monthOf(q[0])}</i>`)((play.duel ? G.told(s, play.h) : play.h.tales).at(-1)) : ''}${play.h.swirl ? '<br><i class="brass">Swirling wind: it may turn while the ball is in the air</i>' : ''}${(() => { const t = s.sidehill && play.phase !== 'fly' ? G.lean(s, play.from, play.angle) : 0; return Math.abs(t) > 0.02 ? `<br><i class="brass">The ground tips ${t > 0 ? 'left' : 'right'}: aim a little ${t > 0 ? 'right' : 'left'}</i>` : ''; })()}`;
     clearCard();
@@ -1017,27 +1025,42 @@
     $('#sweet').style.left = '9%'; $('#sweet').style.width = '6%'; $('#eyes').hidden = !solid() || !!play.bot || play.phase !== 'aim'; $('#heat').hidden = lie !== 'green' && eyes?.at !== 'green'; $('#heat').classList.toggle('on', heat); $('#gaze').hidden = !eyes; for (const b of document.querySelectorAll('[data-gaze]')) b.classList.toggle('on', b.dataset.gaze === eyes?.at);
     if (!solid()) $('#wind svg').style.transform = `rotate(${Math.atan2(b, a)}rad)`; $('#wind svg').style.opacity = mph ? 1 : 0.2; $('#wind b').textContent = `${mph} mph`;
     $('#want').style.left = `${12 + 86 * play.need}%`;
-    const d3 = solid(); $('#dim').textContent = d3 ? 'Map view' : '3D view'; $('#dim').hidden = play.phase === 'fly' || play.phase === 'done' || deck === false; $('#pad').hidden = how !== 'flick' || !!play.bot; $('#pad').classList.toggle('held', play.phase === 'pull'); $('#pad span').innerHTML = play.phase === 'pull' ? 'Flick up' : 'Pull back,<br>flick up'; $('#swing').classList.toggle('away', d3 && ['pull', 'fly'].includes(play.phase)); $('#gauge').hidden = !!play.bot; for (const q of ['#pad', '#gauge']) $(q).classList.toggle('away', ['fly', 'done'].includes(play.phase)); $('#ways').hidden = !!play.bot || play.phase !== 'aim'; for (const b of document.querySelectorAll('[data-way]')) b.classList.toggle('on', b.dataset.way === how);
-    const puttHint = showSlope ? 'Drag to aim. Blue is low, red is high.' : 'Drag to aim. Flick straight up to putt.';
-    $('#ask').textContent = d3 && play.phase === 'pull' ? (c.putt ? 'Match the gold mark, then push gently upwards.' : play.curl ? `This will bend to the ${play.curl > 0 ? 'right' : 'left'}.` : 'Flick up: fast for spin, slow to let it run.') : d3 && play.phase === 'aim' && !play.stop ? (how === 'flick' ? (c.putt ? puttHint : 'Drag to aim. Flick at a slant to bend the ball.') : 'Drag to aim. Tap to start the swing.') : d3 && play.phase === 'strike' ? 'Tap as it reaches the red mark.' : d3 && play.phase === 'power' ? 'Tap at the gold mark.' : { aim: showSlope ? 'Aim with the mouse. Darts run downhill: red is steep. Click to start.' : play.stop ? `The ${KINDS[play.stop].name.toLowerCase()} ${/[^s]s$/.test(KINDS[play.stop].name) ? 'are' : 'is'} in the way. Aim to one side and bend it back.` : 'Aim with the mouse, then click to start the swing.', power: 'Click at the gold mark for the right power.', strike: c.putt ? 'Click on the red mark to hit it straight.' : 'Click on the red mark for straight. Early bends it right, late bends it left.', fly: '', done: '' }[play.phase];
-     $('#quit').hidden = play.phase === 'fly' || play.phase === 'done';
-    if (phone.matches || touch) {
-      $('#hit').textContent = { aim: 'Swing', power: 'Power', strike: 'Strike' }[play.phase] || 'Swing';
-      $('#hit').disabled = !['aim', 'power', 'strike'].includes(play.phase);
-      $('#details').textContent = play.range ? 'Range' : 'Scores';
-      if (!d3 && play.phase === 'aim' && !play.stop) $('#ask').textContent = showSlope ? 'Darts run downhill. Red is steep.' : 'Tap or drag to aim, then tap Swing.';
-      else $('#ask').textContent = words($('#ask').textContent).replace('Click', 'Tap');
-    }
+    const d3 = solid(), inFlight = play.phase === 'fly' || play.phase === 'done';
+    $('#dim').textContent = d3 ? 'Map view' : '3D view'; $('#dim').hidden = inFlight || deck === false;
+    $('#quit').hidden = inFlight;
+    $('#pad').hidden = how !== 'flick' || !!play.bot || inFlight;
+    $('#pad').classList.toggle('held', play.phase === 'pull');
+    $('#gauge').hidden = !!play.bot; $('#gauge').classList.toggle('away', inFlight);
+    $('#swing').classList.toggle('away', d3 && (play.phase === 'pull' || inFlight));
+    $('#hit').hidden = how !== 'tap' || d3;
+    $('#hit').textContent = { aim: 'Swing', power: 'Power', strike: 'Strike' }[play.phase] || 'Swing';
+    $('#hit').disabled = inFlight;
+    $('#details').textContent = play.range ? 'Range' : 'Scores';
+    const advice = play.stop ? `${KINDS[play.stop].name} in the way` : showSlope ? (d3 ? 'Blue is low, red is high.' : 'Darts run downhill. Red is steep.') : '';
+    $('#ask').textContent = play.phase === 'aim' && advice ? advice : how === 'tap' ? ({ aim: d3 ? 'Tap to swing' : 'Tap Swing to start', power: 'Tap at gold', strike: 'Tap at red' }[play.phase] || '') : '';
   }
   const HEADS = ['M6 15a5 4 0 1 0 10 0v-3H11z', 'M7 15.5a4 3 0 1 0 8.5 0V13H11z', 'M9 18.5l6.5-1V12h-2z', 'M7.5 18.5l8-.5V11l-2.5 1z', 'M6 18.5h10V15H6z'];
   /** The five clubs. The one the distance calls for is chosen for you, until you take another. */
   function bag(c) {
-    const now = play.club, off = play.phase !== 'aim', html = G.CLUBS.map((q, i) => `<button data-club="${i}" class="${i === now ? 'on' : ''}" ${off ? 'disabled' : ''} title="${q.putt ? 'Rolls the ball. For the green' : `${q.name}: ${q.least} to ${Math.round(q.carry / 10) * 10} yards through the air`}"><svg viewBox="0 0 22 22" aria-hidden="true"><path class="rod" d="M17 1L14.5 13"/><path d="${HEADS[i]}"/></svg>${q.name}</button>`).join(''); if (html !== bag.was) $('#bag').innerHTML = bag.was = html;
+    const now = play.club, off = play.phase !== 'aim', compact = solid(), count = G.CLUBS.length;
+    const clubs = compact ? [(now + count - 1) % count, now, (now + 1) % count] : G.CLUBS.map((_, i) => i);
+    $('#clubName').textContent = c.name;
+    $('#clubs').classList.toggle('putt', !!c.putt);
+    const html = clubs.map((i) => {
+      const q = G.CLUBS[i], current = i === now, label = compact && current ? `${q.name}: open club bag` : q.name;
+      return `<button data-club="${i}" class="${current ? 'on' : ''}" ${off ? 'disabled' : ''} aria-label="${label}" title="${label}"><svg viewBox="0 0 22 22" aria-hidden="true"><path class="rod" d="M17 1L14.5 13"/><path d="${HEADS[i]}"/></svg><span>${q.name}</span></button>`;
+    }).join('');
+    if (html !== bag.was) $('#bag').innerHTML = bag.was = html;
+  }
+  function pickClub(i) {
+    if (!solid() || play.club !== i) return take(i);
+    ask('Choose a club', `<p>${$('#reach').textContent}</p><p>${$('#flight').textContent}</p>`,
+      G.CLUBS.map((q, n) => [q.name, () => take(n), n === i ? 'go' : '']).concat([['Back', null]]));
   }
   function take(i) { if (!play || play.bot || play.fete || play.phase !== 'aim') return; play.club = Math.max(0, Math.min(G.PUTTER, i)); play.own = true; choose(); frame(); }
   const swap = (by) => play && take(play.club + by);
   function tap() {
-    if (play?.after) { if (play.after.t > 0.6) play.after.t = 99; return; } if (!play || box.open || play.bot || play.fete) return;
+    if (play?.after) { if (play.after.t > 0.6) play.after.t = 99; return; } if (how !== 'tap' || !play || box.open || play.bot || play.fete) return;
     if (play.phase === 'aim') { play.phase = 'power'; play.needle = 0; play.up = true; hud(); }
     else if (play.phase === 'power') { play.power = Math.max(0.02, play.needle); play.phase = 'strike'; hud(); }
     else if (play.phase === 'strike') swing(Math.abs(play.needle) < 0.03 ? 0 : Math.max(-1, Math.min(1, play.needle / 0.15)));
@@ -1162,7 +1185,9 @@
       const turn = (keys.has('arrowright') ? 1 : 0) - (keys.has('arrowleft') ? 1 : 0), push = (keys.has('arrowup') ? 1 : 0) - (keys.has('arrowdown') ? 1 : 0);
       if (turn || push) { play.angle += turn * dt * 0.5; play.far = Math.max(0.1, Math.min(12, play.far + push * dt * (lieOf() === 'green' ? 0.6 : 2.5))); choose(); }
     }
-    const n = play.phase === 'power' || play.phase === 'strike' ? play.needle : 0; $('#needle').style.left = `${12 + 86 * n}%`; $('#fill').style.width = `${86 * (play.phase === 'power' ? n : play.phase === 'strike' ? play.power : 0)}%`;
+    const back = play.phase === 'power' || play.phase === 'pull', n = back || play.phase === 'strike' ? play.needle : 0;
+    $('#needle').style.left = `${12 + 86 * n}%`; $('#fill').style.width = `${86 * (back ? n : play.phase === 'strike' ? play.power : 0)}%`;
+    $('#pad').style.setProperty('--pull', `${pull ? Math.round(pull.now * pull.reach) : 0}px`);
   }
   function playScene() {
     if (play.fete) { const f = play.fete, beat = Math.floor(time * 4); for (const p of f.people) if (p.cup !== undefined) p.pose = beat % 3 ? 'cheer1' : 'cheer2'; else if (p.fan !== undefined) p.pose = (beat + p.fan) % 3 ? 'idle' : 'cheer2'; return { time, people: f.people, balls: [], lines: [], rings: [], quiet: true, confetti: f.t, stage: f.at, fair: f.fair ?? null, night: f.gala, fireworks: f.gala ? f.t : undefined }; }
@@ -1319,7 +1344,7 @@
     else if (d.show) show(d.show); else if (d.big) bigBoard();
     else if (d.do) act(d.do); else if (d.tool) { setTool(d.tool); if (d.tool === 'undo') save(); } else if (d.unlock) offer(d.unlock); else if (d.group) { group = d.group; if (KINDS[tool] && KINDS[tool].group !== group) tool = 'look'; if (b.classList.contains('in')) { const [u, v] = App.toScreen(G.hallSize(s)[0] / 2, -G.hallSize(s)[1] / 2); if (u < 100 || v < 100 || u > innerWidth - 100 || v > innerHeight - 220) see(); } buildBar(); } else if (d.speed) setSpeed(+d.speed); else if (d.tab) { pick = null; tab = d.tab; panel(true); }
     else if (d.area) { const same = areaOf(pick?.type || tab) === d.area; pick = null; tab = same ? null : AREAS[d.area][0][0]; panel(true); }
-    else if (b.id === 'shut') { pick = null; tab = null; panel(true); } else if (d.club) take(+d.club); else if (b.id === 'look') gaze('ball'); else if (b.id === 'heat') slopes(); else if (d.gaze) { gaze(d.gaze === 'back' ? null : d.gaze); hud(); } else if (d.range) setRange(d.range); else if (d.zoom) zoom(+d.zoom); else if (d.way) { how = d.way; write(`${SAVE}-swing`, how); hud(); } else if (b.id === 'dim') { gaze(null); deep = !deep; write(`${SAVE}-flat`, deep ? 'off' : 'on'); if (deck) deck.cut(); frame(); cam.x = want.x; cam.y = want.y; hud(); } else if (b.id === 'quit') quit(); else if (b.id === 'spin') spin();
+    else if (b.id === 'shut') { pick = null; tab = null; panel(true); } else if (d.club) pickClub(+d.club); else if (b.id === 'look') gaze('ball'); else if (b.id === 'heat') slopes(); else if (d.gaze) { gaze(d.gaze === 'back' ? null : d.gaze); hud(); } else if (d.range) setRange(d.range); else if (d.zoom) zoom(+d.zoom); else if (b.id === 'dim') { gaze(null); deep = !deep; write(`${SAVE}-flat`, deep ? 'off' : 'on'); if (deck) deck.cut(); frame(); cam.x = want.x; cam.y = want.y; hud(); } else if (b.id === 'quit') quit(); else if (b.id === 'spin') spin();
     if (!box.open && !b.closest('#panel')) view.focus({ preventScroll: true });
   });
 

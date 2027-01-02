@@ -87,8 +87,7 @@
   <div id="gauge" aria-hidden="true"><i id="gsweet"></i><i id="gfill"></i><i id="gwant"></i><i id="gneedle"></i><span id="gticks"></span></div>
   <div id="eyes"><button id="look" title="Look around before you swing (V)">Look around</button><button id="heat" title="Show or hide the slope map, arrows and putting advice (H)">Slopes</button></div>
   <div id="gaze" hidden><button data-gaze="ball">From the ball</button><button data-gaze="green">See the green</button><button data-gaze="back" class="go">Back to the shot</button></div>
-  <div id="pad"><svg viewBox="-50 -50 100 100" aria-hidden="true"><circle r="15"/><path d="M0 21V38M-8 31L0 39L8 31"/></svg><span>Pull back,<br>flick up</span></div>
-  <div id="ways"><button data-way="flick">Flick</button><button data-way="tap">Timing</button></div>
+  <div id="pad" role="img" aria-label="Pull back and flick up to swing"><svg viewBox="-32 -32 64 64" aria-hidden="true"><circle r="15"/><path d="M-7 21L0 27L7 21"/></svg></div>
   <div id="card"></div>
   <div id="board" hidden></div>
   <div id="show" hidden></div>
@@ -97,8 +96,8 @@
   <button id="details" aria-expanded="false">Scores</button>
   <div id="wind"><small>Wind</small><svg viewBox="-20 -20 40 40" aria-hidden="true"><path d="M-13 0H11M4 -7L12 0L4 7"/></svg><b></b></div>
   <div id="swing">
-    <div id="bag"></div>
-    <div id="clubs"><b id="club"></b><div><small id="reach"></small><small id="flight"></small></div></div>
+    <div id="bag" role="group" aria-label="Choose a club"></div>
+    <div id="clubs"><span id="clubName"></span><b id="club"></b><div><small id="reach"></small><small id="flight"></small></div></div>
     <div id="meter"><div id="sweet"></div><div id="want"></div><div id="fill"></div><div id="needle"></div></div>
     <button id="hit" class="go">Swing</button>
     <p id="ask"></p>

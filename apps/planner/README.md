@@ -25,14 +25,16 @@ staff, books, story), *People* (customers, promotion, festivals) and *Play* (you
 **Time:** each month has four equal weeks. The hourglass shows how much of the month remains. Pause stops the clock;
 2x runs it twice as fast. *Menu → Settings → Developer speeds* adds 3x and 8x on this device.
 
-**Playing a hole:** there are five clubs: driver, wood, iron, wedge and putter. The right one is picked for the distance; tap another, or press 1 to 5,
-to change it. Each covers a range of yards, and how far you pull sets the distance. Scroll, or press + and −, to zoom. Rough, sand and trees make
+**Playing a hole:** there are five clubs: driver, wood, iron, wedge and putter. The right one is picked for the distance. In 3D, tap either side of the
+club row below the small map to change clubs, or tap the centre club for shot details and all five choices. Keys 1 to 5 select directly.
+Each covers a range of yards, and how far you pull sets the distance. Scroll, or press + and −, to zoom. Rough, sand and trees make
 a shot less certain: it can come out long or short, drift off line, and spin or bend less. Long clubs suffer most.
 With *Slopes* on, darts point downhill. In Map view, pale is gentle, yellow is clear, red is steep.
 
 **Holes are played in 3D**, on the same land you built; running the club stays on the map. Drag to turn, or tap the small map, to
-aim. Then swing one of two ways: *Flick*, where you pull the ball back to the gold mark and flick up straight (the lowest point of the pull sets the power, and a full swing always fits the screen), or *Timing*, where you
-tap three times. Pull past the top of the gauge and the ball can go anywhere. *Map view* goes back to the old way of playing.
+aim. Pull the ball back to the gold mark and flick up straight. The lowest point of the pull sets the power.
+Pull past the top of the gauge and the ball can go anywhere. For a three-tap swing instead, turn on *Menu → Settings → Timing swing*.
+The choice applies to both 3D and Map view and is saved on this device.
 
 **The flick shapes the shot.** Flick straight up for a straight ball, or at a slant to bend it that way. The small map previews
 the aim and traces the shot. In 3D, a fading line follows the ball after contact, except on putts.
