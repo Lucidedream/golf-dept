@@ -2,14 +2,17 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Bellwick Course Planner</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
+<link id="phone" rel="stylesheet" href="phone.css" media="(max-width: 640px), (pointer: coarse) and (max-width: 980px)">
 </head>
 <body>
 <canvas id="view" tabindex="0" aria-label="The golf course"></canvas>
+<canvas id="stage" hidden></canvas>
 
+<div id="hud">
 <header id="bar">
   <canvas id="season"></canvas>
   <div><b id="date"></b><i id="month"><i></i></i></div>
@@ -40,6 +43,10 @@
   <div id="turns"><button id="left" title="Walk round to the left (Q)" aria-label="Turn the view left">↺</button><button id="fold">Hide map</button><button id="right" title="Walk round to the right (E)" aria-label="Turn the view right">↻</button></div>
 </div>
 <div id="what" hidden></div>
+<nav id="tools" aria-label="Course controls">
+  <button data-scale="-1" aria-label="Zoom out">−</button><button data-scale="1" aria-label="Zoom in">+</button>
+  <button id="buildToggle" aria-controls="build" aria-expanded="false">Build</button>
+</nav>
 <div id="sketch"></div>
 <p id="tip"></p>
 <button id="spin" title="R, or right-click" hidden>Turn it (R)</button>
@@ -48,7 +55,6 @@
   <div id="items"></div>
 </footer>
 
-<canvas id="stage" hidden></canvas>
 <section id="play" hidden>
   <div id="tags" aria-hidden="true"></div>
   <div id="cheer" role="status"></div>
@@ -61,15 +67,18 @@
   <div id="show" hidden></div>
   <div id="range" hidden></div>
   <div id="spread" hidden></div>
+  <button id="details" aria-expanded="false">Scores</button>
   <div id="wind"><small>Wind</small><svg viewBox="-20 -20 40 40" aria-hidden="true"><path d="M-13 0H11M4 -7L12 0L4 7"/></svg><b></b></div>
   <div id="swing">
     <div id="clubs"><button id="less" title="Longer club (A)">◀</button><div><b id="club"></b><small id="reach"></small><small id="flight"></small></div><button id="more" title="Shorter club (D)">▶</button></div>
     <div id="shapes"><button data-shape="-1">Draw</button><button data-shape="0">Straight</button><button data-shape="1">Fade</button></div>
     <div id="meter"><div id="sweet"></div><div id="want"></div><div id="fill"></div><div id="needle"></div></div>
+    <button id="hit" class="go">Swing</button>
     <p id="ask"></p>
   </div>
   <button id="quit">Leave hole</button><button id="dim"></button><div id="zoom"><button data-zoom="-1" title="Zoom out (-)" aria-label="Zoom out">−</button><button data-zoom="1" title="Zoom in (+)" aria-label="Zoom in">+</button></div>
 </section>
+</div>
 <dialog id="box"></dialog>
 
 <script src="rules.js"></script>

@@ -301,6 +301,22 @@ portraits and outfits without changing the app icons.
 
 ## Bellwick Golf Club
 
+Open **Clubhouse → Play Bellwick** to build and run a club or play a hole
+in full screen. Tap **×** in the top corner to return to Clubhouse.
+The app bundles `apps/planner` as the `planner` folder and runs it offline in
+WebKit. The game uses its own three local save slots, not the scorecard,
+course library or X4 sync. The club autosaves once a minute,
+after changes and when leaving the game. Azalea saves between rounds.
+Unbuilt sketches and shots in progress do not resume. Use **Menu → Share →
+Save file** to export a JSON backup, or **Open file** to restore it into
+the selected slot.
+
+Drag to pan, tap **Build** for tools, and swipe the tool and office rows
+sideways. In 3D, drag to aim or tap the overhead map. Pull the ball back
+to the gold mark and flick up, or choose **Timing** for a three-tap swing.
+In **Map view**, tap **Swing**, **Power** at the gold mark and **Strike**
+at the red mark.
+
 Open **Clubhouse → Explore Bellwick** for the fictional par-72 course.
 Tap a numbered tee or red flag, or use the course directory. Pinch to zoom
 and drag the enlarged map. Each guide shows the hole from tee to green, key

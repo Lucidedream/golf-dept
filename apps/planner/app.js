@@ -3,6 +3,8 @@
   const G = globalThis.G, { KINDS, GUESTS, iso, unIso, mid, span, heading, toView, fromView } = G;
   const $ = (q) => document.querySelector(q), SAVE = 'bellwick-planner';
   const view = $('#view'), ctx = view.getContext('2d'), box = $('#box');
+  const phone = matchMedia($('#phone').media);
+  if (window.webkit?.messageHandlers?.bellwickExport) document.documentElement.classList.add('club-app');
   const gold = (n) => Math.round(n).toLocaleString('en-US');
   const read = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
   const write = (k, v) => { try { localStorage.setItem(k, v); } catch { /* Private windows cannot save. */ } };
@@ -14,7 +16,17 @@
   let w = G.world(s), speed = 1, tool = 'look', group = 'Course', tab = null, pick = null, play = null, undo = [], time = 0, turn = 0, area = false, stamp = null, lens = null, mapOn = innerHeight > 620, toMap = null, sketch = null, shelf = null, away = null; // away: the club, while we are out on the practice range
   let size = [0, 0, 1], hover = null, tee = null, moving = null, press = null, sound = read(`${SAVE}-sound`) !== 'off';
   const cam = { x: 0, y: 0, z: 1 }, want = { x: 0, y: 0, z: 1 }, keys = new Set();
-  const ratio = () => devicePixelRatio || 1, home = () => { want.z = Math.max(2, Math.round((innerWidth * ratio()) / 850)) / ratio(); want.x = Math.max(80, Math.min(180, innerWidth * 0.125)); want.y = innerHeight / 2 / want.z - G.hallSize(s)[1] * G.TH - 58; }; // the clubhouse at the top
+  const ratio = () => devicePixelRatio || 1;
+  function home() {
+    if (phone.matches) {
+      want.z = Math.max(1, Math.round(ratio() * 0.7)) / ratio();
+      [want.x, want.y] = iso(10, 6);
+      return;
+    }
+    want.z = Math.max(2, Math.round((innerWidth * ratio()) / 850)) / ratio();
+    want.x = Math.max(80, Math.min(180, innerWidth * 0.125));
+    want.y = innerHeight / 2 / want.z - G.hallSize(s)[1] * G.TH - 58;
+  }
   const indoors = () => !!(KINDS[tool]?.hall || moving?.item);
   home(); Object.assign(cam, want);
 
@@ -36,7 +48,11 @@
     const free = [0, 1, 2].find((n) => n !== slot && !read(slotKey(n))); if (free === undefined) return grumble('All three courses are in use. Save one as a file, then start it again');
     places('Found a sister club', (site) => { const r = G.foundSister(s, site, Date.now()); if (!r.ok) return grumble(r.why); swapSlot(free, r.next); tell(G.SITES[site].name, `A new club, with ${gold(G.SISTER.start)} G and ${G.SISTER.warm} hearts to begin.`, 'big'); }, 'Not yet', `<p>It costs ${gold(G.SISTER.money)} G and ${G.hearts(G.SISTER.hearts)}. The new club starts with ${gold(G.SISTER.start)} G and ${G.SISTER.warm} hearts, and is kept as course ${free + 1}. You can go back and forth in the Menu.</p>`);
   }
-  function download() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(s)], { type: 'application/json' })); a.download = `bellwick-${s.holes.length}-holes.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
+  function download() {
+    const json = JSON.stringify(s), exporter = window.webkit?.messageHandlers?.bellwickExport;
+    if (exporter) return exporter.postMessage(json);
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' })); a.download = `bellwick-${s.holes.length}-holes.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
   function upload() { const q = document.createElement('input'); q.type = 'file'; q.accept = '.json,application/json'; q.onchange = async () => { const next = q.files[0] && G.receive(await q.files[0].text()); if (!next) return grumble('That isn’t a Bellwick course'); ask('Open this course?', `<p>${next.holes.length} holes, ${'★'.repeat(next.rank) || 'no stars yet'}, year ${Math.floor(next.month / 12) + 1}. It replaces course ${slot + 1}, the one you have open.</p>`, [['Cancel', null], ['Open it', () => { start(next); tell('Course opened', 'Have a good look round.', 'big'); }, 'go']]); }; q.click(); }
   function start(next) { sketch = null; away = null; shelf = null; s = next; G.fit(s); w = G.world(s); undo = []; pick = null; tee = null; moving = null; play = null; home(); refresh(); save(); }
 
@@ -116,6 +132,16 @@
       t = tee ? 'Now click where the flag goes. Esc cancels.' : 'Click where the tee goes. Right-drag moves the view.';
       if (tee && hover) { const p = planned(); t = p.ok ? `Par ${p.par}, ${p.yards} yards, ${gold(p.cost)} G. Click to build.` : `${p.yards} yards. ${p.why}.`; }
     } else if (k) t = [k.name, `${k.cost} G`, k.up && `${k.up} G a month`, k.shape && hover && G.inside(...hover) && `height ${G.high(s, ...hover)} here`, k.price && `${k.trains ? 'costs guests' : 'sells at'} ${Math.round(k.price * G.prestige(s))} G`, k.charm && `charm ${k.charm}`, k.hint, k.hall && k.size[0] !== k.size[1] && 'R turns it'].filter(Boolean).join(' · ');
+    if (phone.matches) {
+      const busy = tool !== 'look' || moving;
+      const label = busy || toolsOpen() ? 'Done' : 'Build';
+      if ($('#buildToggle').textContent !== label) $('#buildToggle').textContent = label;
+      if (!busy) t = '';
+      else if (tool === 'hole') t = tee ? 'Tap to place the flag.' : 'Tap to place the tee.';
+      else if (tool === 'stamp') t = 'Tap to place the copy.';
+      else if (k && !press?.area) t = `${k.name} · ${k.cost} G`;
+      else t = t.split('. ')[0].replace('Click', 'Tap');
+    }
     $('#spin').hidden = !(indoors() || tool === 'stamp') || !!play; bubble(); if ($('#tip').textContent !== t) $('#tip').textContent = t;
   }
   const boxOf = () => (press?.area && hover ? G.box(press.area, hover) : []), paintable = () => KINDS[tool] && ['Course', 'Nature'].includes(KINDS[tool].group) && tool !== 'bell';
@@ -152,7 +178,12 @@
   let mouse = [0, 0];
   /** How busy the ground around a tile is, from 0 to 1. */
   function passing([x, y]) { let n = 0, most = 1; const sum = (a, b) => { let t = 0; for (let v = b - 2; v <= b + 2; v++) for (let u = a - 2; u <= a + 2; u++) if (G.inside(u, v)) t += s.heat.walk[G.at(u, v)]; return t; }; n = sum(x, y); for (const h of s.holes) most = Math.max(most, sum(...h.tee)); return n / most; }
-  function setTool(t) { if (t === 'undo') return undoLast(); if (t === 'copy') stamp = null; tool = t; tee = null; moving = null; turn = 0; buildBar(); }
+  function setTool(t) {
+    if (t === 'undo') return undoLast();
+    if (phone.matches) $('#buildToggle').ariaExpanded = 'false';
+    if (t === 'copy') stamp = null;
+    tool = t; tee = null; moving = null; turn = 0; buildBar();
+  }
   const remember = (what = KINDS[tool]?.name || 'Other') => { undo.push({ what, bronze: { ...s.bronze }, grid: [...s.grid], high: s.high && [...s.high], hall: JSON.stringify(s.hall), holes: JSON.stringify(s.holes), money: s.money, building: s.books.building, year: s.year.building }); if (undo.length > 40) { const u = undo.shift(); if (sketch) tot(sketch.spent, u.what, u.building - undo[0].building); } };
   function undoLast() {
     const u = undo.pop(); if (!u) return;
@@ -292,7 +323,8 @@
     },
     menu: () => `<h2>Menu</h2><div class="row"><div><b>Free build</b><small>Everything unlocked, no costs, all land. Turning it off keeps the land and unlocks.</small></div>${button('sandbox', s.sandbox ? 'Turn off' : 'Turn on')}</div><div class="row"><div><b>Sound</b></div>${button('sound', sound ? 'Turn off' : 'Turn on')}</div><div class="row"><div><b>Start again</b><small>Deletes course ${slot + 1}.</small></div>${button('fresh', 'New course')}</div>
       <h3>Your courses</h3>${[0, 1, 2].map((n) => { const q = n === slot ? s : G.restore(read(slotKey(n)) || ''); return `<div class="row"><div><b>Course ${n + 1}</b><small>${q ? `${G.siteOf(q).name} · ${q.holes.length} hole${q.holes.length > 1 ? 's' : ''} · ${'★'.repeat(q.rank) || 'no stars'} · year ${Math.floor(q.month / 12) + 1}` : 'Empty'}</small></div>${n === slot ? '<small>Open now</small>' : button(`slot:${n}`, q ? 'Open' : 'Start here', 'go')}</div>`; }).join('')}<div class="row"><div><b>Found a sister club</b><small>A new club in another place, paid for by this one: ${gold(G.SISTER.money)} G and ${G.hearts(G.SISTER.hearts)}</small></div>${button('sister', s.rank < 5 ? 'Needs ★★★★★' : 'Choose a place', 'go', s.sandbox ? 'Turn off free build first' : G.sisterOff(s))}</div><div class="row"><div><b>Share</b><small>Save this course as a file, or open one from a friend.</small></div><div style="flex:none;display:grid;gap:4px">${button('download', 'Save file')}${button('upload', 'Open file')}</div></div>
-      <h3>Keys</h3><p>Space pauses. 1, 2 and 3 set the speed. WASD moves the view. Right-drag moves it while you build. Hold Shift and drag to fill an area. Click Area again to change its shape.</p><p>Playing golf: A and D change club, Q bends the shot left and E bends it right. Q and E walk round the course. M shows the map. R turns furniture and copies. Ctrl+Z undoes building. Esc puts a tool down.</p><p>The course saves itself in this browser.</p>`,
+      ${phone.matches ? '<h3>Touch controls</h3><p>Drag to look around. Use + and − to zoom. Swipe the club tabs and building tools sideways for more. Tap Done to put a tool down.</p><p>In 3D, drag to aim, then pull the ball back to the gold mark and flick up. For Timing, tap to start, then tap at the gold mark for power and the red mark for accuracy. In Map view, tap Swing to start.</p><p>Your courses save automatically on this device.</p>' :
+      '<h3>Keys</h3><p>Space pauses. 1, 2 and 3 set the speed. WASD moves the view. Right-drag moves it while you build. Hold Shift and drag to fill an area. Click Area again to change its shape.</p><p>Playing golf: A and D change club, Q bends the shot left and E bends it right. Q and E walk round the course. M shows the map. R turns furniture and copies. Ctrl+Z undoes building. Esc puts a tool down.</p><p>The course saves itself in this browser.</p>'}`,
     /** A building beside the drive, and who is using it. */
     place() {
       const id = pick.id, p = G.PROJECTS.find((q) => q.id === id), now = s.tally || {}, was = s.tallied || {}, going = s.projects[id], foot = `<div class="acts">${button('tab:projects', 'All projects')}</div>`, times = (n, one, many = `${one}s`) => `${gold(n || 0)} ${n === 1 ? one : many}`, faced = (q) => `<div class="crowd">${q.map((i) => `<button class="bare" data-do="guest:${i}" title="${GUESTS[i].name}">${face(i)}</button>`).join('')}</div>`;
@@ -363,8 +395,11 @@
     else if (name === 'invite') { r = G.invite(s, id); if (r.ok) tell(G.GROUPS[id].bring, `${list(r.met)} ${r.met.length > 1 ? 'are' : 'is'} on the way.`); }
     else if (name === 'tidy') { remember('Hole order'); r = G.tidy(s); if (r.ok) tell('A better walk round', `Course design is up from ${r.was} to ${r.score}.`); else undo.pop(); }
     else if (name === 'expand') { r = G.expand(s); if (r.ok) { undo = []; see(); tell('A bigger clubhouse', `${G.hallSize(s).join(' × ')} tiles to fill.`, 'big'); } }
-    else if (name === 'see') return see(); else if (name === 'range') return practise(); else if (name === 'wayto') { const [x, y] = iso(...G.lotOf(a)); want.x = x; want.y = y; want.z = Math.max(want.z, 2 / ratio()); open({ type: 'place', id: a }); }
-    else if (name === 'furnish') { group = 'Lounge'; pick = null; tab = null; see(); }
+    else if (name === 'see') {
+      if (phone.matches) { pick = null; tab = null; panel(true); }
+      return see();
+    } else if (name === 'range') return practise(); else if (name === 'wayto') { const [x, y] = iso(...G.lotOf(a)); want.x = x; want.y = y; want.z = Math.max(want.z, 2 / ratio()); open({ type: 'place', id: a }); }
+    else if (name === 'furnish') { group = 'Lounge'; pick = null; tab = null; see(); if (phone.matches) tools(true); }
     else if (name === 'shift') { tool = 'look'; tee = null; moving = { item: s.hall.items[id] }; turn = moving.item.flip || 0; pick = null; tab = null; buildBar(); }
     else if (name === 'turn') { moving = null; remember('Moves'); const i = s.hall.items[id]; r = G.shift(s, i, i.x, i.y, !i.flip); if (r.ok) pick = { type: 'piece', item: r.item }; else undo.pop(); }
     else if (name === 'drop') { moving = null; remember('Furniture sold'); r = G.takeAway(s, s.hall.items[id]); pick = null; }
@@ -384,6 +419,7 @@
     } else if (name === 'sandbox') sandbox(!s.sandbox);
     else if (name === 'sound') { sound = !sound; write(`${SAVE}-sound`, sound ? 'on' : 'off'); }
     else if (name === 'fresh') places('Start a new course?', (site) => start(G.fresh(undefined, site)), 'Keep this course', `<p><b>This deletes course ${slot + 1}, the one you have open.</b> There is no way back. The Menu also has room for two more courses.</p>`);
+    if (phone.matches && moving) { pick = null; tab = null; }
     if (r && !r.ok) grumble(r.why); else if (r) beep('place');
     refresh(); save();
   }
@@ -693,10 +729,21 @@
   function hit(power, miss) { if (!play || play.bot || box.open || !['aim', 'pull', 'strike'].includes(play.phase)) return false; play.power = Math.max(0.02, Math.min(1.12, power)); if (play.power > 1) miss += (Math.random() - 0.5) * (play.power - 1) * 9; swing(Math.max(-1, Math.min(1, miss))); return true; }
   const reachOf = () => Math.min(230, innerHeight * 0.3);
   function pulling(e) {
-    if (!pull) return; const now = performance.now(), dy = e.clientY - pull.y, n = Math.max(0, Math.min(1.1, dy / reachOf())); pull.now = n; pull.trail.push([now, e.clientX, e.clientY, play.needle]); while (pull.trail.length > 2 && now - pull.trail[0][0] > 160) pull.trail.shift();
+    if (!pull) return;
+    const now = performance.now(), dy = e.clientY - pull.y, n = Math.max(0, Math.min(1.1, dy / pull.reach));
+    pull.now = n;
+    pull.trail.push([now, e.clientX, e.clientY, phone.matches ? n : play.needle]);
+    while (pull.trail.length > 2 && now - pull.trail[0][0] > 160) pull.trail.shift();
     const low = pull.trail.reduce((a, b) => (b[2] > a[2] ? b : a)), rise = low[2] - e.clientY, took = Math.max(1, now - low[0]); if (rise > 26 && rise / took > 0.55 && low[3] > 0.03) { const slant = (e.clientX - low[1]) / rise, miss = Math.abs(slant) < 0.12 * room() ? 0 : Math.max(-1, Math.min(1, (slant * 1.5) / room())); pull = null; hit(low[3], miss); }
   }
-  $('#pad').addEventListener('pointerdown', (e) => { if (!play || play.bot || play.phase !== 'aim' || box.open) return; $('#pad').setPointerCapture(e.pointerId); pull = { y: e.clientY, now: 0, trail: [[performance.now(), e.clientX, e.clientY, 0]] }; play.phase = 'pull'; play.needle = 0; hud(); });
+  $('#pad').addEventListener('pointerdown', (e) => {
+    if (!play || play.bot || play.phase !== 'aim' || box.open) return;
+    $('#pad').setPointerCapture(e.pointerId);
+    // Leave enough room to reach the top of the gauge above the home indicator.
+    const reach = phone.matches ? Math.min(reachOf(), ($('#hud').getBoundingClientRect().bottom - e.clientY) / 1.15) : reachOf();
+    pull = { y: e.clientY, reach, now: 0, trail: [[performance.now(), e.clientX, e.clientY, 0]] };
+    play.phase = 'pull'; play.needle = 0; hud();
+  });
   $('#pad').addEventListener('pointermove', pulling); for (const k of ['pointerup', 'pointercancel']) $('#pad').addEventListener(k, () => { if (pull) { pull = null; if (play?.phase === 'pull') { play.phase = 'aim'; play.needle = 0; hud(); } } });
   glass.addEventListener('pointerdown', (e) => { if (!play || play.bot || e.button !== 0) return; if (play.phase !== 'aim') return tap(); glass.setPointerCapture(e.pointerId); turnBy = { x: e.clientX, y: e.clientY, angle: play.angle, far: play.far, way: '' }; });
   glass.addEventListener('pointermove', (e) => { const t = turnBy; if (!t || play?.phase !== 'aim') return; const dx = e.clientX - t.x, dy = e.clientY - t.y, putt = lieOf() === 'green'; if (!t.way) { if (Math.hypot(dx, dy) < 7) return; t.way = Math.abs(dx) > Math.abs(dy) ? 'turn' : 'far'; } if (t.way === 'turn') play.angle = t.angle + dx * (putt ? 0.0012 : 0.002); else play.far = Math.max(0.1, Math.min(12, t.far - dy * (putt ? 0.006 : 0.018))); choose(); });
@@ -705,6 +752,17 @@
   const pointAt = (e) => { if (!play || play.bot || play.phase !== 'aim' || !overAt) return; const r = $('#over').getBoundingClientRect(), p = overAt((e.clientX - r.left) * $('#over').width / r.width, (e.clientY - r.top) * $('#over').height / r.height), d = span(play.from, p); if (d < 0.1) return; play.angle = Math.atan2(p[1] - play.from[1], p[0] - play.from[0]); play.far = Math.min(12, d); choose(); };
   $('#over').addEventListener('pointerdown', (e) => { $('#over').setPointerCapture(e.pointerId); pointAt(e); }); $('#over').addEventListener('pointermove', (e) => { if (e.buttons) pointAt(e); });
   function frame() {
+    if (phone.matches) {
+      // Leave the lower strip (portrait) or right half (landscape) for the swing controls.
+      const side = innerWidth > innerHeight, width = side ? innerWidth / 2 : innerWidth;
+      const z = Math.max(1, Math.min(4 * ratio(), Math.round(ratio() * 0.8) + closer)) / ratio();
+      const t = targetPoint(Math.min(play.far, (width - 46) / (Math.SQRT2 * G.TW * z)));
+      const [x, y] = iso(...play.from), [u, v] = iso(...t);
+      want.x = (x + u) / 2 + (innerWidth - width) / (2 * z);
+      want.y = (y + v - G.rise(s, ...play.from) - G.rise(s, ...t)) / 2 + (side ? 20 : 50) / z;
+      want.z = z;
+      return;
+    }
     const fit = Math.max(1, Math.min(4, Math.floor(Math.min((innerWidth * 0.75) / (8 * G.TW + 90), (innerHeight * 0.5) / (8 * G.TH * 1.25 + 50))))), z = Math.max(1, Math.min(6, fit + closer)), t = targetPoint(Math.min(play.far, (8 * fit) / z)), [x, y] = iso((play.from[0] + t[0]) / 2, (play.from[1] + t[1]) / 2); // the same zoom for every shot, so nothing jumps on the green
     want.x = x - (play.range ? 110 / z : 0); want.y = y + 60 / z - G.rise(s, (play.from[0] + t[0]) / 2, (play.from[1] + t[1]) / 2); want.z = z;
   }
@@ -724,6 +782,13 @@
     const d3 = solid(); $('#dim').textContent = d3 ? 'Map view' : '3D view'; $('#dim').hidden = play.phase === 'fly' || play.phase === 'done' || deck === false; $('#pad').hidden = how !== 'flick' || !!play.bot; $('#gauge').hidden = !!play.bot; $('#ways').hidden = !!play.bot || play.phase !== 'aim'; for (const b of document.querySelectorAll('[data-way]')) b.classList.toggle('on', b.dataset.way === how);
     $('#ask').textContent = d3 && play.phase === 'pull' ? 'Match the gold mark, then flick up straight.' : d3 && play.phase === 'aim' && !play.stop ? (how === 'flick' ? 'Drag to aim. Pull the ball back, then flick up.' : 'Drag to aim. Tap to start the swing.') : d3 && play.phase === 'strike' ? 'Tap as it reaches the red mark.' : d3 && play.phase === 'power' ? 'Tap at the gold mark.' : { aim: lie === 'green' ? 'Aim with the mouse. Darts run downhill: red is steep. Click to start.' : play.stop ? `The ${KINDS[play.stop[0]].name.toLowerCase()} ${/[^s]s$/.test(KINDS[play.stop[0]].name) ? 'are' : 'is'} in the way.${play.stop[1].length ? ` ${play.stop[1][0] === 'straight' ? 'A straight shot misses it.' : `A ${play.stop[1][0]} gets round it.`}` : ''}` : way ? `${G.SHAPES[way].does}. The ring is still where it finishes.` : 'Aim with the mouse, then click to start the swing.', power: 'Click at the gold mark for the right power.', strike: 'Click on the red mark to hit it straight.', fly: '', done: '' }[play.phase];
     $('#clubs').style.opacity = play.phase === 'aim' ? 1 : 0.5; $('#quit').hidden = play.phase === 'fly' || play.phase === 'done';
+    if (phone.matches) {
+      $('#hit').textContent = { aim: 'Swing', power: 'Power', strike: 'Strike' }[play.phase] || 'Swing';
+      $('#hit').disabled = !['aim', 'power', 'strike'].includes(play.phase);
+      $('#details').textContent = play.range ? 'Range' : 'Scores';
+      if (!d3 && play.phase === 'aim' && !play.stop && !way) $('#ask').textContent = lie === 'green' ? 'Darts run downhill. Red is steep.' : 'Tap or drag to aim, then tap Swing.';
+      else $('#ask').textContent = $('#ask').textContent.replace('Click', 'Tap');
+    }
   }
   function swap(by) { if (!play || play.bot || play.fete || play.phase !== 'aim') return; play.club = Math.max(0, Math.min(G.PUTTER, play.club + by)); play.own = true; choose(); }
   function tap() {
@@ -771,7 +836,13 @@
     if (!play) return; const e = play.entry, foes = (e.duel || []).map((q) => q.art), us = play.bot?.i ?? s.you, won = G.sudden(s, e, play.feat), said = e.last.map(([n, k]) => `${n} makes ${k}`).join(', '); if (won === null) { play.news = `${said}. Still level. Again!`; play.call = ''; play.crowd = {}; return teeOff(); }
     const champ = won ? us : G.RIVALS.find((q) => q.name === e.lost).art; crown(champ, won ? foes : [us, ...foes.filter((q) => q !== champ)], `${said}. We made ${play.feat}.`, () => { tell(won ? 'The playoff is won!' : 'Beaten in the playoff', `${said}. We made ${e.feat}.`, won ? 'big' : 'bad'); wrap(); }); e.feat = play.feat;
   }
-  function leave() { const then = play?.fete?.then || play?.duel?.then; play = null; if (swung) { look(swung); swung = 0; } if (away) { ({ s, w } = away); away = null; G.fit(s); } home(); refresh(); save(); then?.(); }
+  function leave() {
+    const then = play?.fete?.then || play?.duel?.then;
+    play = null; $('#details').ariaExpanded = 'false';
+    if (swung) { look(swung); swung = 0; }
+    if (away) { ({ s, w } = away); away = null; G.fit(s); }
+    home(); refresh(); save(); then?.();
+  }
   // ---- The practice range: the same swing, a field of its own, and nothing at stake
   function practise() {
     if (play || sketch) return; save(); away = { s, w }; s = G.RANGE.field(s); G.fit(s); w = G.world(s); play = { range: { set: s.set, drill: null, shots: [] }, holes: [s.holes[0]], n: 0, scores: [], entry: null, bot: null, pace: 1, news: '', crowd: {} }; tee = null; moving = null; teeUp(); refresh(); hud();
@@ -867,8 +938,8 @@
   const tile = (e) => world(e).map(Math.floor);
   view.addEventListener('pointerdown', (e) => {
     view.setPointerCapture(e.pointerId); view.focus({ preventScroll: true });
-    if (play) { if (e.button === 0) { aim(e); tap(); } return; }
-    press = { x: e.clientX, y: e.clientY, cx: want.x, cy: want.y, pan: e.button !== 0 || (['look', 'carry'].includes(tool) && !moving), moved: false };
+    if (play) { if (e.button === 0) { aim(e); if (!phone.matches || play.phase !== 'aim') tap(); } return; }
+    press = { x: e.clientX, y: e.clientY, cx: want.x, cy: want.y, pan: e.button !== 0 || (['look', 'carry'].includes(tool) && !moving) || (phone.matches && tool === 'hole'), moved: false };
     if (!press.pan && (tool === 'copy' || ((area || e.shiftKey) && paintable()))) { press.area = tile(e); hover = press.area; tip(); }
     else if (!press.pan && KINDS[tool]) { remember(); press.paint = true; paintTo(...tile(e)); }
   });
@@ -891,7 +962,13 @@
     if (!p.moved && e.button === 0) click(tile(e), world(e));
   });
   view.addEventListener('pointercancel', () => { press = null; }); view.addEventListener('pointerleave', () => { if (!press) hover = null; bubble(); }); view.addEventListener('contextmenu', (e) => e.preventDefault());
-  view.addEventListener('wheel', (e) => { e.preventDefault(); if (play) return zoom(e.deltaY > 0 ? -1 : 1); const a = [(e.clientX - size[0] / 2), (e.clientY - size[1] / 2)], z = Math.max(1, Math.min(6, Math.round(want.z * ratio()) + (e.deltaY > 0 ? -1 : 1))) / ratio(); want.x += a[0] / want.z - a[0] / z; want.y += a[1] / want.z - a[1] / z; want.z = z; cam.x = want.x; cam.y = want.y; }, { passive: false });
+  function scaleMap(by, x = size[0] / 2, y = size[1] / 2) {
+    const z = Math.max(1, Math.min(6, Math.round(want.z * ratio()) + by)) / ratio();
+    want.x += (x - size[0] / 2) * (1 / want.z - 1 / z);
+    want.y += (y - size[1] / 2) * (1 / want.z - 1 / z);
+    want.z = z; cam.x = want.x; cam.y = want.y;
+  }
+  view.addEventListener('wheel', (e) => { e.preventDefault(); const by = e.deltaY > 0 ? -1 : 1; if (play) zoom(by); else scaleMap(by, e.clientX, e.clientY); }, { passive: false });
   function lay(cells) { remember(tool === 'stamp' ? 'Copied landscaping' : undefined); const r = G.lay(s, cells); if (r.ok) beep('place'); else { undo.pop(); grumble(r.why); } refresh(); save(); }
   function click([x, y], point) {
     if (tool === 'stamp' && stamp) return lay(G.placed(stamp, [x, y]));
@@ -943,9 +1020,25 @@
   }
   { const c = $('#chart'), go = (e) => { if (!e.buttons || !toMap) return; const r = c.getBoundingClientRect(); [want.x, want.y] = toMap(((e.clientX - r.left) * c.width) / r.width, ((e.clientY - r.top) * c.height) / r.height); map(); }; c.addEventListener('pointerdown', (e) => { c.setPointerCapture(e.pointerId); go(e); }); c.addEventListener('pointermove', go); }
   const setSpeed = (n) => { speed = n; bar(); };
+  const toolsOpen = () => $('#buildToggle').ariaExpanded === 'true';
+  function tools(open) {
+    $('#buildToggle').ariaExpanded = String(open);
+    if (open) { pick = null; tab = null; mapOn = false; panel(true); map(); }
+    else setTool('look');
+    tip();
+  }
+  $('#buildToggle').onclick = () => tools(!toolsOpen() && tool === 'look' && !moving);
+  $('#details').onclick = () => { $('#details').ariaExpanded = String($('#details').ariaExpanded !== 'true'); };
+  $('#hit').onpointerdown = (e) => { if (e.isPrimary) { e.preventDefault(); tap(); } };
+  $('#hit').onclick = (e) => { if (!e.detail) tap(); };
   addEventListener('pointerdown', () => { held = true; }, true); addEventListener('pointerup', () => { setTimeout(() => { held = false; }); }, true); addEventListener('pointercancel', () => { held = false; }, true);
   document.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+    if (d.scale) return scaleMap(+d.scale);
+    if (phone.matches && (d.tab || b.id === 'fold' || d.do === 'sketch:start')) {
+      tools(false);
+      if (b.id !== 'fold') { mapOn = false; map(); }
+    }
     if (b.id === 'area') { area = { false: 'natural', natural: 'round', round: 'square', square: false }[area]; if (area && !paintable()) { tool = 'fairway'; group = 'Course'; moving = null; } buildBar(); } else if (b.id === 'left') look(1); else if (b.id === 'right') look(-1); else if (b.id === 'fold') { mapOn = !mapOn; map(); } else if (d.lens) { lens = lens === d.lens ? null : d.lens; map(); }
     else if (d.show) show(d.show); else if (d.big) bigBoard();
     else if (d.do) act(d.do); else if (d.tool) { setTool(d.tool); if (d.tool === 'undo') save(); } else if (d.unlock) offer(d.unlock); else if (d.group) { group = d.group; if (KINDS[tool] && KINDS[tool].group !== group) tool = 'look'; if (b.classList.contains('in')) { const [u, v] = App.toScreen(G.hallSize(s)[0] / 2, -G.hallSize(s)[1] / 2); if (u < 100 || v < 100 || u > innerWidth - 100 || v > innerHeight - 220) see(); } buildBar(); } else if (d.speed) setSpeed(+d.speed); else if (d.tab) { const same = tab === d.tab && !pick; pick = null; tab = same ? null : d.tab; panel(true); }
@@ -986,10 +1079,11 @@
     else if (hover && G.inside(...hover) && (tool !== 'look' || moving)) { const ok = G.owned(s, ...hover); e.tiles.push({ x: hover[0], y: hover[1], fill: ok ? '#fffaf055' : '#c9442b55', line: ok ? '#fffaf0' : '#c9442b' }); }
     return e;
   }
-  let last = performance.now(), slow = 0, kept = 0;
+  const AUTOSAVE_MS = 60_000;
+  let last = performance.now(), slow = 0, kept = last;
   function loop(now) {
     const dt = Math.min(0.1, (now - last) / 1000); last = now; time += dt;
-    const dpr = ratio(); if (size[0] !== innerWidth || size[1] !== innerHeight || size[2] !== dpr) { size = [innerWidth, innerHeight, dpr]; view.width = innerWidth * dpr; view.height = innerHeight * dpr; }
+    const dpr = ratio(); if (size[0] !== innerWidth || size[1] !== innerHeight || size[2] !== dpr) { size = [innerWidth, innerHeight, dpr]; view.width = innerWidth * dpr; view.height = innerHeight * dpr; if (play?.h && play.phase === 'aim') frame(); }
     if (play) golf(dt);
     else if (!box.open && speed && !sketch) { let left = dt * speed; while (left > 0) { G.tick(w, Math.min(0.05, left)); left -= 0.05; } }
     if (!play && away && !box.open) leave(); // a closed window must never leave us stranded
@@ -1000,12 +1094,15 @@
     if (away?.landing && play?.h) { away.landing = false; cam.x = want.x; cam.y = want.y; } // we arrive at the tee, not by way of the whole map
     const ease = 1 - Math.exp(-dt * (play ? 5 : 12)); for (const k of ['x', 'y']) cam[k] += (want[k] - cam[k]) * ease; cam.z = Math.max(1, Math.round(want.z * ratio())) / ratio(); // whole pixels only
     const d3 = solid(); if (glass.hidden === d3) { glass.hidden = !d3; document.body.classList.toggle('solid', d3); if (d3) deck.cut(); } if (d3) { const q = solidScene(playScene()); deck.draw(s, q, dt); overlay(q); } else G.scene(ctx, size, cam, w, play ? playScene() : manageScene());
-    if (now - slow > 250) { slow = now; bar(); panel(); map(); watchful(); if (now - kept > 5000) { kept = now; save(); } }
+    if (now - slow > 250) { slow = now; bar(); panel(); map(); watchful(); }
+    if (now - kept >= AUTOSAVE_MS) { kept = now; save(); }
     requestAnimationFrame(loop);
   }
   addEventListener('pagehide', save);
-  globalThis.App = { look, get lens() { return lens; }, get stamp() { return stamp; }, get sketch() { return sketch; }, places, get tool() { return tool; }, get s() { return s; }, get w() { return w; }, get play() { return play; }, cam, want, act, tap, swing, hit, get deck() { return deck; }, tell, start, setTool, toScreen: (x, y, z = 0) => { const [a, b] = iso(x, y, z); return [(a - cam.x) * cam.z + size[0] / 2, (b - G.rise(s, x, y) - cam.y) * cam.z + size[1] / 2]; } };
-  if (!read(slotKey(slot)) || !s.month && !s.clock) tab = 'goals';
+  document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+  globalThis.App = { save, look, get lens() { return lens; }, get stamp() { return stamp; }, get sketch() { return sketch; }, places, get tool() { return tool; }, get s() { return s; }, get w() { return w; }, get play() { return play; }, cam, want, act, tap, swing, hit, get deck() { return deck; }, tell, start, setTool, toScreen: (x, y, z = 0) => { const [a, b] = iso(x, y, z); return [(a - cam.x) * cam.z + size[0] / 2, (b - G.rise(s, x, y) - cam.y) * cam.z + size[1] / 2]; } };
+  if (phone.matches) mapOn = false;
+  if (!phone.matches && (!read(slotKey(slot)) || !s.month && !s.clock)) tab = 'goals';
   refresh(); faces(document); document.fonts?.load('20px "Jersey 15"'); requestAnimationFrame(loop);
   if (!read(`${SAVE}-met`)) { write(`${SAVE}-met`, '1'); ask('Welcome to Bellwick', '<canvas class="face" data-face="0"></canvas><canvas class="face" data-face="1"></canvas><canvas class="face" data-face="2"></canvas><canvas class="face" data-face="3"></canvas><p>One plain hole, four loyal golfers, and land enough for eighteen. <b>Build</b> holes, dress them, look after the people who come, and <b>play</b> every hole you make.</p><h3>Where will it be?</h3>' + cards(), [['Try a few shots first', () => { settleIn(); practise(); }], ['Start building', () => settleIn(), 'go']]); choosing(); }
   /** The first choice of all: a place. Nothing has been built yet, so a fresh one can take its place. */
