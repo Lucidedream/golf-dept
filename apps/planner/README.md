@@ -127,7 +127,7 @@ for a private match, and each year ends with a front page and an awards evening.
 | `pixel.js` | Poses, trees, flowers, buildings, signs and icons, all drawn in code |
 | `hallart.js` | Clubhouse stalls, furniture, walls, porch and floors |
 | `groundsart.js` | The grandstand, museum, golf school, guest rooms and building sites |
-| `look.js` | How 3D holes look: sunlight, shadows, sky, grass, leaves, water, sand, and the hills and woods beyond the course, for each season, site and weather. Small screens get a lighter version, and it eases off by itself when frames come slowly |
+| `look.js` | How 3D holes look: sunlight, shadows, sky, grass, leaves, water, sand, and the hills and woods beyond the course, for each season, site, weather and time of day. A round goes from morning to evening; "Light on single holes" in Settings picks the light for one hole and the range. Small screens get a lighter version, and it eases off by itself when frames come slowly |
 | `figure.js` | How golfers in 3D are built and how they move: the swing, a putt, waiting, happy or sad. Everyone shares the same shoes, gloves and five clubs, and the crowd gets a lighter version |
 | `cast.js` | What each golfer, rival, member of staff and villager looks like in 3D: shape, colours, hat and face |
 | `buildings.js` | The clubhouse and the stalls in 3D |
