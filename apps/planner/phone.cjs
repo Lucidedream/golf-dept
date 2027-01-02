@@ -33,9 +33,15 @@ const CROWDED = (within, insets, app) => `(() => { const [t, r, b, l] = ${JSON.s
 async function check([name, w, h, insets, inApp]) {
   const b = await open(w, h, insets), { run, touch, tap, press } = b, lines = []; let bad = 0; const ok = (what, good, more = '') => { if (!good) bad++; lines.push(`${good ? 'ok  ' : 'BAD '} ${name}: ${what}${good || !more ? '' : ` (${more})`}`); };
   const shot = (n) => b.picture(`${name} ${n}`), at = (x, y) => run(`App.toScreen(${x} + 0.5, ${y} + 0.5)`), go = async (x, y) => { await run(`(() => { const [a, c] = App.toScreen(${x} + 0.5, ${y} + 0.5), k = App.cam.z; App.want.x += (a - innerWidth / 2) / k; App.want.y += (c - innerHeight / 2) / k; App.cam.x = App.want.x; App.cam.y = App.want.y; })()`); await sleep(80); return at(x, y); };
+  /** Everything in reach while playing, in the view we think we're in and with no window over it. */
+  const clear = async (what, view) => { const wrong = await run(`document.querySelector('#box').open ? 'a window is open: ' + document.querySelector('#box').innerText.slice(0, 30) : !App.play ? 'not playing' : document.body.classList.contains('solid') !== ${view === '3D'} ? 'not in ${view}' : ''`), c = wrong || (await run(CROWDED('#play > *', insets, inApp))) || (await run(CROWDED('#swing > *', insets, false))); ok(`${what} keeps clear in ${view}`, !c, c); await shot(`${what} ${view}`); };
   try {
     if (inApp) await run("document.documentElement.classList.add('club-app')");
-    await press('=Start building'); await run("document.querySelector('#box').close(); delete App.s.welcome; 0"); await sleep(200);
+    // A new player's first choice. The practice range has panels of its own
+    await press('=Try a few shots'); await sleep(1200);
+    for (const view of ['3D', 'map view']) { if (view === 'map view') { await press('#dim'); await sleep(400); } await clear('the range', view); await press('#details'); await clear('the range with its options open', view); await press('#details'); }
+    await press('#dim'); await sleep(200); await press('#quit'); await sleep(300);
+    await run("document.querySelector('#box').close(); delete App.s.welcome; 0"); await sleep(200);
     await run("Object.assign(App.s, { money: 90000, rank: 5, hearts: 500, clock: 0.1 }); App.s.plots.fill(1); App.s.open = Object.keys(G.KINDS); App.s.rev++; document.querySelector('#speed button').click(); 0"); await sleep(300);
     const crowd = await run(CROWDED('#hud > :not(#bar, #purse), #speed, #date, #purse > *', insets, inApp)); ok('the club screen keeps clear', !crowd, crowd); await shot('club');
 
@@ -54,19 +60,19 @@ async function check([name, w, h, insets, inApp]) {
 
     // Playing
     const end = await run("document.querySelector('#hud').getBoundingClientRect().bottom - 4"); await run("App.act('play:' + App.s.holes[0].id)"); await sleep(1200);
-    let c = await run(CROWDED('#play > *', insets, inApp)); ok('playing a hole keeps clear', !c && (await run("document.body.classList.contains('solid')")), c || 'no 3D view'); await shot('play');
+    await clear('a hole', '3D');
     const [px, py] = await run("(() => { const r = document.querySelector('#pad').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()"), full = Math.min(230, (end - py) / 1.1);
     await touch('Start', [px, py]); for (let i = 1; i <= 10; i++) { touch('Move', [px, py + (full * i) / 10]); await sleep(12); } await sleep(150); for (let i = 1; i <= 6; i++) { touch('Move', [px, py + full - i * 12]); await sleep(8); } await touch('End'); await sleep(60);
     const hit = await run('[App.play.phase, App.play.power]'); ok('a full swing fits on the screen', hit[0] === 'fly' && Math.abs(hit[1] - 1) < 0.04, String(hit));
     for (let i = 0; i < 100 && (await run('App.play?.phase')) === 'fly'; i++) await sleep(100); await sleep(300);
     await run("(() => { const g = document.querySelector('#stage').getContext('webgl2').getExtension('WEBGL_lose_context'); globalThis.gpu = g; g.loseContext(); })()"); await sleep(400); const flat = await run("!document.body.classList.contains('solid') && !!App.play"); await run('gpu.restoreContext()'); await sleep(900); ok('the 3D view comes back after the phone takes it away', flat && (await run("document.body.classList.contains('solid') && !!App.deck")), String(flat)); await shot('again');
-    await run("document.querySelector('#quit').click(); [...document.querySelectorAll('#box button')].find((q) => /leave|quit|walk/i.test(q.textContent))?.click(); App.s.month += 2; App.s.played = {}; for (let y = 24; y < 58 && App.s.holes.length < 9; y += 5) for (let x = 6; x < 50; x += 14) G.addHole(App.s, [x, y], [x + 9, y]); App.s.rev++; 0"); await sleep(300); await run("for (const q of G.CONTESTS) { App.act('enter:' + q.id); if (App.play) break; }"); await sleep(1200); c = await run(CROWDED('#play > *', insets, inApp)); ok('a contest keeps clear', !c && (await run('!!App.play?.entry')), c); await shot('contest');
-    await press('#dim'); await sleep(500); c = await run(CROWDED('#play > *', insets, inApp)); ok('map view keeps clear', !c, c); await press('#hit'); ok('map view swings by touch', (await run('App.play.phase')) === 'power'); await shot('map');
+    await run("document.querySelector('#quit').click(); [...document.querySelectorAll('#box button')].find((q) => /leave|quit|walk/i.test(q.textContent))?.click(); App.s.month += 2; App.s.played = {}; for (let y = 24; y < 58 && App.s.holes.length < 9; y += 5) for (let x = 6; x < 50; x += 14) G.addHole(App.s, [x, y], [x + 9, y]); App.s.rev++; 0"); await sleep(300); await run("for (const q of G.CONTESTS) { App.act('enter:' + q.id); if (App.play) break; }"); await sleep(1200); ok('a contest starts', await run('!!App.play?.entry')); await clear('a contest', '3D'); await press('#details'); await clear('a contest with its scores open', '3D'); await press('#details');
+    await press('#dim'); await sleep(500); await clear('a contest', 'map view'); await press('#hit'); ok('map view swings by touch', (await run('App.play.phase')) === 'power'); await shot('map');
   } catch (e) { ok(`stopped: ${e.message}`, false); await shot('stopped').catch(() => {}); }
   ok('nothing is fetched from outside', !b.outside.length, b.outside.join(' ')); ok('no errors', !b.errors.length, b.errors.join(' ')); await b.close(); return [lines, bad];
 }
 
 (async () => {
   if (!BROWSER) { console.log('No Edge or Chrome found. Put its path in BROWSER_PATH.'); process.exit(1); }
-  const all = await Promise.all(PHONES.filter((p) => p[0].includes(process.argv[2] || '')).map(check)), bad = all.reduce((n, q) => n + q[1], 0); for (const [lines] of all) console.log(lines.join('\n')); console.log(`${all.reduce((n, q) => n + q[0].length, 0) - bad} passed, ${bad} failed`); process.exit(bad ? 1 : 0);
+  const all = await Promise.all(PHONES.filter((p) => p[0].includes(process.argv[2] || '')).map(check)), bad = all.reduce((n, q) => n + q[1], 0); for (const [lines] of all) console.log(lines.join('\n')); process.stdout.write(`${all.reduce((n, q) => n + q[0].length, 0) - bad} passed, ${bad} failed\n`, () => process.exit(bad ? 1 : 0)); // not before it has all been written
 })();

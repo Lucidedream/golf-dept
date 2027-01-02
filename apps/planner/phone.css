@@ -128,7 +128,7 @@ body:has(#buildToggle[aria-expanded=true]) #spin { right: 82px; }
 #shapes { margin-top: 3px; gap: 3px; }
 #shapes button { flex: 1; min-width: 0; }
 #meter { margin: 9px 84px 0 0; height: 26px; }
-body:not(.solid) #hit { display: block; position: absolute; bottom: 9px; right: 10px; width: 78px; height: 46px; font-size: 20px; }
+body:not(.solid) #hit, :root.touch body:not(.solid) #hit { display: block; position: absolute; bottom: 9px; right: 10px; margin: 0; min-width: 0; width: 78px; height: 46px; font-size: 20px; }
 #ask { text-align: left; font-size: 15px; line-height: 1; margin: 4px 82px 0 0; min-height: 30px; }
 #show > b { font-size: 20px; }
 #show .acts { gap: 3px; margin-top: 3px; }
@@ -138,6 +138,8 @@ body:not(.solid) #hit { display: block; position: absolute; bottom: 9px; right: 
 }
 #play:has(#details[aria-expanded=false]) :is(#board, #range, #spread) { display: none; }
 #play:has(#details[aria-expanded=true]):has(#board:not([hidden]), #range:not([hidden])) :is(#swing, #show) { visibility: hidden; }
+/* Open options and scores lie over the game, so what they would half cover steps aside. */
+#play:has(#details[aria-expanded=true]):has(#board:not([hidden]), #range:not([hidden])) :is(#wind, #dim) { visibility: hidden; }
 #board, #range, #spread {
   inset: auto 4px 49px auto; top: auto !important; z-index: 2; width: min(345px, var(--width) - 8px);
   max-height: calc(var(--room) - 54px - var(--exit)); overflow: auto; padding: 14px;
@@ -180,6 +182,10 @@ body:not(.solid) #hit { display: block; position: absolute; bottom: 9px; right: 
 
 /* Keep the 3D pad clear of map-mode controls and the tap-to-aim inset. */
 body:not(.solid) #dim { left: auto; right: 6px; top: 74px; bottom: auto; }
+@media (orientation: landscape) {
+  body:not(.solid) #dim { left: calc(50% + 50px); right: auto; top: auto; bottom: 5px; }
+  body:not(.solid) #play:has(#details[aria-expanded=true]):has(#board:not([hidden]), #range:not([hidden])) #card { visibility: hidden; }
+}
 body.solid #play #zoom { left: 8px; right: auto; }
 body.solid #play #ask { margin: 4px 0 0; min-height: 0; text-align: center; }
 body.solid #play #clubs div { min-width: 0; }
@@ -189,7 +195,7 @@ body.solid #play:has(#board:not([hidden]), #range:not([hidden])) #details { left
 body.solid #play:has(#details[aria-expanded=true]) :is(#pad, #gauge, #ways, #over) { visibility: hidden; }
 body.solid #play #over { width: 88px; height: 125px; right: calc(8px + var(--exit)); }
 body.solid #play #wind { right: calc(104px + var(--exit)); }
-body.solid #play #swing { width: min(360px, var(--width) - 380px); }
+body.solid #play #swing { left: 50%; right: auto; bottom: 8px; padding: 6px 10px; width: min(360px, var(--width) - 380px); }
 body.solid #play #card { left: 8px; max-height: 32vh; }
 /* The pad sits high enough for a full pull below it, and clear of the overhead map. */
 body.solid #play :is(#pad, #ways) { right: 12px; }
