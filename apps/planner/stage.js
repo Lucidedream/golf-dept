@@ -37,7 +37,6 @@
     roof([x, y, z], [w, h, d], k) { const a = [x - w / 2, y, z - d / 2], b = [x + w / 2, y, z - d / 2], c = [x + w / 2, y, z + d / 2], e = [x - w / 2, y, z + d / 2], p = [x - w / 2 + d * 0.15, y + h, z], q = [x + w / 2 - d * 0.15, y + h, z]; for (const t of [[a, p, q], [a, q, b], [c, q, p], [c, p, e], [e, p, a], [b, q, c]]) this.face(...t, k); return this; }
   }
   const LEAF = [1, 1, 1, 0], leaf = (n) => [n, n, n, 0], BARK = rgb('#8a5a35'), WHITE = rgb('#fffaf0'), INK = rgb('#26343a');
-  const house = (wall, top, [w, h, d], extra) => () => { const q = new Shape().box([0, 0, 0], [w, h, d], rgb(wall)).roof([0, h, 0], [w * 1.22, h * 0.62, d * 1.26], rgb(top)).box([0, 0, d / 2], [w * 0.22, h * 0.68, 0.012], rgb('#7a4b2c')); for (const i of [-1, 1]) q.box([i * w * 0.31, h * 0.34, d / 2], [w * 0.2, h * 0.34, 0.012], rgb('#bfe8ff')); extra?.(q); return q; };
   const MODELS = {
     // Trunks and limbs only: look.js puts the leaves on
     pine: () => { const q = new Shape().tube([0, -0.05, 0], [0.012, 0.6, 0], 0.046, 0.032, BARK, 9).tube([0.012, 0.6, 0], [0, 1.22, 0], 0.032, 0.014, BARK, 8); for (const [y, a, b, c] of [[0.66, 0.17, 1.02, 0.06], [0.6, -0.17, 0.95, -0.05], [0.5, 0.03, 0.81, 0.17], [0.52, -0.03, 0.77, -0.18]]) q.tube([0.01, y, 0], [a, b, c], 0.018, 0.008, BARK, 5); return q; },
@@ -52,30 +51,11 @@
     bell: () => new Shape().box([-0.16, 0, 0], [0.04, 0.42, 0.04], rgb('#c0452e')).box([0.16, 0, 0], [0.04, 0.42, 0.04], rgb('#c0452e')).roof([0, 0.42, 0], [0.5, 0.11, 0.24], rgb('#2f6f4f')).ball([0, 0.27, 0], [0.09, 0.12, 0.09], rgb('#e3ab35')),
     bench: () => new Shape().box([0, 0.045, 0], [0.24, 0.018, 0.08], rgb('#c98b4a')).box([0, 0.08, -0.04], [0.24, 0.045, 0.014], rgb('#c98b4a')).box([-0.09, 0, 0], [0.02, 0.05, 0.07], INK).box([0.09, 0, 0], [0.02, 0.05, 0.07], INK),
     bridge: () => new Shape().box([0, 0.03, 0], [1, 0.035, 0.42], rgb('#b9824a')).box([0, 0.06, 0.2], [1, 0.05, 0.03], rgb('#8f5d32')).box([0, 0.06, -0.2], [1, 0.05, 0.03], rgb('#8f5d32')),
-    vending: () => new Shape().box([0, 0, 0], [0.3, 0.3, 0.24], rgb('#fff3d6')).roof([0, 0.3, 0], [0.46, 0.13, 0.42], rgb('#e2452e')).box([0, 0.1, 0.13], [0.34, 0.03, 0.05], rgb('#8f5d32')),
     monument: () => new Shape().box([0, 0, 0], [0.3, 0.14, 0.3], rgb('#c3ccd0')).tube([0, 0.14, 0], [0, 0.4, 0], 0.07, 0.05, rgb('#b98335')).ball([0, 0.46, 0], [0.08, 0.09, 0.08], rgb('#c9933f')),
-    restroom: house('#eef4f6', '#3f7fc4', [0.44, 0.24, 0.36]), cafe: house('#fff0d2', '#e2603a', [0.5, 0.26, 0.42]), proshop: house('#f6f0e2', '#1f7a4d', [0.54, 0.28, 0.44]), restaurant: house('#ffe9c9', '#b23a2a', [0.6, 0.32, 0.5]), lodge: house('#e9c795', '#6b4326', [0.66, 0.44, 0.52], (q) => q.box([0.2, 0.55, -0.08], [0.07, 0.24, 0.07], rgb('#b0836a'))),
-    club: house('#fffaf0', '#1f8a55', [2.6, 0.5, 1.4], (q) => q.box([0, 0, 0.82], [0.9, 0.34, 0.3], rgb('#fff3d6')).roof([0, 0.34, 0.84], [1.05, 0.2, 0.46], rgb('#1f8a55'))),
     peg: () => new Shape().ball([0, 0.012, 0], [0.011, 0.01, 0.011], rgb('#e2452e'), 9),
+    ...G.buildings(Shape, rgb), // the clubhouse and the stalls
   };
-  const ANY = house('#fff3d6', '#c5552f', [0.5, 0.28, 0.42]), OF_TILE = (k) => (MODELS[k] ? k : KINDS[k]?.group === 'Shops' ? 'any' : KINDS[k]?.tall ? 'lantern' : null);
-
-  // ---- Golfers: the same drawings as on the map, puffed up into round figures
-  const figures = new Map();
-  function figure(name) {
-    if (figures.has(name)) return figures.get(name); const coat = name.endsWith('*'), b = G.BODIES[coat ? name.slice(0, -1) : name] || G.BODIES.Caddie, rows = b.art.trim().split('\n').map((r) => r.trim()), H = rows.length, W = Math.max(...rows.map((r) => r.length)), px = (x, y) => (y < 0 || y >= H ? '.' : rows[y][x] || '.');
-    // How deep inside the drawing each pixel is. The ink round the outside takes the colour next to it
-    const deep = (x, y) => { let d = 9; for (let j = -6; j <= 6; j++) for (let i = -6; i <= 6; i++) if (px(Math.floor(x + i), Math.floor(y + j)) === '.') d = Math.min(d, Math.hypot(i, j)); return d; }, edge = (x, y) => px(x, y) === 'k' && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, c]) => px(x + a, y + c) === '.');
-    const near = (x, y) => { for (let r = 1; r < 5; r++) for (const [a, c] of [[0, r], [0, -r], [r, 0], [-r, 0], [r, r], [-r, r], [r, -r], [-r, -r]]) { const k = px(x + a, y + c); if (k !== '.' && k !== 'k') return k; } return 'w'; }, main = rows.map((r) => { const n = {}; for (const k of r) if (k !== '.' && k !== 'k') n[k] = (n[k] || 0) + 1; return Object.keys(n).sort((p, q) => n[q] - n[p])[0]; });
-    const P = 1 / 27, legs = b.legs, top = 5 + H, R = 5.2, bulge = []; for (let y = 0; y <= H; y++) { bulge.push([]); for (let x = 0; x <= W; x++) { const on = [[0, 0], [-1, 0], [0, -1], [-1, -1]].filter(([a, c]) => px(x + a, y + c) !== '.').length, d = on < 4 ? 0 : Math.min(R, deep(x, y)); bulge[y].push(Math.sqrt(1 - (1 - d / R) ** 2) * 6.4); } }
-    const rim = new Map(), key = (x, y) => y * 99 + x; for (let y = 0; y <= H; y++) for (let x = 0; x <= W; x++) if (!bulge[y][x] && [[0, 0], [-1, 0], [0, -1], [-1, -1]].some(([a, c]) => px(x + a, y + c) !== '.')) rim.set(key(x, y), [x, y]); // smooth the steps round the outside
-    for (let t = 0; t < 3; t++) { const next = new Map(); for (const [k, p] of rim) { const [x, y] = [k % 99, Math.floor(k / 99)], by = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, c]) => rim.get(key(x + a, y + c))).filter(Boolean); next.set(k, by.length === 2 ? [0, 1].map((i) => p[i] * 0.4 + (by[0][i] + by[1][i]) * 0.3) : p); } for (const [k, p] of next) rim.set(k, p); }
-    const q = new Shape(), at = (x, y, side) => { const [a, c] = rim.get(key(x, y)) || [x, y]; return [(a - legs) * P, (top - c) * P, bulge[y][x] * P * side]; }, turn = (x, y, side) => { const g = (a, c) => bulge[clamp(c, 0, H)][clamp(a, 0, W)]; return unit([(g(x - 1, y) - g(x + 1, y)) / 2, (g(x, y + 1) - g(x, y - 1)) / 2, side * 1.1]); };
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const k = px(x, y); if (k === '.') continue; for (const side of [1, -1]) {
-      let ink = side > 0 ? (edge(x, y) ? near(x, y) : k) : main[y] || 'w', c = rgb(G.INKS[ink] || '#fffaf0'); if (coat && y > H * 0.58 && ink !== 'k') c = rgb(side > 0 && Math.abs(x - legs) < 1.5 ? '#fffaf0' : '#e0569a');
-      const s4 = [[x, y], [x, y + 1], [x + 1, y + 1], [x + 1, y]], t = side > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]; for (const m of t) q.corner(at(...s4[m], side), turn(...s4[m], side), c); } }
-    const out = { shape: q, sleeve: coat ? rgb('#e0569a') : rgb(G.INKS[b.sleeve || 'r'] || '#e2452e'), id: `figure:${name}` }; figures.set(name, out); return out;
-  }
+  const ANY = MODELS.any, OF_TILE = (k) => (MODELS[k] ? k : KINDS[k]?.group === 'Shops' ? 'any' : KINDS[k]?.tall ? 'lantern' : null);
 
   // ---- Shaders for flat marks and the hole. Light, grass, leaves and sky are in look.js
   const SKY_V = `#version 300 es
@@ -133,7 +113,7 @@
     const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, stencil: true, powerPreference: 'high-performance' }); if (!gl) return null;
     const SLOTS = ['pos', 'dir', 'col', 'put', 'dye'];
     const program = (v, f) => { const p = gl.createProgram(); for (const [t, src] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const q = gl.createShader(t); gl.shaderSource(q, src); gl.compileShader(q); if (!gl.getShaderParameter(q, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(q)); gl.attachShader(p, q); } SLOTS.forEach((n, i) => gl.bindAttribLocation(p, i, n)); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p)); const at = {}; for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const n = gl.getActiveUniform(p, i).name; at[n] = gl.getUniformLocation(p, n); } return { p, at }; };
-    const look3 = G.look(gl), flat = program(FLAT_V, FLAT_F), wipe = program(SKY_V, WIPE_F); let now = null, soft = 0, pass = null; // now: the program that solids go through, for the picture or for a shadow
+    const look3 = G.look(gl), flat = program(FLAT_V, FLAT_F), wipe = program(SKY_V, WIPE_F); let now = null, pass = null; // now: the program that solids go through, for the picture or for a shadow
     const buffer = (data, kind = gl.ARRAY_BUFFER, use = gl.STATIC_DRAW) => { const b = gl.createBuffer(); gl.bindBuffer(kind, b); gl.bufferData(kind, data, use); return b; }, wire = (slot, n, stride, off, each = 0) => { gl.enableVertexAttribArray(slot); gl.vertexAttribPointer(slot, n, gl.FLOAT, false, stride * 4, off * 4); gl.vertexAttribDivisor(slot, each); };
     const ready = new Map(); // shapes already sent to the graphics card, with room for their copies
     function model(id, make) { if (ready.has(id)) return ready.get(id); const v = new Float32Array(make().v), vao = gl.createVertexArray(); gl.bindVertexArray(vao); buffer(v); wire(0, 3, 10, 0); wire(1, 3, 10, 3); wire(2, 4, 10, 6); const copies = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, copies); wire(3, 4, 8, 0, 1); wire(4, 4, 8, 4, 1); gl.bindVertexArray(null); const m = { vao, copies, n: v.length / 10 }; ready.set(id, m); return m; }
@@ -196,9 +176,9 @@
       const cup0 = e.cup, F = [Math.cos(e.angle), 0, Math.sin(e.angle)], R = [-F[2], 0, F[0]], K = e.scale, near = Math.pow(0.8, e.closer || 0), [bx, by] = e.from, wide = size[0] / size[1], tall = wide < 0.8 ? 1.5 : 1; let eye, at, pace = 5;
       const field = Math.tan(0.44 * (wide < 0.8 ? 1.15 : 1));
       const behind = () => {
-        // Keep the tail inside a narrow view and the cap below the scorecard on short screens.
+        // Keep tails and wings inside a narrow view and the cap below the scorecard on short screens.
         const room = e.floor && wide >= 0.8 ? clamp((e.floor - e.cardBottom - 6) / size[1], 0.16, 1) : 1;
-        const fit = G.figure.has(e.player) ? Math.max(1.5 / wide, 0.56 / room) / field : 0;
+        const fit = e.player ? Math.max(1.5 / wide, 0.56 / room) / field : 0;
         if (e.putt) {
           // Sight straight down the putter face. Keep the framing steady when only power changes.
           const zoom = clamp(near, 0.7, 1.5), back = K * Math.max(wide < 0.8 ? 3.6 : 2.9, fit) * zoom;
@@ -280,17 +260,14 @@
     }
 
     // ---- Drawing solids
-    function copies(m, list, own = EYE4, sway = 0) { if (!list.length) return; const v = new Float32Array(list.length * 8); list.forEach((q, i) => v.set([q.x, q.y, q.z, q.turn || 0, q.dye[0], q.dye[1], q.dye[2], q.size], i * 8)); gl.bindVertexArray(m.vao); gl.bindBuffer(gl.ARRAY_BUFFER, m.copies); gl.bufferData(gl.ARRAY_BUFFER, v, gl.DYNAMIC_DRAW); gl.uniformMatrix4fv(now.at.own, false, own); gl.uniform1f(now.at.sway, sway); if (now.at.soft) gl.uniform1f(now.at.soft, soft); gl.drawArraysInstanced(gl.TRIANGLES, 0, m.n, list.length); }
+    function copies(m, list, own = EYE4, sway = 0) { if (!list.length) return; const v = new Float32Array(list.length * 8); list.forEach((q, i) => v.set([q.x, q.y, q.z, q.turn || 0, q.dye[0], q.dye[1], q.dye[2], q.size], i * 8)); gl.bindVertexArray(m.vao); gl.bindBuffer(gl.ARRAY_BUFFER, m.copies); gl.bufferData(gl.ARRAY_BUFFER, v, gl.DYNAMIC_DRAW); gl.uniformMatrix4fv(now.at.own, false, own); gl.uniform1f(now.at.sway, sway); gl.drawArraysInstanced(gl.TRIANGLES, 0, m.n, list.length); }
     const ROD = model('rod', () => new Shape().tube([0, 0, 0], [0, 1, 0], 1, 1, LEAF, 9)), BALL = model('ball', () => new Shape().ball([0, 0, 0], [1, 1, 1], LEAF, 14)), MARKED = model('marked', () => { const q = new Shape().ball([0, 0, 0], [1, 1, 1], LEAF, 20); for (let i = 0; i < q.v.length; i += 10) { const [a, b, c] = q.v.slice(i + 3, i + 6); if (Math.abs(b) < 0.17) q.v.splice(i + 6, 4, 0.93, 0.22, 0.18, 1); else if (b > 0.9 || Math.hypot(a - 0.7, c) < 0.35) q.v.splice(i + 6, 4, 0.13, 0.42, 0.85, 1); } return q; }), CLOTH = model('cloth', () => { const q = new Shape(); for (let i = 0; i < 8; i++) for (const s of [1, -1]) { const a = i / 8, b = (i + 1) / 8, P = (t, v) => [t, v ? 1 - t * 0.28 : t * 0.28, 0]; const v = s > 0 ? [P(a, 0), P(b, 0), P(b, 1), P(a, 0), P(b, 1), P(a, 1)] : [P(a, 0), P(b, 1), P(b, 0), P(a, 0), P(a, 1), P(b, 1)]; for (const p of v) q.corner(p, [0, 0.2, s], LEAF); } return q; });
+    const blob = (p, [rx, ry, rz], dye, turn = 0) => { const c = Math.cos(turn), s = Math.sin(turn); copies(BALL, [{ ...HERE[0], dye }], new Float32Array([rx * c, 0, -rx * s, 0, 0, ry, 0, 0, rz * s, 0, rz * c, 0, ...p, 1])); };
     const HERE = [{ x: 0, y: 0, z: 0, turn: 0, size: 1, dye: [1, 1, 1] }];
     /** A rod between two points, and a ball at one. */
     function rod(a, b, r, dye, r2 = r) { const d = sub(b, a), len = Math.hypot(...d) || 1e-5, u = d.map((n) => n / len), s = unit(cross(u, Math.abs(u[1]) > 0.95 ? [1, 0, 0] : [0, 1, 0])), t = cross(s, u); copies(ROD, [{ ...HERE[0], dye }], new Float32Array([s[0] * r, s[1] * r, s[2] * r, 0, ...d, 0, t[0] * r2, t[1] * r2, t[2] * r2, 0, ...a, 1])); }
-    const blob = (p, [rx, ry, rz], dye, turn = 0) => { const c = Math.cos(turn), s = Math.sin(turn); copies(BALL, [{ ...HERE[0], dye }], new Float32Array([rx * c, 0, -rx * s, 0, 0, ry, 0, 0, rz * s, 0, rz * c, 0, ...p, 1])); };
     /** The ball, turned by an angle about the way it's going, with a stripe round it that shows the spin. */
     const ballAt = (p, r, way, a) => { const X = [-Math.sin(way), 0, Math.cos(way)], c = Math.cos(a), s = Math.sin(a), Y = [Math.cos(way) * s, c, Math.sin(way) * s], Z = cross(X, Y), o = (q) => q.map((n) => n * r); copies(MARKED, HERE, new Float32Array([...o(Y), 0, ...o(X), 0, ...o(Z), 0, ...p, 1])); };
-    // What's on the end of each club: how big, as long, high and deep, and what colour
-    const HEADS = [[[0.088, 0.052, 0.072], rgb('#27333c')], [[0.07, 0.042, 0.056], rgb('#7c3a2a')], [[0.056, 0.046, 0.015], rgb('#c3ced5')], [[0.052, 0.06, 0.018], rgb('#e4cf9a')], [[0.07, 0.024, 0.032], rgb('#3a4a54')]], GRIP = rgb('#222c33'), SHAFT = [1.06, 1.03, 1, 0.97, 1];
-    const SHOE = rgb('#fffaf0'), LEGS = rgb('#2f4a58'), STEEL = rgb('#cfd8dd');
     function translucentGolfer(draw) {
       // Blend only the nearest surface so overlapping limbs and the back of the cap don't darken the figure.
       gl.colorMask(false, false, false, false); draw();
@@ -300,38 +277,13 @@
       gl.disable(gl.BLEND); gl.depthFunc(gl.LESS);
     }
     /**
-     * A golfer. p: feet. face: the way the body points, in radians. swing: 0 at the ball, above it going back and below it following through.
+     * A golfer. p: feet. front: the way the body points. aimed: the way the shot goes, or null when not standing to the ball.
+     * how: the putter's swing, the full swing and where the feet are, see `pose` in figure.js.
      */
-    function golfer(name, p, K, face, aimed, swing, putt, mood, time, club = 0, more = {}) {
-      if (G.figure.has(name)) { // a smooth one
-        const size = K * G.figure.SIZE, pose = G.figure.pose({ clock: time + (aimed ? 0 : p[0] * 3.1 + p[2] * 1.7), club, putt: aimed && putt ? swing : null, swing: more.swing, mood: aimed ? '' : mood || 'wait', ballY: aimed ? clamp((more.ballY || 0) / size, -0.35, 0.35) : 0, r: (more.r || K * 0.042) / size, feet: more.feet?.map((y) => clamp(y / size, -0.3, 0.3)) }), front = aimed ? [-aimed[2], 0, aimed[0]] : [Math.cos(face), 0, Math.sin(face)];
-        const draw = () => look3.figure(name, pass, pose, club, p, front, size); if (aimed && club === G.PUTTER && pass[0] === 'figure') translucentGolfer(draw); else draw(); now = look3.use(pass[0] === 'figure' ? 'solid' : 'solidDark', ...pass.slice(1)); return;
-      }
-      const f = figure(name), up = mood === 'cheer' ? Math.abs(Math.sin(time * 9 + p[0] * 5)) * 0.16 : 0, sag = mood === 'sad' ? 0.04 : 0, T = aimed || [Math.cos(face + Math.PI / 2), 0, Math.sin(face + Math.PI / 2)], D = [T[2] * -1, 0, T[0]], base = add(p, [0, 1, 0], up * K), breathe = 1 + Math.sin(time * 2.2 + p[0] * 9) * 0.008, twist = aimed ? clamp(swing, -2.2, 2.2) * (putt ? 0.16 : 0.3) : 0;
-      const c = Math.cos(Math.PI / 2 - face + twist), s = Math.sin(Math.PI / 2 - face + twist), lean = aimed ? (putt ? 0.3 : 0.16) : 0; // the figure is drawn facing z
-      const own = new Float32Array([K * c, 0, -K * s, 0, K * s * lean, K * breathe * (1 - sag), K * c * lean, 0, K * s, 0, K * c, 0, ...base, 1]);
-      const side = T, front = aimed ? D : [Math.cos(face), 0, Math.sin(face)], chest = add(base, [0, 1, 0], 0.46 * K);
-      let hands;
-      if (aimed) { // both hands on the club, swung in a tilted circle about the shoulders
-        const V0 = unit(add(D.map((n) => n * 0.95), [0, -1, 0])), arc = (a) => [0, 1, 2].map((i) => V0[i] * Math.cos(a) - T[i] * Math.sin(a)), a = putt ? swing : clamp(swing, -2.5, 2.2), hinge = putt ? 0 : clamp(a * 0.55, -1.1, 1.15);
-        const hub = putt ? add(add(chest, D, 0.25 * K), T, -0.074 * K) : add(chest, D, 0.12 * K);
-        hands = add(hub, arc(a * (putt ? 1 : 0.9)), 0.3 * K);
-        const u = arc(a + hinge), long = SHAFT[club] || 1, reach = long * Math.max(0.2, (hub[1] - p[1] - (putt ? 0.03 * K : 0)) / K / 0.725 - 0.3), head = add(hands, u, reach * K);
-        rod(hands, head, 0.011 * K, STEEL); rod(add(hands, u, -0.07 * K), add(hands, u, 0.13 * K), 0.019 * K, GRIP); const [big, ink] = HEADS[club] || HEADS[0]; blob(head, [big[club > 1 ? 2 : 0] * K, big[1] * K, big[club > 1 ? 0 : 2] * K], ink, -Math.atan2(T[2], T[0]));
-      }
-      function body() {
-        copies(model(f.id, () => f.shape), HERE, own);
-        for (const i of [-1, 1]) {
-          const foot = add(add(base, side, i * 0.12 * K), [0, 1, 0], 0.03 * K);
-          rod(add(foot, [0, 1, 0], 0.2 * K), foot, 0.035 * K, LEGS);
-          blob(add(foot, front, 0.03 * K), [0.075 * K, 0.04 * K, 0.055 * K], SHOE, -Math.atan2(front[2], front[0]));
-          if (hands) rod(add(add(chest, T, i * 0.2 * K), D, 0.05 * K), hands, 0.042 * K, f.sleeve);
-        }
-        if (hands) blob(hands, [0.055 * K, 0.055 * K, 0.055 * K], SHOE);
-      }
-      if (aimed && club === G.PUTTER && now.at.soft) translucentGolfer(body); else body();
-      if (aimed) return;
-      const lift = mood === 'cheer' ? 0.34 : mood === 'sad' ? -0.2 : -0.14 + Math.sin(time * 2 + p[2] * 7) * 0.02; for (const i of [-1, 1]) { const sh = add(chest, side, i * 0.24 * K), h = add(add(add(chest, side, i * (mood === 'cheer' ? 0.36 : 0.32) * K), [0, 1, 0], lift * K), front, 0.08 * K); rod(sh, h, 0.04 * K, f.sleeve); blob(h, [0.05 * K, 0.05 * K, 0.05 * K], SHOE); }
+    function golfer(name, p, K, front, aimed, mood, time, club = 0, how = {}) {
+      const F = G.figure, size = K * F.size(name), from = Math.hypot(...sub(view.eye, p)), far = !how.feet && from > K * 5, putting = aimed && club === G.PUTTER && how.putt !== null;
+      const pose = F.pose({ who: name, far, clock: time + (how.feet ? 0 : p[0] * 3.1 + p[2] * 1.7), club, putt: putting ? how.putt : null, swing: how.swing, mood: aimed ? '' : mood || 'wait', ballY: aimed ? clamp((how.ballY || 0) / size, -0.35, 0.35) : 0, r: (how.r || K * 0.042) / size, feet: how.feet?.map((y) => clamp(y / size, -0.3, 0.3)) });
+      const draw = () => look3.figure(name, far, pass, pose, club, p, aimed ? [-aimed[2], 0, aimed[0]] : front, size); if (putting && pass[0] === 'figure') translucentGolfer(draw); else draw(); now = look3.use(pass[0] === 'figure' ? 'solid' : 'solidDark', ...pass.slice(1));
     }
 
     // ---- One frame
@@ -342,19 +294,22 @@
     function draw(s, e, dt) {
       const b = fresh(s), dpr = Math.min(devicePixelRatio || 1, 2) * pace(dt); size = [innerWidth, innerHeight]; const w = Math.round(size[0] * dpr), h = Math.round(size[1] * dpr); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
       const { ground, C } = b, time = e.time, K = e.scale; film(e, dt, ground); const [ax, az] = e.mow, S = G.SUN, sun = unit([-az * S[0] - ax * S[2], S[1], ax * S[0] - az * S[2]]), ex = view.eye[0], ez = view.eye[2], F = view.f, flatF = Math.hypot(F[0], F[2]) || 1, site = s.away ? 'azalea' : s.site || 'harbour', skyPic = look3.paintSky(e.cover);
-      const [fx, fy] = e.from, up = K * 0.012 + 0.0015, cup = e.cup, ball = e.ball || [fx, fy, 0], smoothly = e.player && G.figure.has(e.player), stance = add([fx, ground(fx, fy), fy], [Math.sin(e.angle), 0, -Math.cos(e.angle)], K * (smoothly ? G.figure.reach(e.club) : 0.66));
+      const [fx, fy] = e.from, up = K * 0.012 + 0.0015, cup = e.cup, ball = e.ball || [fx, fy, 0], stance = add([fx, ground(fx, fy), fy], [Math.sin(e.angle), 0, -Math.cos(e.angle)], K * (e.player ? G.figure.reach(e.player, e.club) : 0.66));
       // Each foot finds its own ground. At the edge of a pond it goes in over the sole
-      let wading = null; const feet = smoothly ? [-1, 1].map((i) => { const q = K * G.figure.SIZE, x = stance[0] + (Math.cos(e.angle) * 0.205 * i - Math.sin(e.angle) * 0.1) * q, y = stance[2] + (Math.sin(e.angle) * 0.205 * i + Math.cos(e.angle) * 0.1) * q, wet = G.lieAt(s, x, y) === 'pond'; if (wet) wading = [x, y]; return ground(x, y) - (wet ? K * 0.07 : 0); }) : [0, 0]; if (smoothly) stance[1] = (feet[0] + feet[1]) / 2;
-      const grip = { swing: e.full, ballY: ground(fx, fy) - stance[1], r: K * CUP.ball, feet: feet.map((y) => y - stance[1]) };
+      let wading = null; const feet = e.player ? [-1, 1].map((i) => { const q = K * G.figure.size(e.player), x = stance[0] + (Math.cos(e.angle) * 0.205 * i - Math.sin(e.angle) * 0.1) * q, y = stance[2] + (Math.sin(e.angle) * 0.205 * i + Math.cos(e.angle) * 0.1) * q, wet = G.lieAt(s, x, y) === 'pond'; if (wet) wading = [x, y]; return ground(x, y) - (wet ? K * 0.07 : 0); }) : [0, 0]; if (e.player) stance[1] = (feet[0] + feet[1]) / 2;
+      const grip = { putt: e.putt ? e.swing : null, swing: e.full, ballY: ground(fx, fy) - stance[1], r: K * CUP.ball, feet: feet.map((y) => y - stance[1]) };
       const hit = e.shot?.events.find(([, what]) => what === 'water'), splash = hit && e.at >= hit[0] ? { f: hit[0], p: e.shot.path[Math.min(hit[0], e.shot.path.length - 1)] } : null, under = !!splash;
       const light = { ...G.moodOf(e.cover), ...b.coat, leaf: undefined, time, sun, eye: view.eye, cam: sight, ahead: [ax, az], mow: [ax, az], skyPic, grain: look3.grainT, leafPic: look3.leafPic, turf: b.turf, more: b.more, bed: b.bed, rain: e.cover > 0.8 ? 1 : 0, ring: splash ? [splash.p[0], splash.p[1], (e.at - splash.f) / 30, 1] : wading ? [...wading, 0.15 + (time * 0.55) % 1.3, 1] : [0, 0, 0, 0], hill: b.hill, lay: b.lay, area: [b.N, b.N + STRIP, STRIP], shore: s.away ? 0 : 1, wind: 0.5 + Math.min(1.5, Math.hypot(...(e.wind || [0, 0])) * 0.12), ball: [ball[0], ball[1], K * 0.5], right: view.r, top: view.u, sh0: look3.wide.t, sh1: look3.near.t, ways: look3.ways };
-      const people = (own) => { soft = 1; for (const q of e.people) if (q.mood === 'cheer') glad.set(q.art, time); for (const q of e.people) golfer(q.art, [q.x, ground(q.x, q.y), q.y], K, Math.atan2(fy - q.y, fx - q.x), null, 0, false, q.mood || (G.figure.has(q.art) && Math.abs(time - (glad.get(q.art) ?? -9)) < 0.5 ? 'cheer' : ''), time); if (own && e.player && e.eyes?.at !== 'ball') golfer(e.player, stance, K, e.angle + Math.PI / 2 + (e.mood ? 1.2 : 0.85), e.mood ? null : [Math.cos(e.angle), 0, Math.sin(e.angle)], e.swing, e.putt, e.mood, time, e.club, grip); soft = 0; };
+      // The player, and everyone watching. near: only those close to this place, for its shadows
+      const T = [Math.cos(e.angle), 0, Math.sin(e.angle)], turned = e.angle + Math.PI / 2 + 1.2, player = () => { if (e.player && e.eyes?.at !== 'ball') golfer(e.player, stance, K, [Math.cos(turned), 0, Math.sin(turned)], e.mood ? null : T, e.mood, time, e.club, grip); };
+      for (const q of e.people) if (q.mood === 'cheer') glad.set(q.art, time);
+      const people = (near, r) => { for (const q of e.people) { const x = q.x - ex, z = q.y - ez; if (near ? Math.hypot(q.x - near[0], q.y - near[2]) > r : x * F[0] + z * F[2] < -K) continue; const d = Math.hypot(fx - q.x, fy - q.y) || 1; golfer(q.art, [q.x, ground(q.x, q.y), q.y], K, [(fx - q.x) / d, 0, (fy - q.y) / d], null, q.mood || (Math.abs(time - (glad.get(q.art) ?? -9)) < 0.5 ? 'cheer' : ''), time); } };
 
       // Shadows. The whole hole's are drawn once; only those round the golfer are drawn again for every frame
       const casts = (view2, at, r, flat2, then) => { const u = { cam: view2.cam, right: view2.right, top: view2.top }; gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); for (const [id, list] of Object.entries(b.put)) { const close = list.filter((q) => Math.abs(q.x - at[0]) < r && Math.abs(q.z - at[2]) < r); if (!close.length) continue; now = look3.use('solidDark', light, u); copies(model(id, MODELS[id] || ANY), close, EYE4, TREES.has(id) ? 1 : 0); look3.leaves('leafDark', id, close, view.eye, [light, u], flat2); } now = look3.use('solidDark', light, u); pass = ['figureDark', light, u]; then?.(); };
       const spanned = Math.hypot(cup[0] - e.tee[0], cup[1] - e.tee[1]), darkKey = `${e.hole}|${ax.toFixed(3)}|${e.cup}`; if (b.dark?.key !== darkKey) { const r = clamp(spanned / 2 + 12, 16, 30), x = (cup[0] + e.tee[0]) / 2, y = (cup[1] + e.tee[1]) / 2, at = [x, ground(x, y), y], q = look3.fromSun(sun, at, r, 60, look3.wide.n); look3.shading(look3.wide, () => casts(q, at, r + 3, 1)); b.dark = { key: darkKey, tex: q.tex }; }
       const gaze = e.eyes?.at === 'green' ? [cup[0], cup[1]] : e.eyes ? [ex + F[0] * 1.4, ez + F[2] * 1.4] : e.ball ? ball : [fx + F[0] * 0.7, fy + F[2] * 0.7], reach = e.ball && !e.putt ? 3.2 : 2.3, mid3 = [gaze[0], ground(gaze[0], gaze[1]), gaze[1]], close3 = look3.fromSun(sun, mid3, reach, 20, look3.near.n); light.sv0 = b.dark.tex; light.sv1 = close3.tex;
-      look3.shading(look3.near, () => casts(close3, mid3, reach + 2.2, undefined, () => people(true)));
+      look3.shading(look3.near, () => casts(close3, mid3, reach + 2.2, undefined, () => { people(mid3, reach + 1); player(); }));
 
       gl.viewport(0, 0, w, h); gl.clearColor(0.6, 0.75, 0.9, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
       look3.dome([light], { fwd: add(view.f, view.u, -view.t * view.up), right: view.r.map((n) => n * view.t * view.wide), top: view.u.map((n) => n * view.t) });
@@ -388,7 +343,7 @@
       const pinDistance = Math.hypot(cup[0] - ex, cup[1] - ez);
       view.pinHeight = Math.max(e.putt ? Math.min(K * 1.45, pinDistance * 0.18) : K * 1.45, pinDistance * 0.062);
       for (const h2 of s.holes) { const [x, y] = mid(h2.cup), mine = h2.id === e.hole; if (mine && e.noFlag) continue; const d = Math.hypot(x - ex, y - ez); if (!mine && d > 26) continue; const k = mine ? view.pinHeight : Math.max(K * 1.45, d * 0.03), g = ground(x, y), blow = Math.atan2(-e.wind[1], e.wind[0]) + Math.sin(time * 4 + x) * 0.16; rod([x, mine ? g - K * CUP.deep * 0.9 : g, y], [x, g + k, y], k * 0.011, WHITE); const c = Math.cos(blow) * k * 0.36, n = Math.sin(blow) * k * 0.36; copies(CLOTH, [{ ...HERE[0], dye: mine ? rgb('#f0402c') : rgb('#ffb3a6') }], new Float32Array([c, 0, -n, 0, 0, k * 0.27, 0, 0, n, 0, c, 0, x, g + k * 0.72, y, 1])); }
-      pass = ['figure', light]; people(false);
+      pass = ['figure', light]; people();
       { let a = 0, way = e.angle; if (e.shot && e.ball) { const q = turning(e.shot, Math.max(K * CUP.ball, 0.008)), k = clamp(e.at, 0, q.length - 1), i = Math.floor(k), p = e.shot.path, v = p[Math.min(p.length - 1, i + 1)], u = p[Math.max(0, i - 1)]; a = lerp(q[i], q[i + 1] ?? q[i], k - i); way = Math.hypot(v[0] - u[0], v[1] - u[1]) > 1e-4 ? Math.atan2(v[1] - u[1], v[0] - u[0]) : e.angle; } if (!under) ballAt([ball[0], by, ball[1]], br, way, a); }
       // Turf, sand and water thrown up where the ball comes down
       if (e.shot) for (const [f, what] of e.shot.events) { const t = (e.at - f) / 30; if (t < 0 || t > 0.6 || !['land', 'hop', 'sand', 'check', 'water'].includes(what)) continue; const p = e.shot.path[Math.min(f, e.shot.path.length - 1)], g = ground(p[0], p[1]), d = Math.hypot(p[0] - view.eye[0], g - view.eye[1], p[1] - view.eye[2]), big = Math.max(K * 0.03, d * 0.0045) * (what === 'hop' ? 0.6 : 1), dye = what === 'sand' ? [0.97, 0.88, 0.66] : what === 'water' ? [0.85, 0.96, 1] : rgb(C.fair).map((n) => n * 0.72); for (let i = 0; i < (what === 'water' || what === 'sand' ? 14 : 8); i++) { const a = hash(i, f) * TAU, v = (0.5 + hash(f, i) * 0.8) * (what === 'check' ? 1.5 : 1), y = v * big * 26 * t - big * 75 * t * t; if (y > -big) blob([p[0] + Math.cos(a) * v * big * 9 * t, g + y, p[1] + Math.sin(a) * v * big * 9 * t], [big * 0.6, big * 0.6, big * 0.6], dye); } }
@@ -405,11 +360,7 @@
         }
         flush();
       }
-      if (e.player && e.eyes?.at !== 'ball') {
-        now = look3.use('solid', light); soft = 1;
-        const T = [Math.cos(e.angle), 0, Math.sin(e.angle)];
-        golfer(e.player, stance, K, e.angle + Math.PI / 2 + (e.mood ? 1.2 : 0.85), e.mood ? null : T, e.swing, e.putt, e.mood, time, e.club, grip); soft = 0;
-      }
+      player();
       gl.bindVertexArray(null);
     }
 

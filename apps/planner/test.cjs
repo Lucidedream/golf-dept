@@ -357,7 +357,7 @@ const tests = {
     assert.equal(G.flickName(G.CLUBS[0], 0, 0), 'Pure strike'); assert.equal(G.flickName(G.CLUBS[3], 0, -1), 'Chip and run'); assert.equal(G.flickName(G.CLUBS[0], -0.3, 1), 'Draw, high spin'); assert.equal(G.flickName(G.CLUBS[1], 1, 0), 'Big slice');
   },
   'a putt must cross the smaller cup and the ball stays inside as it drops'() {
-    require('./stage.js');
+    require('./buildings.js'); require('./stage.js');
     const s = G.fresh(502), h = s.holes[0], cup = mid(h.cup), [x, y] = cup;
     s.grid.fill('green'); s.plots.fill(1); s.rev++;
     h.contour = { at: cup, cos: 1, sin: 0, lean: [0, 0] };
@@ -713,7 +713,7 @@ const tests = {
     for (const cover of [0, 0.5, 1]) assert.ok(Object.values(G.moodOf(cover)).flat().every(Number.isFinite));
   },
   'the 3D stage steps aside where the browser cannot draw it'() {
-    require('./stage.js'); assert.equal(G.stage({ getContext: () => null }), null);
+    require('./buildings.js'); require('./stage.js'); assert.equal(G.stage({ getContext: () => null }), null);
   },
   'rough and sand take distance, direction and shape away from a shot'() {
     const wood = G.CLUBS[1], chip = G.CLUBS[3], putter = G.CLUBS[4]; for (const k of ['tee', 'fairway', 'green']) assert.equal(G.grip(k, wood), null, k); assert.equal(G.grip('bunker', putter), null); const r = G.grip('rough', wood), b = G.grip('bunker', wood); for (const k of ['far', 'side', 'turn']) { assert.ok(b[k] > r[k], k); assert.ok(r[k] > G.grip('rough', chip)[k], 'long clubs suffer most'); }
@@ -756,16 +756,22 @@ const tests = {
   'every rival has a voice, and five defeats make a friend'() {
     const s = G.fresh(412), said = new Set(); for (const q of G.RIVALS) { s.rivals[q.name] = { played: 1, wins: 0, beat: 0 }; for (const k of ['dare', 'lost', 'won']) { const t = G.speak(s, q.name, k); assert.ok(t, `${q.name} ${k}`); said.add(t); } } assert.equal(said.size, 15); const hearts = s.hearts; s.rivals.Odell.fell = 4; assert.doesNotMatch(G.rivalsMonth(s).map((n) => n.title).join(), /letter/); s.rivals.Odell.fell = 5; assert.match(G.rivalsMonth(s).map((n) => n.title).join(), /A letter from Odell/); assert.equal(s.hearts, hearts + 8); assert.doesNotMatch(G.rivalsMonth(s).map((n) => n.title).join(), /letter/); s.rivals.Odell.fell = 6; assert.match(G.speak(s, 'Odell', 'lost'), /6 times now/);
   },
-  'the smooth golfer never breaks, and the club meets the ball'() {
-    require('./figure.js'); const F = G.figure, m = F.mesh(), whole = (q) => Object.values(q).every((v) => (typeof v === 'number' ? [v] : [...v]).every(Number.isFinite));
-    assert.ok(m.v.every(Number.isFinite)); assert.equal(m.v.length % F.FLOATS, 0); assert.ok(Math.max(...m.idx) < m.v.length / F.FLOATS); assert.ok(Math.max(...m.hose) < m.hoses); assert.equal(m.heads.length, G.CLUBS.length + 1);
-    for (let club = 0; club < G.CLUBS.length; club++) for (const ballY of [-0.3, 0, 0.3]) {
-      const near = (q, text) => { const [f, y, l] = F.pose({ clock: 1, club, ballY, ...q }).tip; assert.ok(Math.abs(f - F.reach(club) / F.SIZE) < 0.12 && Math.abs(y - ballY) < 0.12 && l < 0 && l > -0.2, `club ${club} ${text}: ${[f, y, l]}`); };
-      if (club === G.PUTTER) near({ putt: 0 }, 'putting'); else { near({}, 'to the ball'); near({ swing: { after: 0 } }, 'at the strike'); }
+  'every golfer is whole, and every club meets the ball'() {
+    require('./golfers.js'); require('./figure.js'); require('./cast.js'); const F = G.figure, whole = (q) => Object.values(q).every((v) => typeof v === 'string' || (typeof v === 'number' ? [v] : [...v]).every(Number.isFinite)), solid = (m, text) => { assert.ok(m.v.length && m.v.every(Number.isFinite), text); assert.equal(m.v.length % F.FLOATS, 0, text); assert.ok(m.idx.reduce((a, b) => Math.max(a, b), 0) < m.v.length / F.FLOATS, text); };
+    for (const far of [false, true]) { const g = F.gear(far); solid(g, 'gear'); assert.equal(g.heads.length, G.CLUBS.length + 1); assert.equal(g.heads.at(-1), g.idx.length); }
+    for (const who of Object.keys(G.CAST).map((k) => (G.BODIES[k] ? k : k + '0'))) {
+      const size = F.size(who); assert.ok(size > 0, who); for (const far of [false, true]) solid(F.body(who, far), who);
+      for (let club = 0; club < G.CLUBS.length; club++) for (const ballY of [-0.3, 0, 0.3]) {
+        const near = (q, text) => { const [f, y, l] = F.pose({ who, clock: 1, club, ballY, ...q }).tip; assert.ok(Math.abs(f - F.reach(who, club) / size) < 0.12 && Math.abs(y - ballY) < 0.12 && l < 0 && l > -0.2, `${who} club ${club} ${text}: ${[f, y, l]}`); };
+        if (club === G.PUTTER) near({ putt: 0 }, 'putting'); else { near({}, 'to the ball'); near({ swing: { after: 0 } }, 'at the strike'); }
+      }
+      for (let t = 0; t < 12; t += 0.74) { for (const mood of ['cheer', 'sad', 'wait']) assert.ok(whole(F.pose({ who, clock: t, mood })), `${who} ${mood}`); assert.ok(whole(F.pose({ who, clock: t, club: G.PUTTER, putt: Math.sin(t) * 0.65 })), who); for (const swing of [{ back: t / 10 }, { back: 0.9, down: t / 12 }, { after: t, power: t / 12 }]) assert.ok(whole(F.pose({ who, clock: t, swing })), `${who} ${JSON.stringify(swing)}`); }
+      // No sudden moves: the club head travels smoothly up, down and through
+      for (const power of [0.2, 0.6, 1]) { let was = null; const steps = [...Array.from({ length: 41 }, (_, i) => ({ back: (power * i) / 40 })), ...Array.from({ length: 40 }, (_, i) => ({ back: power, down: (i + 1) / 41 })), ...Array.from({ length: 80 }, (_, i) => ({ after: i / 160, power }))]; for (const swing of steps) { const p = F.pose({ who, clock: 0, swing }).tip; if (was) assert.ok(Math.hypot(...p.map((n, k) => n - was[k])) < 0.5, `${who} ${power} ${JSON.stringify(swing)}`); was = p; } }
     }
-    for (let t = 0; t < 12; t += 0.37) { for (const mood of ['cheer', 'sad', 'wait']) assert.ok(whole(F.pose({ clock: t, mood })), mood); assert.ok(whole(F.pose({ clock: t, club: G.PUTTER, putt: Math.sin(t) * 0.65 }))); for (const swing of [{ back: t / 10 }, { back: 0.9, down: t / 12 }, { after: t, power: t / 12 }]) assert.ok(whole(F.pose({ clock: t, swing })), JSON.stringify(swing)); }
-    // No sudden moves: the club head travels smoothly up, down and through
-    for (const power of [0.2, 0.6, 1]) { let was = null; const steps = [...Array.from({ length: 41 }, (_, i) => ({ back: (power * i) / 40 })), ...Array.from({ length: 40 }, (_, i) => ({ back: power, down: (i + 1) / 41 })), ...Array.from({ length: 80 }, (_, i) => ({ after: i / 160, power }))]; for (const swing of steps) { const p = F.pose({ clock: 0, swing }).tip; if (was) assert.ok(Math.hypot(...p.map((n, k) => n - was[k])) < 0.5, `${power} ${JSON.stringify(swing)}`); was = p; } }
+  },
+  'everyone who can appear in 3D has a body of their own'() {
+    require('./golfers.js'); require('./cast.js'); const plain = G.castOf('Caddie').who; for (const k of Object.keys(G.BODIES)) { const q = G.castOf(k).who; assert.ok(q, k); if (k !== 'Caddie') assert.notEqual(q, plain, k); } assert.equal(G.castOf('nobody').who, plain);
   },
 };
 let failed = 0;
