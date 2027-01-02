@@ -20,6 +20,10 @@ land keep everything and get the new plots around it.
 a shot less certain: it can come out long or short, drift off line, and lose its draw or fade. Long clubs suffer most.
 On the green, darts point downhill: pale is gentle, yellow is clear, red is steep.
 
+**Holes are played in 3D**, on the same land you built; running the club stays on the map. Drag to turn, or tap the small map, to
+aim. Then swing one of two ways: *Flick*, where you pull the ball back to the gold mark and flick up straight, or *Timing*, where you
+tap three times. Pull past the top of the gauge and the ball can go anywhere. *Map view* goes back to the old way of playing.
+
 **Every April** the club is invited to the Azalea Invitational: 18 holes at Azalea Hollow, a tribute
 to golf’s most famous spring course, at its full 7,565 yards, with
 pines between every hole. Four rounds, with the flags moved every day and a blazer
@@ -53,6 +57,7 @@ for a private match, and each year ends with a front page and an awards evening.
 | `pixel.js` | Poses, trees, flowers, buildings, signs and icons, all drawn in code |
 | `hallart.js` | Clubhouse stalls, furniture, walls, porch and floors |
 | `groundsart.js` | The grandstand, museum, golf school, guest rooms and building sites |
+| `stage.js` | The course, golfers and camera in 3D. It only draws: shots come from `ball.js` |
 | `draw.js` | Ground textures, seasons, the scene from four sides, the map and heatmaps |
 | `app.js` | Mouse, keys, panels, saving and the swing meter |
 | `test.cjs` | Rule checks that need no browser: `node test.cjs`, or `node test.cjs 1/4` for the first quarter |

@@ -517,6 +517,9 @@ const tests = {
     const s = G.fresh(413); assert.equal(s.plots.length, 25); assert.equal(s.plots.filter(Boolean).length, 4); s.money = 1e6; assert.equal(G.buyPlot(s, 24).ok, false); assert.ok(G.beside(s, 2)); assert.equal(G.beside(s, 3), false); assert.ok(G.buyPlot(s, 2).ok); assert.ok(G.buyPlot(s, 3).ok); const was = G.upkeep(s), i = s.grid.findIndex((k, n) => n % 60 > 48 && Math.floor(n / 60) > 48 && k === 'rough'); s.grid[i] = 'pine'; s.rev++; assert.equal(G.upkeep(s), was);
     for (const site of ['harbour', 'highland', 'dunes']) assert.ok(G.spots(G.fresh(3, site)).every((q) => q.x < 36 && q.y < 36), 'no ready-made combos in the woods'); s.sandbox = true; s.plots.fill(1); s.holes = []; assert.ok(G.planHole(s, [40, 50], [56, 50]).ok);
   },
+  'the 3D stage steps aside where the browser cannot draw it'() {
+    require('./stage.js'); assert.equal(G.stage({ getContext: () => null }), null);
+  },
   'rough and sand take distance, direction and shape away from a shot'() {
     const wood = G.CLUBS[1], chip = G.CLUBS[6], putter = G.CLUBS[7]; for (const k of ['tee', 'fairway', 'green']) assert.equal(G.grip(k, wood), null, k); assert.equal(G.grip('bunker', putter), null); const r = G.grip('rough', wood), b = G.grip('bunker', wood); for (const k of ['far', 'side', 'turn']) { assert.ok(b[k] > r[k], k); assert.ok(r[k] > G.grip('rough', chip)[k], 'long clubs suffer most'); }
     assert.deepEqual(G.scuff('fairway', wood, [1, 1, 1]), { far: 0, side: 0, hold: 1 }); const q = G.scuff('bunker', wood, [-1, 1, 1]); assert.ok(q.far < -0.1 && q.side > 0.4 && q.hold < 0.3);

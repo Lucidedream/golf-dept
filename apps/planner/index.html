@@ -48,7 +48,14 @@
   <div id="items"></div>
 </footer>
 
+<canvas id="stage" hidden></canvas>
 <section id="play" hidden>
+  <div id="tags" aria-hidden="true"></div>
+  <div id="cheer" role="status"></div>
+  <canvas id="over" width="190" height="270" title="Tap the map to aim"></canvas>
+  <div id="gauge" aria-hidden="true"><i id="gsweet"></i><i id="gfill"></i><i id="gwant"></i><i id="gneedle"></i></div>
+  <div id="pad"><svg viewBox="-50 -50 100 100" aria-hidden="true"><circle r="15"/><path d="M0 21V38M-8 31L0 39L8 31"/></svg><span>Pull back,<br>flick up</span></div>
+  <div id="ways"><button data-way="flick">Flick</button><button data-way="tap">Timing</button></div>
   <div id="card"></div>
   <div id="board" hidden></div>
   <div id="show" hidden></div>
@@ -61,7 +68,7 @@
     <div id="meter"><div id="sweet"></div><div id="want"></div><div id="fill"></div><div id="needle"></div></div>
     <p id="ask"></p>
   </div>
-  <button id="quit">Leave hole</button><div id="zoom"><button data-zoom="-1" title="Zoom out (-)" aria-label="Zoom out">−</button><button data-zoom="1" title="Zoom in (+)" aria-label="Zoom in">+</button></div>
+  <button id="quit">Leave hole</button><button id="dim"></button><div id="zoom"><button data-zoom="-1" title="Zoom out (-)" aria-label="Zoom out">−</button><button data-zoom="1" title="Zoom in (+)" aria-label="Zoom in">+</button></div>
 </section>
 <dialog id="box"></dialog>
 
@@ -89,6 +96,7 @@
 <script src="hallart.js"></script>
 <script src="groundsart.js"></script>
 <script src="draw.js"></script>
+<script src="stage.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
