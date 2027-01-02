@@ -42,7 +42,8 @@
     if (sketch) return grumble('Finish the sketch before saving');
     const saved = away ? keepClub() : save();
     if (!saved) return grumble('Couldn’t save this course. Check device storage.');
-    tell(`Course ${slot + 1} saved`, play || away ? 'Club saved, not the shot in progress.' : '');
+    $('#news .saved')?.remove();
+    tell(`Course ${slot + 1} saved`, play || away ? 'Current shot not saved.' : '', 'saved');
     return true;
   }
   let saveFeedback;
@@ -111,7 +112,8 @@
   function tell(title, text = '', look = '') {
     const d = document.createElement('div'), b = document.createElement('b'); d.className = look; b.textContent = title; d.append(b, text); $('#news').append(d);
     while ($('#news').children.length > 3) $('#news').firstChild.remove();
-    setTimeout(() => d.remove(), look === 'bad' ? 2600 : 5500);
+    overlay.place = true;
+    setTimeout(() => { d.remove(); overlay.place = true; }, look === 'bad' || look === 'saved' ? 2600 : 5500);
   }
   const grumble = (why) => { if (why && $('#news').lastChild?.firstChild?.textContent !== why) tell(why, '', 'bad'); };
   const MONTHS = ['March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December', 'January', 'February'];
@@ -477,6 +479,7 @@
     menu: () => `<h2>Menu</h2>${window.webkit?.messageHandlers?.bellwickExit ? `<div class="row"><div><b>Return to Clubhouse</b><small>Save course ${slot + 1} and leave Bellwick.</small></div>${button('exit', 'Exit')}</div>` : ''}
       <h3>Settings</h3><div class="row"><div><b>Sound</b></div>${button('sound', sound ? 'Turn off' : 'Turn on')}</div>
       <div class="row"><div><b>Timing swing</b><small>Use three taps instead of pulling back and flicking the ball.</small></div>${button('timing', how === 'tap' ? 'Turn off' : 'Turn on')}</div>
+      <div class="row"><div><b>Camera cuts</b><small>See the strike, the landing and the golfer’s face. Turn off to stay behind the ball.</small></div>${button('cuts', cuts ? 'Turn off' : 'Turn on')}</div>
       <div class="row"><div><b>Developer speeds</b><small>Add 3x and 8x to the time controls.</small></div>${button('devspeed', developerSpeeds ? 'Turn off' : 'Turn on')}</div>
       <div class="row"><div><b>Free build</b><small>Everything unlocked, no costs, all land. Turning it off keeps the land and unlocks.</small></div>${button('sandbox', s.sandbox ? 'Turn off' : 'Turn on')}</div><div class="row"><div><b>Start again</b><small>Deletes course ${slot + 1}.</small></div>${button('fresh', 'New course')}</div>
       <h3>Your courses</h3>${[0, 1, 2].map((n) => { const q = n === slot ? s : G.restore(read(slotKey(n)) || ''); return `<div class="row"><div><b>Course ${n + 1}</b><small>${q ? `${G.siteOf(q).name} · ${q.holes.length} hole${q.holes.length > 1 ? 's' : ''} · ${'★'.repeat(q.rank) || 'no stars'} · year ${Math.floor(q.month / 12) + 1}` : 'Empty'}</small></div>${n === slot ? '<small>Open now</small>' : button(`slot:${n}`, q ? 'Open' : 'Start here', 'go')}</div>`; }).join('')}<div class="row"><div><b>Found a sister club</b><small>A new club in another place, paid for by this one: ${gold(G.SISTER.money)} G and ${G.hearts(G.SISTER.hearts)}</small></div>${button('sister', s.rank < 5 ? 'Needs ★★★★★' : 'Choose a place', 'go', s.sandbox ? 'Turn off free build first' : G.sisterOff(s))}</div><div class="row"><div><b>Share</b><small>Save this course as a file, or open one from a friend.</small></div><div style="flex:none;display:grid;gap:4px">${button('download', 'Save file')}${button('upload', 'Open file')}</div></div>
@@ -587,6 +590,7 @@
       if (r.ok && name === 'enter') return beginRound(r.holes, r);
     } else if (name === 'sandbox') sandbox(!s.sandbox);
     else if (name === 'sound') { sound = !sound; write(`${SAVE}-sound`, sound ? 'on' : 'off'); }
+    else if (name === 'cuts') { cuts = !cuts; write(`${SAVE}-cuts`, cuts ? 'on' : 'off'); }
     else if (name === 'timing') { how = how === 'tap' ? 'flick' : 'tap'; write(`${SAVE}-swing`, how); }
     else if (name === 'devspeed') {
       developerSpeeds = !developerSpeeds;
@@ -938,30 +942,92 @@
     q.swing = putt ? puttSwing() : ['power', 'pull', 'strike'].includes(play.phase) ? Math.max(0, play.needle) * 2.2 : play.phase === 'wind' ? 1.76 * (1 - Math.max(0, play.hold) / 0.45) : play.phase === 'fly' ? (play.at < 0 ? (play.power || 0.8) * 2.2 * wind : -Math.min(2.2, play.at * 0.3)) : 0;
     // The same swing in more detail: how far up, how far down again, and how long since the strike
     { const h = Math.max(0, play.hold || 0), t = play.phase, power = play.power || 0.8; q.full = ['power', 'pull', 'strike'].includes(t) ? { back: Math.max(0, play.needle) } : t === 'wind' ? { back: 0.95 * Math.min(1, (0.45 - h) / 0.28), down: Math.max(0, 1 - h / 0.15) } : t === 'fly' ? (play.at < 0 ? { back: power, down: Math.min(1, 1 + play.at / 6) } : { after: play.at / 30, power: play.bot ? 1 : power }) : {}; }
-    q.cardBottom = cardBottom;
+    q.cardBottom = cardBottom; q.cuts = cutting();
     q.mood = play.phase === 'done' ? (play.feat <= G.rate(s, play.h).par ? 'cheer' : 'sad') : ''; return q;
   }
   /** Everything that lies over the 3D picture: distances, calls, the gauge and the map from above. */
   function overlay(q, map) {
-    const tags = [];
-    if (time - measured > 0.2 || measured > time) {
+    const tags = []; let pin;
+    if (time - measured > 0.2 || measured > time || overlay.phase !== play.phase || overlay.width !== innerWidth || overlay.height !== innerHeight) {
       measured = time;
-      floor = play.bot ? 0 : (phone.matches ? $('#hud').getBoundingClientRect().bottom : innerHeight) - 80;
+      overlay.width = innerWidth; overlay.height = innerHeight; overlay.phase = play.phase;
+      overlay.inset = phone.matches ? $('#hud').getBoundingClientRect() : { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+      floor = play.bot ? 0 : overlay.inset.bottom - 80;
       cardBottom = $('#card').getBoundingClientRect().bottom;
-      overlay.look = $('#look').getBoundingClientRect();
+      overlay.controls = [];
+      for (const el of document.querySelectorAll('#card, #board, #range, #wind, #over, #eyes, #swing, #pad, #gauge, #save, #details, #quit, #zoom, #dim')) {
+        const r = el.getBoundingClientRect();
+        if (r.width && r.height && !el.classList.contains('away') && getComputedStyle(el).visibility !== 'hidden') overlay.controls.push(r);
+      }
+      overlay.place = true;
     }
     const mark = (x, y, up, text, kind = '') => {
-      const p = deck.spot(x, deck.ground(x, y) + up, y), look = overlay.look;
+      const p = deck.spot(x, deck.ground(x, y) + up, y);
       if (!p || p[0] <= -40 || p[0] >= innerWidth + 40 || p[1] <= 0) return;
-      const behind = kind === 'pin' && !eyes && look?.width && p[1] > look.top && p[1] < look.bottom + 26 && p[0] > look.left - 55 && p[0] < look.right + 55;
-      tags.push(`<b class="${kind}" style="left:${Math.round(behind ? look.left - 56 : p[0])}px;top:${Math.max(30, Math.round(p[1]))}px">${text}</b>`);
+      if (kind === 'pin') pin = p;
+      tags.push(`<b class="${kind}" style="left:${Math.round(p[0])}px;top:${Math.max(30, Math.round(p[1]))}px">${text}</b>`);
     };
     const gap = span(play.from, q.cup); if (!q.shot) mark(...q.cup, deck.view.pinHeight * 1.12, q.putt ? feet(gap) : yards(gap), 'pin'); for (const l of q.labels || []) if (!l.big) mark(l.at[0], l.at[1], 0.1, l.text);
-    const html = tags.join(''); if (html !== overlay.was) $('#tags').innerHTML = overlay.was = html;
+    const html = tags.join(''); if (html !== overlay.was) { $('#tags').innerHTML = overlay.was = html; overlay.place = true; }
     $('#wind svg').style.transform = `rotate(${Math.atan2(play.wind[1], play.wind[0]) - play.angle - Math.PI / 2}rad)`; // from where you stand: up is away from you
-    const call = play.say?.text || ''; if (call !== lastCheer) { lastCheer = call; const c = $('#cheer'); c.textContent = call; c.className = !call ? '' : play.say.good === false ? 'on bad' : 'on'; }
+    const call = play.say?.text || ''; if (call !== lastCheer) { lastCheer = call; const c = $('#cheer'); if (call) c.textContent = call; c.className = !call ? '' : play.say.good === false ? 'on bad' : 'on'; overlay.place = true; }
+    if (overlay.place) makeRoom(pin);
     const v = play.phase === 'aim' ? 0 : play.phase === 'strike' ? play.needle : play.phase === 'fly' ? play.power || 0 : play.needle || 0, pos = (n) => `${11 + n * 78}%`; $('#gneedle').style.bottom = pos(Math.max(-0.13, v)); $('#gfill').style.height = `${Math.max(0, play.phase === 'strike' ? play.power : v) * 78}%`; $('#gwant').style.bottom = pos(play.need || 0); $('#gauge').classList.toggle('over', v > 1); $('#gsweet').hidden = play.phase !== 'strike';
     overAt = deck.plan($('#over'), s, { near: q.putt || eyes?.at === 'green', heat: q.heat, dots: q.shot || play.bot ? [] : (play.marks || []).map((d) => targetPoint(d)), tee: q.tee, cup: q.cup, from: play.from, ball: q.ball, lines: map.lines, rings: map.rings, wide: play.h.bend ? Math.max(0.8, ...G.line(play.h).pts.map((p) => G.offLine(p[0], p[1], q.tee, q.cup).off)) : 0 });
+  }
+  /** Place the pin first, then reserve its space when laying out messages. */
+  function makeRoom(pin) {
+    overlay.place = false;
+    const inset = overlay.inset, blocked = overlay.controls.slice();
+    // The nearest free rectangle touches either the preferred position or an obstacle's edge.
+    function space(w, h, x, y) {
+      const clamp = (v, lo, hi) => Math.max(lo + 6, Math.min(hi - 6, v));
+      let best, distance = Infinity;
+      for (const top of [clamp(y, inset.top, inset.bottom - h), ...blocked.flatMap((r) => [r.bottom + 8, r.top - h - 8])]) {
+        if (top < inset.top || top + h > inset.bottom || Math.abs(top - y) >= distance) continue;
+        const row = blocked.filter((r) => r.bottom + 6 > top && r.top - 6 < top + h);
+        for (const left of [clamp(x, inset.left, inset.right - w), ...row.flatMap((r) => [r.right + 8, r.left - w - 8])]) {
+          if (left < inset.left || left + w > inset.right || row.some((r) => r.right + 6 > left && r.left - 6 < left + w)) continue;
+          const d = Math.hypot(left - x, top - y);
+          if (d < distance) { best = { left, top, right: left + w, bottom: top + h }; distance = d; }
+          if (!d) return best;
+        }
+      }
+      return best;
+    }
+    if (pin) {
+      const label = $('#tags .pin'), w = label.offsetWidth, h = label.offsetHeight;
+      const r = space(w, h, pin[0] - w / 2, pin[1] - h);
+      if (r) {
+        // Tags use the whole canvas; fixed controls and messages use the inset HUD.
+        label.style.left = `${Math.round(r.left + w / 2)}px`;
+        label.style.top = `${Math.round(r.bottom)}px`;
+        blocked.push(r);
+      }
+    }
+    const news = $('#news'), cheer = $('#cheer');
+    if (news.childElementCount) {
+      const below = Math.max(cardBottom, $('#board').getBoundingClientRect().bottom) + 10;
+      const r = space(news.offsetWidth, news.offsetHeight, inset.left + 10, below);
+      if (r) {
+        news.style.setProperty('--news-left', `${r.left - inset.left}px`);
+        news.style.setProperty('--under', `${r.top - inset.top}px`);
+        blocked.push(r);
+      }
+    }
+    if (!cheer.className) return;
+    let spot;
+    for (const width of [Math.min(560, inset.right - inset.left - 16), 230, 160]) {
+      cheer.style.maxWidth = `${width}px`;
+      const w = cheer.offsetWidth, r = space(w, cheer.offsetHeight, (innerWidth - w) / 2, inset.top + 12);
+      if (r && (!spot || r.top < spot.top)) spot = { ...r, width };
+      if (spot && spot.top < innerHeight * 0.45) break;
+    }
+    if (spot) {
+      cheer.style.maxWidth = `${spot.width}px`;
+      cheer.style.left = `${spot.left - inset.left}px`;
+      cheer.style.top = `${spot.top - inset.top}px`;
+    }
   }
   /** One finished swing, however it was made: on the meter, with a flick, or one day from a watch. power: 1 is a full swing. curl: -1 bends left, 1 bends right. spin: -1 a slow swing, 1 a very quick one. */
   function hit(power, curl, spin = 0) { if (!play || play.bot || box.open || !['aim', 'pull', 'strike'].includes(play.phase)) return false; play.power = Math.max(0.02, Math.min(1.12, power)); if (play.power > 1) curl += (Math.random() - 0.5) * (play.power - 1) * 9; swing(Math.max(-1, Math.min(1, curl)), Math.max(-1, Math.min(1, spin))); return true; }
@@ -994,7 +1060,8 @@
   $('#pad').addEventListener('pointerdown', (e) => { if (how !== 'flick' || !play || play.bot || play.phase !== 'aim' || box.open) return; $('#pad').setPointerCapture(e.pointerId); pull = { x: e.clientX, y: e.clientY, now: 0, reach: reachOf(e.clientY), trail: [[e.timeStamp, e.clientX, e.clientY]] }; play.phase = 'pull'; play.needle = 0; hud(); });
   $('#pad').addEventListener('pointermove', pulling); for (const k of ['pointerup', 'pointercancel']) $('#pad').addEventListener(k, (e) => { if (k === 'pointerup') pulling(e); if (pull) { pull = null; if (play?.phase === 'pull') { play.phase = 'aim'; play.needle = 0; play.curl = 0; hud(); } } });
   // ---- Looking about before a shot: from where you stand, or round the green. It changes nothing but the view
-  let eyes = null, heat = read(`${SAVE}-slopes`) !== 'off';
+  let eyes = null, heat = read(`${SAVE}-slopes`) !== 'off', cuts = (read(`${SAVE}-cuts`) || (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'off' : 'on')) !== 'off';
+  const cutting = () => cuts && solid() && !play.range && !(play.bot && play.pace > 2);
   function gaze(at) {
     if (at && (!play || play.bot || play.phase !== 'aim' || !solid())) return; const cup = play && mid(play.h.cup); eyes = !at ? null : at === 'green' ? { at, yaw: Math.atan2(cup[1] - play.from[1], cup[0] - play.from[0]), pitch: 0.42, far: 1 } : { at, yaw: play.angle, pitch: -0.04, far: 1 };
     document.body.classList.toggle('looking', !!eyes); if (at) hud();
@@ -1112,11 +1179,12 @@
     if (!play.entry && !away && G.record(s, h, score, 'You') && h.played > 20) extra += ' A new course record!';
     save();
     const last = play.n === play.holes.length - 1, lines = play.holes.length > 1 ? `<table><tr><th>Hole</th>${play.scores.map((_, i) => `<th>${s.holes.indexOf(play.holes[i]) + 1}</th>`).join('')}<th>Total</th></tr><tr><td>Par</td>${play.scores.map((_, i) => `<td>${G.rate(s, play.holes[i]).par}</td>`).join('')}<td>${play.scores.reduce((a, _, i) => a + G.rate(s, play.holes[i]).par, 0)}</td></tr><tr class="ours"><td>You</td>${play.scores.map((n) => `<td>${n}</td>`).join('')}<td>${play.scores.reduce((a, b) => a + b, 0)}</td></tr></table>` : '';
+    const face = cutting(); if (face) shout(holed ? `${G.scoreName(score, r.par)}${score <= r.par ? '!' : ''}` : 'Picked up', score <= r.par); // a moment for the golfer first
     const next = []; const entry = play.entry, scores = play.scores;
     if (!last) next.push(['Next hole', () => { play.n++; teeOff(); }, 'go']);
     else if (entry) next.push([entry.away && entry.day < 3 ? 'To the scoreboard' : G.level(entry, scores).length ? 'To the playoff' : 'See the results', wrap, 'go']);
     else { if (play.holes.length === 1) next.push(['Play it again', () => beginRound(play.holes), 'go']); next.push(['Back to the club', leave, play.holes.length > 1 ? 'go' : '']); }
-    setTimeout(() => play && ask(holed ? G.scoreName(score, r.par) + (score <= r.par ? '!' : '') : 'Picked up', `<p>${score} on a par ${r.par}. ${extra}</p>${lines}`, next), 700);
+    setTimeout(() => play && ask(holed ? G.scoreName(score, r.par) + (score <= r.par ? '!' : '') : 'Picked up', `<p>${score} on a par ${r.par}. ${extra}</p>${lines}`, next), face ? 1700 : 700);
   }
   /** The round is over: a playoff if it’s level at the top, otherwise the results. */
   function wrap() {
