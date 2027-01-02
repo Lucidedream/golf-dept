@@ -11,6 +11,14 @@
   const gold = (n) => Math.round(n).toLocaleString('en-US');
   const read = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
   const write = (k, v) => { try { localStorage.setItem(k, v); return true; } catch { return false; } };
+  let graphics = G.graphicsMode(read(`${SAVE}-graphics`), read(`${SAVE}-rich`)), thermal = 0, coolingTimer;
+  function setThermalState(level) {
+    if (!Number.isInteger(level) || level < 0 || level > 3) return;
+    clearTimeout(coolingTimer);
+    // Wait for a stable reading before bringing expensive effects back.
+    if (level < thermal) coolingTimer = setTimeout(() => { thermal = level; }, 30000);
+    else thermal = level;
+  }
   let developerSpeeds = read(`${SAVE}-developer-speeds`) === 'on';
 
   // Three courses can be kept side by side. The first has always lived under the plain name.
@@ -478,7 +486,11 @@
       <h3>Settings</h3><div class="row"><div><b>Sound</b></div>${button('sound', sound ? 'Turn off' : 'Turn on')}</div>
       <div class="row"><div><b>Timing swing</b><small>Use three taps instead of pulling back and flicking the ball.</small></div>${button('timing', how === 'tap' ? 'Turn off' : 'Turn on')}</div>
       <div class="row"><div><b>Camera cuts</b><small>See the strike, the landing and the golfer’s face. Turn off to stay behind the ball.</small></div>${button('cuts', cuts ? 'Turn off' : 'Turn on')}</div>
-      <div class="row"><div><b>Reflections and glow</b><small>${rich ? 'Used when this device is fast enough.' : 'Off, for a steadier picture and a longer battery.'}</small></div>${button('rich', rich ? 'Turn off' : 'Turn on')}</div>
+      <div class="row"><div><b>Graphics</b>
+        <div class="opts graphics" role="group" aria-label="Graphics">${Object.entries(G.GRAPHICS).map(([key, q]) => `<button data-do="graphics:${key}" aria-pressed="${graphics === key}" class="${graphics === key ? 'on' : ''}">${q.name}</button>`).join('')}</div>
+        <small>${G.GRAPHICS[graphics].hint}</small>
+        ${thermal ? `<small class="down" role="status">Cooling down: up to ${G.graphicsLimit(graphics, thermal).fps} fps. Your setting will return automatically.</small>` : ''}
+      </div></div>
       <div class="row"><div><b>Developer speeds</b><small>Add 3x and 8x to the time controls.</small></div>${button('devspeed', developerSpeeds ? 'Turn off' : 'Turn on')}</div>
       <div class="row"><div><b>Free build</b><small>Everything unlocked, no costs, all land. Turning it off keeps the land and unlocks.</small></div>${button('sandbox', s.sandbox ? 'Turn off' : 'Turn on')}</div><div class="row"><div><b>Start again</b><small>Deletes course ${slot + 1}.</small></div>${button('fresh', 'New course')}</div>
       <h3>Your courses</h3>${[0, 1, 2].map((n) => { const q = n === slot ? s : G.restore(read(slotKey(n)) || ''); return `<div class="row"><div><b>Course ${n + 1}</b><small>${q ? `${G.siteOf(q).name} · ${q.holes.length} hole${q.holes.length > 1 ? 's' : ''} · ${'★'.repeat(q.rank) || 'no stars'} · year ${Math.floor(q.month / 12) + 1}` : 'Empty'}</small></div>${n === slot ? '<small>Open now</small>' : button(`slot:${n}`, q ? 'Open' : 'Start here', 'go')}</div>`; }).join('')}<div class="row"><div><b>Found a sister club</b><small>A new club in another place, paid for by this one: ${gold(G.SISTER.money)} G and ${G.hearts(G.SISTER.hearts)}</small></div>${button('sister', s.rank < 5 ? 'Needs ★★★★★' : 'Choose a place', 'go', s.sandbox ? 'Turn off free build first' : G.sisterOff(s))}</div><div class="row"><div><b>Share</b><small>Save this course as a file, or open one from a friend.</small></div><div style="flex:none;display:grid;gap:4px">${button('download', 'Save file')}${button('upload', 'Open file')}</div></div>
@@ -590,7 +602,9 @@
     } else if (name === 'sandbox') sandbox(!s.sandbox);
     else if (name === 'sound') { sound = !sound; write(`${SAVE}-sound`, sound ? 'on' : 'off'); }
     else if (name === 'cuts') { cuts = !cuts; write(`${SAVE}-cuts`, cuts ? 'on' : 'off'); }
-    else if (name === 'rich') { rich = !rich; write(`${SAVE}-rich`, rich ? 'on' : 'off'); }
+    else if (name === 'graphics' && Object.hasOwn(G.GRAPHICS, a)) {
+      graphics = a; write(`${SAVE}-graphics`, graphics); return panel(true);
+    }
     else if (name === 'timing') { how = how === 'tap' ? 'flick' : 'tap'; write(`${SAVE}-swing`, how); }
     else if (name === 'devspeed') {
       developerSpeeds = !developerSpeeds;
@@ -942,7 +956,7 @@
     q.swing = putt ? puttSwing() : ['power', 'pull', 'strike'].includes(play.phase) ? Math.max(0, play.needle) * 2.2 : play.phase === 'wind' ? 1.76 * (1 - Math.max(0, play.hold) / 0.45) : play.phase === 'fly' ? (play.at < 0 ? (play.power || 0.8) * 2.2 * wind : -Math.min(2.2, play.at * 0.3)) : 0;
     // The same swing in more detail: how far up, how far down again, and how long since the strike
     { const h = Math.max(0, play.hold || 0), t = play.phase, power = play.power || 0.8; q.full = ['power', 'pull', 'strike'].includes(t) ? { back: Math.max(0, play.needle) } : t === 'wind' ? { back: 0.95 * Math.min(1, (0.45 - h) / 0.28), down: Math.max(0, 1 - h / 0.15) } : t === 'fly' ? (play.at < 0 ? { back: power, down: Math.min(1, 1 + play.at / 6) } : { after: play.at / 30, power: play.bot ? 1 : power }) : {}; }
-    q.cardBottom = cardBottom; q.cuts = cutting(); q.rich = rich;
+    q.cardBottom = cardBottom; q.cuts = cutting();
     q.mood = play.phase === 'done' ? (play.feat <= G.rate(s, play.h).par ? 'cheer' : 'sad') : ''; return q;
   }
   /** Everything that lies over the 3D picture: distances, calls, the gauge and the map from above. */
@@ -1007,7 +1021,6 @@
   $('#pad').addEventListener('pointermove', pulling); for (const k of ['pointerup', 'pointercancel']) $('#pad').addEventListener(k, (e) => { if (k === 'pointerup') pulling(e); if (pull) { pull = null; if (play?.phase === 'pull') { play.phase = 'aim'; play.needle = 0; play.curl = 0; hud(); } } });
   // ---- Looking about before a shot: from where you stand, or round the green. It changes nothing but the view
   let eyes = null, heat = read(`${SAVE}-slopes`) !== 'off', cuts = (read(`${SAVE}-cuts`) || (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'off' : 'on')) !== 'off';
-  let rich = read(`${SAVE}-rich`) !== 'off';
   const cutting = () => cuts && solid() && !play.range && !(play.bot && play.pace > 2);
   function gaze(at) {
     if (at && (!play || play.bot || play.phase !== 'aim' || !solid())) return; const cup = play && mid(play.h.cup); eyes = !at ? null : at === 'green' ? { at, yaw: Math.atan2(cup[1] - play.from[1], cup[0] - play.from[0]), pitch: 0.42, far: 1 } : { at, yaw: play.angle, pitch: -0.04, far: 1 };
@@ -1420,7 +1433,18 @@
     return e;
   }
   const AUTOSAVE_MS = 60_000;
-  let last = performance.now(), slow = 0, kept = last;
+  let last = performance.now(), slow = 0, kept = last, nextDraw = 0, drawnAt = 0;
+  function draw3D(now, dt) {
+    const limit = G.graphicsLimit(graphics, thermal);
+    if (limit.fps && now + 1 < nextDraw) return;
+    const interval = limit.fps ? 1000 / limit.fps : 0;
+    nextDraw = interval ? (now - nextDraw < interval ? nextDraw : now) + interval : 0;
+    const map = playScene(), q = solidScene(map);
+    q.graphics = limit;
+    deck.draw(s, q, drawnAt ? Math.min(0.1, (now - drawnAt) / 1000) : dt);
+    drawnAt = now;
+    overlay(q, map);
+  }
   function loop(now) {
     const dt = Math.min(0.1, (now - last) / 1000); last = now; time += dt;
     const dpr = ratio(); if (size[0] !== innerWidth || size[1] !== innerHeight || size[2] !== dpr) { size = [innerWidth, innerHeight, dpr]; view.width = innerWidth * dpr; view.height = innerHeight * dpr; if (play?.h && play.phase === 'aim') frame(); }
@@ -1433,7 +1457,8 @@
     if (!play) { const m = (dt * 620) / want.z; if (keys.has('a') || keys.has('arrowleft')) want.x -= m; if (keys.has('d') || keys.has('arrowright')) want.x += m; if (keys.has('w') || keys.has('arrowup')) want.y -= m; if (keys.has('s') || keys.has('arrowdown')) want.y += m; }
     if (away?.landing && play?.h) { away.landing = false; cam.x = want.x; cam.y = want.y; } // we arrive at the tee, not by way of the whole map
     const ease = 1 - Math.exp(-dt * (play ? 5 : 12)); for (const k of ['x', 'y']) cam[k] += (want[k] - cam[k]) * ease; cam.z = Math.max(1, Math.round(want.z * ratio())) / ratio(); // whole pixels only
-    const d3 = solid(); if (glass.hidden === d3) { glass.hidden = !d3; document.body.classList.toggle('solid', d3); if (d3) deck.cut(); } if (d3) { const map = playScene(), q = solidScene(map); deck.draw(s, q, dt); overlay(q, map); } else G.scene(ctx, size, cam, w, play ? playScene() : manageScene());
+    const d3 = solid(); if (glass.hidden === d3) { glass.hidden = !d3; document.body.classList.toggle('solid', d3); if (d3) { deck.cut(); nextDraw = drawnAt = 0; } }
+    if (d3) draw3D(now, dt); else G.scene(ctx, size, cam, w, play ? playScene() : manageScene());
     if (now - slow > 250) { slow = now; bar(); panel(); map(); watchful(); }
     if (now - kept >= AUTOSAVE_MS) { kept = now; save(); }
     requestAnimationFrame(loop);
@@ -1441,6 +1466,7 @@
   addEventListener('pagehide', save);
   document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
   globalThis.App = { save, saveNow, look, get lens() { return lens; }, get stamp() { return stamp; }, get sketch() { return sketch; }, places, get tool() { return tool; }, get s() { return s; }, get w() { return w; }, get play() { return play; }, cam, want, act, tap, swing, hit, get deck() { return deck; }, tell, start, setTool, toScreen: (x, y, z = 0) => { const [a, b] = iso(x, y, z); return [(a - cam.x) * cam.z + size[0] / 2, (b - G.rise(s, x, y) - cam.y) * cam.z + size[1] / 2]; } };
+  globalThis.App.setThermalState = setThermalState;
   if (phone.matches) mapOn = false;
   tab = 'home';
   refresh(); faces(document); document.fonts?.load('20px "Jersey 15"'); requestAnimationFrame(loop);

@@ -776,6 +776,17 @@ const tests = {
     assert.equal(pick(e(STRIKE - 1), open).id, 'strike'); assert.equal(pick(e(50 - EARLY), open).id, 'green'); for (const at of [-3, 20, 60]) { for (const q of [e(at, { cuts: false }), e(at, { putt: true }), e(at, { eyes: { at: 'ball' } }), e(at, { shot: shot({ events: [[2, 'knock'], [50, 'land']] }) }), e(at, { shot: null })]) assert.equal(pick(q, open), null); assert.notEqual(pick(e(at, { shot: shot() }), { ...open, clear: () => false })?.hard, true, 'no cut to a place behind a tree'); }
     for (const end of ['water', 'out']) assert.equal(pick(e(60, { shot: shot({ end }) }), open).id, 'chase'); assert.equal(pick(e(60, { cup: [20, 0], shot: shot() }), open).id, 'chase', 'far from the flag we stay with the ball'); assert.equal(pick(e(9999, { mood: 'cheer' }), open).id, 'face'); for (const at of [-6, 0, 9, 10, 40, 79]) { const q = pick(e(at), open); assert.ok([...q.eye, ...q.at, ...q.about, q.lens, q.pace].every(Number.isFinite)); }
   },
+  'graphics migrates the old switch and heat overrides even High without replacing the preference'() {
+    require('./graphics.js');
+    assert.equal(G.graphicsMode(null, 'off'), 'saver');
+    assert.equal(G.graphicsMode('unknown', 'on'), 'auto');
+    const mode = G.graphicsMode('high', 'off'), warm = G.graphicsLimit(mode, 1), hot = G.graphicsLimit(mode, 2);
+    assert.equal(mode, 'high');
+    assert.equal(warm.effects, 0); assert.ok(warm.fps <= 30);
+    assert.ok(hot.fps < warm.fps && hot.step > warm.step);
+    assert.ok(G.graphicsLimit(mode, 3).fps < hot.fps);
+    assert.equal(G.graphicsLimit(mode, 0).effects, 2);
+  },
   'water mirrors what stands above it, and only ponds in view'() {
     require('./finish.js'); const m = new Float32Array([1, 0, 0, 0, 0, 1.6, 0, 0, 0, 0, -1, -1, 0, -1.6, -0.04, 0]), level = 0.2, o = G.mirrored(m, level), at = (q, [x, y, z]) => [0, 1, 2, 3].map((r) => q[r] * x + q[4 + r] * y + q[8 + r] * z + q[12 + r]), near = (a, b) => assert.ok(Math.abs(a - b) < 1e-5, `${a} ${b}`);
     for (const [x, y, z] of [[0.4, 0.9, -3], [-2, 0.5, -8], [1, 3, -20]]) { const a = at(o, [x, y, z]), b = at(m, [x, 2 * level - y, z]); near(a[0], b[0]); near(a[1], b[1]); near(a[3], b[3]); assert.ok(a[2] > -a[3] && a[2] < a[3], 'what stands above the water is seen'); } for (const y of [0.2, 0.1, -1]) { const a = at(o, [0, y, -4]); assert.ok(a[2] < -a[3], 'the surface and what lies under it are not'); }

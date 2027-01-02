@@ -140,6 +140,8 @@ dialog:has(.leaders) { max-width: min(960px, 96vw); } #board button { margin-top
 dialog:has(.places) { max-width: 760px; } dialog h3 { margin: 12px 0 0; font-size: 24px; color: var(--green); }
 .ahead td, .ahead th { padding: 3px 4px; } .ahead small { display: block; font-size: 17px; line-height: 1; } .ahead td:first-child { max-width: 104px; } button.bare { padding: 0; background: none; box-shadow: none; clip-path: none; }
 #panel td .grade { margin-right: 2px; } .nums .down { color: #c02f2f; } td .up { color: #1f7a4d; } td .down { color: #c02f2f; }
+.opts.graphics { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 7px 0; }
+.opts.graphics button { min-height: 42px; }
 #range { position: fixed; left: 12px; top: 150px; width: 318px; max-height: calc(100vh - 220px); overflow: auto; padding: 14px 16px; background: var(--cream); clip-path: var(--notch); box-shadow: inset 0 0 0 2px var(--brown), inset 0 0 0 6px var(--tan), inset 0 0 0 8px #c29a63; scrollbar-width: thin; } #range small { display: block; margin-top: 5px; } #range td small { display: inline; } #range table { margin-top: 8px; } #range td, #range th { padding: 2px 4px; }
 .opts { display: flex; gap: 3px; flex-wrap: wrap; } .opts button { flex: 1; padding: 1px 5px 4px; white-space: nowrap; } .opts button.on, .drills button.on { padding: 1px 5px 4px; } .drills { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; margin-top: 8px; } .drills button { padding: 1px 5px 4px; font-size: 19px; }
 .ball { display: inline-block; width: 16px; height: 16px; margin-right: 4px; vertical-align: -2px; background: #e8c9a4; clip-path: var(--notch); } .ball.ok { background: #43b05c; } .ball.no { background: var(--red); }

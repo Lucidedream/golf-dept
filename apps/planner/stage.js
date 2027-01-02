@@ -304,10 +304,24 @@
     const KEY = 'bellwick-planner-extras', remember = (n) => { try { localStorage.setItem(KEY, `${n} ${Date.now()}`); } catch { /* private browsing */ } }, remembered = () => { try { const [n, t] = (localStorage.getItem(KEY) || '').split(' ').map(Number); return t && Date.now() - t < 6048e5 ? clamp(n, 0, 2) : 2; } catch { return 2; } };
     /** Keeps the picture smooth: when frames have been slow for a while, it's drawn a little smaller and with less grass. */
     let slow = 0, seenFor = 0, step = 0, extras = last ? remembered() : 0; const glad = new Map(); // when each onlooker last cheered, so that nobody drops their arms between two cheers
-    const pace = (dt) => { seenFor += dt; if (seenFor > 3) { slow = dt > 1 / 42 ? slow + dt : Math.max(0, slow - dt * 2); if (slow > 1.5 && extras > 0) { extras--; slow = 0; remember(extras); } else if (slow > 1.5 && step < 3) { step++; slow = 0; look3.slower([1, 0.7, 0.45, 0.25][step]); } } return [1, 0.85, 0.72, 0.6][step]; };
+    const pace = (dt, limit) => {
+      // A deliberate frame cap is not evidence that the device cannot keep up.
+      if (!limit.adaptive) { slow = seenFor = 0; return; }
+      seenFor += dt;
+      if (seenFor <= 3) return;
+      slow = dt > 1 / 42 ? slow + dt : Math.max(0, slow - dt * 2);
+      if (slow <= 1.5) return;
+      slow = 0;
+      if (extras > 0) remember(--extras);
+      else if (step < 3) step++;
+    };
     /** e: everything about this moment of play. See `solidScene` in app.js. */
     function draw(s, e, dt) {
-      const b = fresh(s), dpr = Math.min(devicePixelRatio || 1, 2) * pace(dt); size = [innerWidth, innerHeight]; const w = Math.round(size[0] * dpr), h = Math.round(size[1] * dpr); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+      const limit = e.graphics || G.GRAPHICS.auto;
+      pace(dt, limit);
+      const detail = limit.adaptive ? step : limit.step, rich = last ? (limit.adaptive ? extras : limit.effects) : 0;
+      look3.slower([1, 0.7, 0.45, 0.25][detail]);
+      const b = fresh(s), dpr = Math.min(devicePixelRatio || 1, 2) * [1, 0.85, 0.72, 0.6][detail]; size = [innerWidth, innerHeight]; const w = Math.round(size[0] * dpr), h = Math.round(size[1] * dpr); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
       const { ground, C } = b, time = e.time, K = e.scale; film(e, dt, ground, b.put); const [ax, az] = e.mow, S = G.SUN, sun = unit([-az * S[0] - ax * S[2], S[1], ax * S[0] - az * S[2]]), ex = view.eye[0], ez = view.eye[2], F = view.f, flatF = Math.hypot(F[0], F[2]) || 1, site = s.away ? 'azalea' : s.site || 'harbour', skyPic = look3.paintSky(e.cover);
       const [fx, fy] = e.from, up = K * 0.012 + 0.0015, cup = e.cup, ball = e.ball || [fx, fy, 0], stance = add([fx, ground(fx, fy), fy], [Math.sin(e.angle), 0, -Math.cos(e.angle)], K * (e.player ? G.figure.reach(e.player, e.club) : 0.66));
       // Each foot finds its own ground. At the edge of a pond it goes in over the sole
@@ -326,7 +340,7 @@
       const gaze = view.cut?.hard ? view.cut.about : e.eyes?.at === 'green' ? [cup[0], cup[1]] : e.eyes ? [ex + F[0] * 1.4, ez + F[2] * 1.4] : e.ball ? ball : [fx + F[0] * 0.7, fy + F[2] * 0.7], reach = e.ball && !e.putt ? 3.2 : 2.3, mid3 = [gaze[0], ground(gaze[0], gaze[1]), gaze[1]], close3 = look3.fromSun(sun, mid3, reach, 20, look3.near.n); light.sv0 = b.dark.tex; light.sv1 = close3.tex;
       look3.shading(look3.near, () => casts(close3, mid3, reach + 2.2, undefined, () => { people(mid3, reach + 1); player(); }));
 
-      const rich = e.rich === false ? 0 : extras, pond = rich > 1 && G.pondIn(b.ponds, view.eye, F, view.t * view.wide), sky = { fwd: add(view.f, view.u, -view.t * view.up), right: view.r.map((n) => n * view.t * view.wide), top: view.u.map((n) => n * view.t) };
+      const pond = rich > 1 && G.pondIn(b.ponds, view.eye, F, view.t * view.wide), sky = { fwd: add(view.f, view.u, -view.t * view.up), right: view.r.map((n) => n * view.t * view.wide), top: view.u.map((n) => n * view.t) };
       if (pond) { // the far bank, trees, buildings and golfers, upside down
         const turn = ([x, y, z]) => [x, -y, z], over = { cam: G.mirrored(sight, pond.level), eye: [ex, 2 * pond.level - view.eye[1], ez], right: turn(view.r), top: turn(view.u) }, both = [light, over];
         light.mirror = last.mirror(w, h, () => {
@@ -335,7 +349,7 @@
           pass = ['figure', ...both]; if (e.people.length < 9) people(); player();
         }); light.pane = [pond.level, 1, w, h];
       }
-      const own = rich > 0 && last.begin(w, h); view.extras = [extras, !!own, !!pond];
+      const own = rich > 0 && last.begin(w, h); view.extras = [rich, !!own, !!pond];
       gl.viewport(0, 0, w, h); gl.clearColor(0.6, 0.75, 0.9, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
       look3.dome([light], sky);
       if (s.coast) light.shore = -1;

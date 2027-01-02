@@ -37,12 +37,27 @@ struct BellwickGameView: View {
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
         .onChange(of: scenePhase) { _, phase in
-            if phase != .active { browser.evaluateJavaScript("window.App?.save()") }
+            if phase == .active {
+                browser.updateBellwickThermalState()
+            } else {
+                browser.evaluateJavaScript("window.App?.save()")
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: ProcessInfo.thermalStateDidChangeNotification)
+            .receive(on: RunLoop.main)) { _ in
+            browser.updateBellwickThermalState()
         }
         .fileExporter(isPresented: $exporting, document: course, contentType: .json, defaultFilename: "Bellwick") { result in
             if case .failure = result { exportFailed = true }
         }
         .alert("Couldn’t export the course.", isPresented: $exportFailed) {}
+    }
+}
+
+private extension WKWebView {
+    func updateBellwickThermalState() {
+        let level = ProcessInfo.processInfo.thermalState.rawValue
+        evaluateJavaScript("window.App?.setThermalState?.(\(level))")
     }
 }
 
@@ -106,6 +121,7 @@ private struct BellwickPage: UIViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            webView.updateBellwickThermalState()
             webView.evaluateJavaScript("!!window.App") { [weak self] ready, _ in
                 if ready as? Bool != true { self?.failed() }
             }

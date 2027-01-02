@@ -179,6 +179,13 @@ async function check([name, w, h, insets, inApp]) {
     await run('App.play.at = 9999; 0'); await sleep(450);
     await press('#quit'); await press('[data-do="timing"]');
     ok('turning off Timing restores flick', await run("localStorage.getItem('bellwick-planner-swing') === 'flick'"));
+    const preset = () => run(`document.querySelector('.graphics [aria-pressed="true"]')?.dataset.do`);
+    ok('graphics starts on Auto', await preset() === 'graphics:auto');
+    for (const key of ['saver', 'balanced', 'high', 'auto']) {
+      await press(`[data-do="graphics:${key}"]`);
+      ok(`graphics remembers ${key}`, await preset() === `graphics:${key}` && await run("localStorage.getItem('bellwick-planner-graphics')") === key);
+      if (key === 'balanced') await shot('graphics');
+    }
     await press('[data-area="menu"]');
     await run("Object.assign(App.s, { money: 90000, rank: 5, hearts: 500, clock: 0.1 }); App.s.plots.fill(1); App.s.open = Object.keys(G.KINDS); App.s.rev++; document.querySelector('#speed button').click(); 0"); await sleep(300);
     const speeds = () => run(`[...document.querySelectorAll('#speed button:not([hidden])')].map(b => b.dataset.speed).join()`);
@@ -288,8 +295,8 @@ async function check([name, w, h, insets, inApp]) {
     await press('=Maybe later');
     await run("for (const q of G.CONTESTS) { App.act('enter:' + q.id); if (App.play) break; }"); await sleep(1200); ok('a contest starts', await run('!!App.play?.entry'));
     const extra = await run(`(async () => { const gl = document.querySelector('#stage').getContext('webgl2'), deck = App.deck, draw = deck.draw, out = {}, wait = (n) => new Promise((r) => { const f = () => (n-- ? requestAnimationFrame(f) : r()); f(); }), look = () => { const b = new Uint8Array(4 * 400), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight; let n = 0, sum = 0; for (const y of [0.15, 0.4, 0.7, 0.9]) { gl.readPixels(Math.floor(w / 2) - 50, Math.floor(h * y), 100, 1, gl.RGBA, gl.UNSIGNED_BYTE, b); for (let i = 0; i < 400; i++) { sum += b[i]; n++; } } return sum / n; };
-      try { for (const rich of [true, false]) { let seen = 0; deck.draw = (s, e, dt) => { draw(s, { ...e, rich, time: 5 }, 1 / 60); seen = look(); }; await wait(4); out[rich ? 'on' : 'off'] = [Math.round(seen), ...deck.view.extras]; } } finally { deck.draw = draw; } out.error = gl.getError(); return out; })()`);
-    ok('reflections and glow can be drawn here, and turning them off keeps the same picture', extra.error === 0 && extra.on[2] === extra.on[1] > 0 && extra.off[2] === false && extra.on[0] > 30 && Math.abs(extra.on[0] - extra.off[0]) < 14, JSON.stringify(extra));
+      try { for (const key of ['high', 'balanced', 'saver']) { let seen = 0; deck.draw = (s, e, dt) => { draw(s, { ...e, graphics: G.GRAPHICS[key], time: 5 }, 1 / 60); seen = look(); }; await wait(4); out[key] = [Math.round(seen), ...deck.view.extras, gl.drawingBufferWidth]; } } finally { deck.draw = draw; } out.error = gl.getError(); return out; })()`);
+    ok('graphics scales 3D and keeps colours consistent', extra.error === 0 && extra.high[2] && extra.balanced[2] && !extra.balanced[3] && !extra.saver[2] && extra.high[4] > extra.balanced[4] && extra.balanced[4] > extra.saver[4] && extra.high[0] > 30 && Math.abs(extra.high[0] - extra.saver[0]) < 14, JSON.stringify(extra));
     // A real shot with every camera cut, and the result where it covers nothing
     const cutsSeen = await run(`(async () => {
       const deck = App.deck, draw = deck.draw, p = App.play, seen = [], over = []; let lost = 0;

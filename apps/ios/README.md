@@ -315,6 +315,11 @@ Unbuilt sketches and shots in progress do not resume. Use **Menu → Share →
 Save file** to export a JSON backup, or **Open file** to restore it into
 the selected slot.
 
+**Menu → Settings → Graphics** offers Auto, Battery Saver, Balanced and High.
+Clubhouse passes the iOS thermal state to the game on load, when returning to the
+foreground and when it changes. All presets reduce 3D rendering work while the
+phone is warm, without changing the saved preference.
+
 Drag to pan, tap **Build** for tools, and swipe the tool and office rows
 sideways. In 3D, drag to aim or tap the overhead map. Pull the ball back
 to the gold mark and flick up, or choose **Timing** for a three-tap swing.
