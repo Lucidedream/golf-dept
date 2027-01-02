@@ -289,6 +289,11 @@
       const pose = F.pose({ who: name, far, clock: time + (how.feet ? 0 : p[0] * 3.1 + p[2] * 1.7), club, putt: putting ? how.putt : null, swing: how.swing, mood: aimed ? '' : mood || 'wait', ballY: aimed ? clamp((how.ballY || 0) / size, -0.35, 0.35) : 0, r: (how.r || K * 0.042) / size, feet: how.feet?.map((y) => clamp(y / size, -0.3, 0.3)) });
       const draw = () => look3.figure(name, far, pass, pose, club, p, aimed ? [-aimed[2], 0, aimed[0]] : front, size); if (putting && pass[0] === 'figure') translucentGolfer(draw); else draw(); now = look3.use(pass[0] === 'figure' ? 'solid' : 'solidDark', ...pass.slice(1)); if (how.feet && aimed) view.club = add(add([p[0], p[1] + pose.tip[1] * size, p[2]], [-aimed[2], 0, aimed[0]], pose.tip[0] * size), [aimed[0], 0, aimed[2]], pose.tip[2] * size);
     }
+    const seaAt = (s) => (s.coast ? -5 * STEP - WATER_DROP - 0.005 : -0.11), FAR = G.landmarks(Shape, rgb);
+    /** Lighthouses, villages and boats beyond the course. Boats ride the swell and windmills turn. */
+    function landmarks(marks, sets, time) {
+      now = look3.use('solid', ...sets); for (const [id, list] of Object.entries(marks)) { const seen = list.filter((q) => (q.x - view.eye[0]) * view.f[0] + (q.z - view.eye[2]) * view.f[2] > -3); if (!seen.length) continue; if (id === 'boat') { copies(model('far boat', FAR.boat), seen.map((q) => ({ ...q, y: q.y + Math.sin(time * 0.9 + q.x) * 0.03, turn: q.turn + Math.sin(time * 0.35 + q.z) * 0.12 }))); continue; } copies(model(`far ${id}`, FAR[id]), seen); if (id === 'windmill') { const a = time * 0.5, c = Math.cos(a), n = Math.sin(a); copies(model('far sails', FAR.sails), seen, new Float32Array([c, n, 0, 0, -n, c, 0, 0, 0, 0, 1, 0, 0, 1.72, 0.6, 1])); } }
+    }
     /** Flashes of light: the path of the club, the strike, and where the ball comes down. */
     const swish = []; function lights(e, K, ground, time) {
       const at = e.at, from = e.from, flash = (p, r, k, points = 0) => { const n = points ? points * 2 : 20; for (let i = 0; i < n; i++) { const P = (j) => { const a = (j / n) * TAU + 0.4, q = points && j % 2 ? r * 0.22 : r; return p.map((v, m) => v + (view.r[m] * Math.cos(a) + view.u[m] * Math.sin(a)) * q); }; flatList.push(...p, ...k, ...P(i), k[0], k[1], k[2], 0, ...P(i + 1), k[0], k[1], k[2], 0); } };
@@ -330,7 +335,7 @@
       if (pond) { // the far bank, trees, buildings and golfers, upside down
         const turn = ([x, y, z]) => [x, -y, z], over = { cam: G.mirrored(sight, pond.level), eye: [ex, 2 * pond.level - view.eye[1], ez], right: turn(view.r), top: turn(view.u) }, both = [light, over];
         light.mirror = last.mirror(w, h, () => {
-          gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); look3.dome(both, { fwd: turn(sky.fwd), right: turn(sky.right), top: turn(sky.top) }); look3.use('land', ...both); gl.bindVertexArray(b.vao); gl.drawElements(gl.TRIANGLES, b.n, gl.UNSIGNED_INT, 0); look3.distance(s.site || site, b.box, [0, 0, 0], both, true);
+          gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); look3.dome(both, { fwd: turn(sky.fwd), right: turn(sky.right), top: turn(sky.top) }); look3.use('land', ...both); gl.bindVertexArray(b.vao); gl.drawElements(gl.TRIANGLES, b.n, gl.UNSIGNED_INT, 0); landmarks(look3.distance(s.site || site, b.box, [0, 0, seaAt(s)], both, true), both, time);
           for (const [id, list] of Object.entries(b.put)) { if (id === 'bloom') continue; const tree = TREES.has(id), seen = list.filter((q) => { const x = q.x - ex, z = q.z - ez, d = (x * F[0] + z * F[2]) / flatF; return d > -1 && x * x + z * z < (tree ? 1600 : id === 'club' ? 9999 : 300) && Math.abs(x * F[2] - z * F[0]) / flatF < (d + 1) * view.t * view.wide * 1.2 + 1.2; }); if (!seen.length) continue; now = look3.use('solid', ...both); copies(model(id, MODELS[id] || ANY), tree ? seen.filter((q) => Math.hypot(q.x - ex, q.z - ez) < 20) : seen, EYE4, tree ? 1 : 0); if (G.LEAFY.has(id)) look3.leaves('leaf', id, seen, view.eye, both, look3.small ? 2 : 1); }
           pass = ['figure', ...both]; if (e.people.length < 9) people(); player();
         }); light.pane = [pond.level, 1, w, h];
@@ -341,7 +346,7 @@
       if (s.coast) light.shore = -1;
       look3.use('land', light); gl.bindVertexArray(b.vao); gl.drawElements(gl.TRIANGLES, b.n, gl.UNSIGNED_INT, 0);
       // Keep the distant sea just below the playable water so it cannot hide the surf or splash rings.
-      look3.distance(s.site || site, b.box, [b.N / 2, (b.N - STRIP) / 2, s.coast ? -5 * STEP - WATER_DROP - 0.005 : -0.11], [light]);
+      landmarks(look3.distance(s.site || site, b.box, [b.N / 2, (b.N - STRIP) / 2, seaAt(s)], [light]), [light], time);
 
       // Marks on the grass
       if (e.heat) { const q = sheetOf(b, e); gl.useProgram(flat.p); gl.uniformMatrix4fv(flat.at.cam, false, sight); gl.bindVertexArray(q.vao); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.drawArrays(gl.TRIANGLES, 0, q.n); gl.depthMask(true); gl.disable(gl.BLEND); }
