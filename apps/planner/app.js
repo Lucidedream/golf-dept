@@ -1005,8 +1005,10 @@
   function playMenu() {
     if (!play || !solid() || box.open) return; const scores = $('#board').hidden ? '' : board.was, r = G.rate(s, play.h), total = sum(play.scores), told = play.range ? '' : [away && !play.range ? away.event.HOLES[play.h.id - 1]?.about : '', ((q) => (q ? `${q[1]}, ${monthOf(q[0])}.` : ''))((play.duel ? G.told(s, play.h) : play.h.tales || []).at(-1))].filter(Boolean).map((text) => `<p>${text}</p>`).join('');
     const title = scores ? $('#board > b').textContent : play.range ? 'Practice range' : G.called(s, play.h);
-    ask(title, `<p>${play.range ? G.sky(s).name : `${scores ? `${G.called(s, play.h)}, par ${r.par}` : `Par ${r.par}`} · ${KINDS[lieOf()].name} · ${G.sky(s).name.toLowerCase()}${play.scores.length && !scores ? ` · total ${total}` : ''}`}</p>${told}${scores ? `<div class="table">${scores}</div>` : ''}`,
+    const info = `<p>${play.range ? G.sky(s).name : `${scores ? `${G.called(s, play.h)}, par ${r.par}` : `Par ${r.par}`} · ${KINDS[lieOf()].name} · ${G.sky(s).name.toLowerCase()}${play.scores.length && !scores ? ` · total ${total}` : ''}`}</p>${told}`;
+    ask(title, scores ? `<div class="standings">${info}<div class="table">${scores}</div></div>` : info,
       [['Pixel map', flip, 'map'], ['Save', saveNow, 'save'], [$('#quit').textContent, quit, 'leave'], ['Back to the shot', null, 'go']]);
+    const scoreboard = box.querySelector('[data-big]'); if (scoreboard) box.querySelector('.acts').prepend(scoreboard);
     box.className = 'menu'; box.scrollTop = 0; for (const [k, d] of Object.entries(ICONS)) box.querySelector(`.acts .${k}`).insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`);
   }
   /** Changes between the 3D view and the pixel map. */

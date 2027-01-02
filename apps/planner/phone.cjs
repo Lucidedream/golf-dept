@@ -277,6 +277,16 @@ async function check([name, w, h, insets, inApp]) {
       ok(`leaving ${site} restores the club`, await run("App.s === club && !App.play && club.site") === club);
       await press('[data-tab="tour"]');
     }
+    await press('[data-do="page:pacific"]'); await press('[data-do="tourplay:P"]'); await sleep(1200); await press('#rank');
+    ok('World Tour actions stay in view as the standings scroll', await run(`(() => {
+      const box = document.querySelector('#box'), scores = box.querySelector('.standings'), buttons = [...box.querySelectorAll('button')], r = box.getBoundingClientRect();
+      const visible = () => buttons.every(b => { const q = b.getBoundingClientRect(); return q.width && q.left >= r.left && q.right <= r.right && q.top >= r.top && q.bottom <= r.bottom; });
+      if (!scores || !box.querySelector('[data-big]') || !visible()) return false;
+      scores.scrollTop = scores.scrollHeight;
+      return visible() && scores.lastElementChild.getBoundingClientRect().bottom <= r.bottom;
+    })()`));
+    await press('#box [data-big]'); ok('Scoreboard opens the full standings', await run("!!document.querySelector('#box[open] .leaders .ours')"));
+    await press('#box .acts .go'); await menu('#quit'); await press('#box .acts button:last-child'); await press('=Go home for now');
     await run('club.sandbox = free');
 
     // Playing
