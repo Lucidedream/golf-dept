@@ -379,51 +379,65 @@ struct CaddieMemoryReview: View {
                                  confidence: quickConfidence.isEmpty ? nil : quickConfidence)
     }
 
-    var body: some View {
+    private var bagCard: some View {
+        ClubCard(title: "My bag · \(memory.clubs.count) clubs") {
+            if availableClubs.isEmpty {
+                Text("All clubs have saved carries. Edit a club below.")
+            } else {
+                DisclosureGroup("Add club", isExpanded: Binding(
+                    get: { showingEntry ?? memory.clubs.isEmpty },
+                    set: { showingEntry = $0; if !$0 { enteringCarry = false } }
+                )) { quickEditor }
+            }
+            ForEach(memory.clubs) { clubRow($0) }
+        }
+    }
+
+    private var profileCard: some View {
+        let facts = memory.profileFacts
+        return ClubCard(title: "Target & profile") {
+            CaddieAction(title: "Add golf fact", symbol: "plus") { editor = .fact(nil) }
+            if facts.isEmpty {
+                Text("No golf facts remembered yet.").foregroundStyle(palette.graphite)
+            } else {
+                ForEach(facts) { factRow($0) }
+            }
+        }
+    }
+
+    private var privacyPanel: some View {
+        ClubPanel {
+            DisclosureGroup("Memory & privacy") {
+                Text("Hound and Whippet share memory for this golfer. Each golfer, including Guest, has a separate profile.")
+                if !sharingAvailable {
+                    Text("Sharing is controlled in Ask Caddie for the selected golfer and this visit.")
+                }
+                Text("Conversation-derived facts are not confirmed. Editing and saving confirms a value; manual values take priority over chat learning.")
+                Text("Deleting a chat removes its learned contributions, but keeps manual edits. Forget blocks that fact from chat learning, including old and future messages, until you add it manually. Clear removes all bag and profile values and keeps chats and scorecards. New statements can be learned; old messages and individually forgotten facts stay blocked.")
+                if swing != nil {
+                    Text("Clear also forgets this golfer’s swing cues. Original notes stay in Swing Thoughts.")
+                }
+                CaddieAction(title: "Clear this golfer’s memory", symbol: "trash", destructive: true) { confirming = true }
+                    .disabled(memory.facts.isEmpty && memory.swing.cues.isEmpty)
+            }.font(.subheadline).foregroundStyle(palette.graphite)
+        }
+    }
+
+    private var reviewTitle: LocalizedStringKey {
+        if showsBag && showsProfile { return "Golf Memory" }
+        return showsBag ? "Golf bag" : "Target & profile"
+    }
+
+    private var reviewPage: some View {
         CaddiePage {
             Text(verbatim: golfer).font(palette.displayFont(.title2)).accessibilityAddTraits(.isHeader)
             if sharingAvailable { sharing }
             if showsBag && showsProfile { swing }
-            if showsBag {
-                ClubCard(title: "My bag · \(memory.clubs.count) clubs") {
-                    if availableClubs.isEmpty {
-                        Text("All clubs have saved carries. Edit a club below.")
-                    } else {
-                        DisclosureGroup("Add club", isExpanded: Binding(
-                            get: { showingEntry ?? memory.clubs.isEmpty },
-                            set: { showingEntry = $0; if !$0 { enteringCarry = false } }
-                        )) { quickEditor }
-                    }
-                    ForEach(memory.clubs) { clubRow($0) }
-                }
-            }
-            if showsProfile {
-                ClubCard(title: "Target & profile") {
-                    CaddieAction(title: "Add golf fact", symbol: "plus") { editor = .fact(nil) }
-                    if memory.profileFacts.isEmpty {
-                        Text("No golf facts remembered yet.").foregroundStyle(palette.graphite)
-                    } else {
-                        ForEach(memory.profileFacts) { factRow($0) }
-                    }
-                }
-            }
-            ClubPanel {
-                DisclosureGroup("Memory & privacy") {
-                    Text("Hound and Whippet share memory for this golfer. Each golfer, including Guest, has a separate profile.")
-                    if !sharingAvailable {
-                        Text("Sharing is controlled in Ask Caddie for the selected golfer and this visit.")
-                    }
-                    Text("Conversation-derived facts are not confirmed. Editing and saving confirms a value; manual values take priority over chat learning.")
-                    Text("Deleting a chat removes its learned contributions, but keeps manual edits. Forget blocks that fact from chat learning, including old and future messages, until you add it manually. Clear removes all bag and profile values and keeps chats and scorecards. New statements can be learned; old messages and individually forgotten facts stay blocked.")
-                    if swing != nil {
-                        Text("Clear also forgets this golfer’s swing cues. Original notes stay in Swing Thoughts.")
-                    }
-                    CaddieAction(title: "Clear this golfer’s memory", symbol: "trash", destructive: true) { confirming = true }
-                        .disabled(memory.facts.isEmpty && memory.swing.cues.isEmpty)
-                }.font(.subheadline).foregroundStyle(palette.graphite)
-            }
+            if showsBag { bagCard }
+            if showsProfile { profileCard }
+            privacyPanel
         }
-        .navigationTitle(showsBag && showsProfile ? "Golf Memory" : showsBag ? "Golf bag" : "Target & profile")
+        .navigationTitle(reviewTitle)
         .modifier(MemoryDraftGuard(changed: hasDraft, pushed: !sharingAvailable, done: sharingAvailable))
         .onChange(of: availableClubs, initial: true) { _, names in
             if addingClub.isEmpty, !memory.clubs.isEmpty, memory.clubs.allSatisfy({ $0.unit == .metres }) {
@@ -449,39 +463,47 @@ struct CaddieMemoryReview: View {
             }
             #endif
         }
-        .confirmationDialog("Discard pending entry?", isPresented: Binding(
+    }
+
+    var body: some View {
+        let discarding = Binding<Bool>(
             get: { pendingChange != nil }, set: { if !$0 { pendingChange = nil } }
-        ), titleVisibility: .visible, presenting: pendingChange) { change in
-            Button("Discard changes", role: .destructive, action: change)
-            Button("Keep editing", role: .cancel) {}
-        }
-        .confirmationDialog("Forget this golf value?", isPresented: Binding(
+        )
+        let forgettingValue = Binding<Bool>(
             get: { forgetting != nil }, set: { if !$0 { forgetting = nil } }
-        ), titleVisibility: .visible, presenting: forgetting) { key in
-            Button("Forget", role: .destructive) { forgetValue(key) }
-            Button("Cancel", role: .cancel) {}
-        }
-        .confirmationDialog("Clear this golfer’s memory?", isPresented: $confirming, titleVisibility: .visible) {
-            Button("Clear Memory", role: .destructive) {
-                do { try clear() } catch { failed = true }
+        )
+        reviewPage
+            .confirmationDialog("Discard pending entry?", isPresented: discarding,
+                                titleVisibility: .visible, presenting: pendingChange) { change in
+                Button("Discard changes", role: .destructive, action: change)
+                Button("Keep editing", role: .cancel) {}
             }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            if swing != nil {
-                Text("Forget this golfer’s bag, profile and swing cues? Notes, chats and scorecards stay on this device.")
-            } else {
-                Text("Only this golfer’s remembered golf facts will be forgotten. Saved conversations stay on this device.")
+            .confirmationDialog("Forget this golf value?", isPresented: forgettingValue,
+                                titleVisibility: .visible, presenting: forgetting) { key in
+                Button("Forget", role: .destructive) { forgetValue(key) }
+                Button("Cancel", role: .cancel) {}
             }
-        }
-        .sheet(item: $editor) { item in
-            NavigationStack {
-                switch item {
-                case .club(let club): CaddieClubEditor(club: club, existingClubs: Set(memory.bag.keys), save: saveClub)
-                case .fact(let fact): CaddieFactEditor(fact: fact, save: saveFact)
+            .confirmationDialog("Clear this golfer’s memory?", isPresented: $confirming, titleVisibility: .visible) {
+                Button("Clear Memory", role: .destructive) {
+                    do { try clear() } catch { failed = true }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                if swing != nil {
+                    Text("Forget this golfer’s bag, profile and swing cues? Notes, chats and scorecards stay on this device.")
+                } else {
+                    Text("Only this golfer’s remembered golf facts will be forgotten. Saved conversations stay on this device.")
                 }
             }
-        }
-        .alert("Couldn’t update golf memory", isPresented: $failed) { Button("OK", role: .cancel) {} }
+            .sheet(item: $editor) { item in
+                NavigationStack {
+                    switch item {
+                    case .club(let club): CaddieClubEditor(club: club, existingClubs: Set(memory.bag.keys), save: saveClub)
+                    case .fact(let fact): CaddieFactEditor(fact: fact, save: saveFact)
+                    }
+                }
+            }
+            .alert("Couldn’t update golf memory", isPresented: $failed) { Button("OK", role: .cancel) {} }
     }
 
     @ViewBuilder private var quickEditor: some View {
