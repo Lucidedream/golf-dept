@@ -8,7 +8,7 @@ const PHONES = [ // name, width, height, [top, right, bottom, left] kept clear, 
 const BROWSER = [process.env.BROWSER_PATH, 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge', '/usr/bin/google-chrome', '/usr/bin/chromium'].find((p) => p && fs.existsSync(p));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function open(w, h, [top, right, bottom, left]) {
+async function open(w, h, [top, right, bottom, left], inApp) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bellwick-')), env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
   const app = spawn(BROWSER, ['--headless=new', '--remote-debugging-port=0', '--no-first-run', '--mute-audio', `--user-data-dir=${dir}`, `--window-size=${w},${h}`, 'about:blank'], { env, stdio: 'ignore' }), file = path.join(dir, 'DevToolsActivePort');
   for (let i = 0; i < 150 && !(fs.existsSync(file) && fs.readFileSync(file, 'utf8').includes('\n')); i++) await sleep(100);
@@ -18,6 +18,7 @@ async function open(w, h, [top, right, bottom, left]) {
   const send = (method, params = {}) => new Promise((r) => { wait[++id] = r; ws.send(JSON.stringify({ id, method, params })); });
   const run = async (expression) => { const r = (await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })).result; if (r.exceptionDetails) throw Error(`${expression.slice(0, 90)}: ${r.exceptionDetails.exception?.description}`); return r.result.value; };
   for (const d of ['Runtime', 'Page', 'Network']) await send(`${d}.enable`);
+  if (inApp) await send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.webkit = { messageHandlers: { bellwickExport: { postMessage() {} } } };' });
   await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true }); await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }); await send('Emulation.setSafeAreaInsetsOverride', { insets: { top, right, bottom, left } });
   await send('Page.navigate', { url: pathToFileURL(path.join(__dirname, 'index.html')).href }); for (let i = 0; i < 100 && !(await run('document.readyState === "complete" && !!globalThis.App').catch(() => false)); i++) await sleep(100); await sleep(500);
   const touch = (type, ...points) => send('Input.dispatchTouchEvent', { type: `touch${type}`, touchPoints: points.map(([x, y], n) => ({ x, y, id: n })) }), tap = async (x, y) => { await touch('Start', [x, y]); await touch('End'); await sleep(120); };
@@ -27,18 +28,21 @@ async function open(w, h, [top, right, bottom, left]) {
 
 /** Anything on screen that covers something else, or sits where the phone or the app keeps its own things. */
 const CROWDED = (within, insets, app) => `(() => { const [t, r, b, l] = ${JSON.stringify(insets)}, list = [...document.querySelectorAll('${within}')].filter((e) => { const c = getComputedStyle(e), q = e.getBoundingClientRect(); return q.width && c.visibility !== 'hidden' && +c.opacity > 0.1 && !['tags', 'cheer', 'play', 'news', 'tip', 'what'].includes(e.id); }).map((e) => [e.id || e.className, e.getBoundingClientRect()]), bad = [];
-  ${app ? "list.push(['the close button', new DOMRect(innerWidth - r - 44, t, 44, 44)]);" : ''}
+  ${app ? "if (!list.some(([id]) => id === 'save')) list.push(['save', document.querySelector('#save').getBoundingClientRect()]);" : ''}
   list.forEach(([n, a], i) => { if (a.left < l - 1 || a.top < t - 1 || a.right > innerWidth - r + 1 || a.bottom > innerHeight - b + 1) bad.push(n + ' is out of bounds'); for (const [m, c] of list.slice(i + 1)) if (Math.min(a.right, c.right) - Math.max(a.left, c.left) > 2 && Math.min(a.bottom, c.bottom) - Math.max(a.top, c.top) > 2) bad.push(n + ' over ' + m); }); return bad.join(', '); })()`;
 
 async function check([name, w, h, insets, inApp]) {
-  const b = await open(w, h, insets), { run, touch, tap, press } = b, lines = []; let bad = 0; const ok = (what, good, more = '') => { if (!good) bad++; lines.push(`${good ? 'ok  ' : 'BAD '} ${name}: ${what}${good || !more ? '' : ` (${more})`}`); };
+  const b = await open(w, h, insets, inApp), { run, touch, tap, press } = b, lines = []; let bad = 0; const ok = (what, good, more = '') => { if (!good) bad++; lines.push(`${good ? 'ok  ' : 'BAD '} ${name}: ${what}${good || !more ? '' : ` (${more})`}`); };
   const shot = (n) => b.picture(`${name} ${n}`), at = (x, y) => run(`App.toScreen(${x} + 0.5, ${y} + 0.5)`), go = async (x, y) => { await run(`(() => { const [a, c] = App.toScreen(${x} + 0.5, ${y} + 0.5), k = App.cam.z; App.want.x += (a - innerWidth / 2) / k; App.want.y += (c - innerHeight / 2) / k; App.cam.x = App.want.x; App.cam.y = App.want.y; })()`); await sleep(80); return at(x, y); };
   /** Everything in reach while playing, in the view we think we're in and with no window over it. */
   const clear = async (what, view) => { const wrong = await run(`document.querySelector('#box').open ? 'a window is open: ' + document.querySelector('#box').innerText.slice(0, 30) : !App.play ? 'not playing' : document.body.classList.contains('solid') !== ${view === '3D'} ? 'not in ${view}' : ''`), c = wrong || (await run(CROWDED('#play > *', insets, inApp))) || (await run(CROWDED('#swing > *', insets, false))); ok(`${what} keeps clear in ${view}`, !c, c); await shot(`${what} ${view}`); };
   try {
-    if (inApp) await run("document.documentElement.classList.add('club-app')");
     // A new player's first choice. The practice range has panels of its own
     await press('=Try a few shots'); await sleep(1200);
+    if (inApp) ok('Save stays reachable during play', await run(`(() => {
+      const b = document.querySelector('#save'), r = b.getBoundingClientRect();
+      return r.width >= 44 && r.height >= 44 && b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    })()`));
     for (const view of ['3D', 'map view']) { if (view === 'map view') { await press('#dim'); await sleep(400); } await clear('the range', view); await press('#details'); await clear('the range with its options open', view); await press('#details'); }
     await press('#dim'); await sleep(500);
     const cleanMeter = () => run("!document.querySelector('#gauge').textContent.trim() && document.querySelector('#gwant').getBoundingClientRect().width > 0");
@@ -132,10 +136,34 @@ async function check([name, w, h, insets, inApp]) {
     await press('#quit'); await sleep(300);
     await run("document.querySelector('#box').close(); delete App.s.welcome; 0"); await sleep(200);
     await run("Object.assign(App.s, { money: 90000, rank: 5, hearts: 500, clock: 0.1 }); App.s.plots.fill(1); App.s.open = Object.keys(G.KINDS); App.s.rev++; document.querySelector('#speed button').click(); 0"); await sleep(300);
+    const speeds = () => run(`[...document.querySelectorAll('#speed button:not([hidden])')].map(b => b.dataset.speed).join()`);
+    const key = (k) => run(`document.body.dispatchEvent(new KeyboardEvent('keydown', {key:'${k}', bubbles:true}))`);
+    const selected = () => run(`document.querySelector('#speed .on').dataset.speed`);
+    const header = () => run(CROWDED('#calendar, #sky, #speed, #save, #purse > *', insets, inApp));
+    const weeks = await run(`[0, .25, .5, .75, .999].map(t => {
+      App.s.clock = t; document.querySelector('[data-speed="0"]').click();
+      return document.querySelector('#week').textContent;
+    })`);
+    ok('the calendar shows four weeks without a seconds timer', weeks.join() === 'Week 1,Week 2,Week 3,Week 4,Week 4' && !(await run("/[0-9]+s/.test(document.querySelector('#calendar').innerText)")), String(weeks));
+    await run('App.s.clock = .5'); await press('[data-speed="0"]'); await key(3); await key(8);
+    ok('pause freezes the clock and developer keys are off by default', (await run('App.s.clock')) === .5 && (await speeds()) === '0,1,2' && (await selected()) === '0' && !(await header()));
+    await key(2); ok('2 selects double speed', (await selected()) === '2'); await press('[data-speed="0"]');
+    await press('[data-area="menu"]'); await press('[data-do="devspeed"]');
+    const overlap = await header(); await shot('developer speeds');
+    ok('Settings reveals developer speeds without crowding Save', (await speeds()) === '0,1,2,3,8' && !overlap, overlap);
+    await key(3); const fast = await selected(); await press('[data-speed="8"]'); const fastest = await selected(); await press('[data-do="devspeed"]');
+    ok('turning off developer speeds restores normal speed', fast === '3' && fastest === '8' && (await speeds()) === '0,1,2' && (await selected()) === '1');
+    await press('[data-speed="0"]'); await press('[data-area="home"]');
     // The office: every place by touch, nothing cut off, and the bar always in reach
     const tabsIn = () => run(CROWDED('#tabs, #panel, #speed, #date, #purse > *', insets, inApp)), lost = []; await shot('home'); for (const a of ['course', 'club', 'people', 'play', 'menu', 'home']) { await press(`[data-area="${a}"]`); for (let i = 0; i < (await run("document.querySelectorAll('#subs button').length || 1")); i++) { if (i) await press(`#subs button:nth-child(${i + 1})`); const q = await run("(() => { const p = document.querySelector('#page'), h = document.querySelector('#panel > header').getBoundingClientRect(), last = document.querySelector('#subs').lastChild?.getBoundingClientRect(), x = document.querySelector('#shut').getBoundingClientRect(); return [document.querySelector('#panel').hidden && 'closed', p.scrollWidth > p.clientWidth + 1 && 'too wide', last && last.right > x.left && 'names run into the close button', p.clientHeight < 120 && 'too short'].filter(Boolean).join(); })()"), c = await tabsIn(); if (q || c) lost.push(`${a} ${i}: ${q} ${c}`); } } ok('every page of the office opens and fits', !lost.length, lost.join('; '));
     await run("const q = G.shelves(App.s)[0]; App.s.stock[q.x + ',' + q.y] = 0; App.act('tab:home'); 0"); await sleep(400); const due = await run("document.querySelector('#due').textContent"); await press('#page [data-do="fillall"]'); await sleep(400); ok('home says what is wrong, and one tap puts it right', +due > 0 && (await run("G.stockOf(App.s, G.shelves(App.s)[0]) === G.SHELF && !document.querySelector('#page [data-do=\"fillall\"]')")), due);
     await press('[data-area="home"]'); ok('a second tap puts the panel away', await run("document.querySelector('#panel').hidden"));
+    await press('[data-area="home"]'); await press('[data-tab="goals"]'); await press('[data-area="home"]');
+    ok('tapping Home from Goals closes the panel', await run("document.querySelector('#panel').hidden"));
+    await press('[data-area="home"]'); await press('#page .todo [data-do="build:hole"]');
+    ok('Home opens New hole with tools instead of the bottom bar', await run("App.tool === 'hole' && document.querySelector('#build').offsetWidth > 0 && !document.querySelector('#tabs').offsetWidth && document.querySelector('#panel').hidden"));
+    await shot('home build'); await press('#buildToggle');
+    ok('Done leaves New hole and restores the bottom bar', await run("App.tool === 'look' && !document.querySelector('#build').offsetWidth && document.querySelector('#tabs').offsetWidth > 0"));
     const crowd = await run(CROWDED('#hud > :not(#bar, #purse), #speed, #date, #purse > *', insets, inApp)); ok('the club screen keeps clear', !crowd, crowd); await shot('club');
 
     // Building
@@ -149,6 +177,17 @@ async function check([name, w, h, insets, inApp]) {
     p = await go(fx + 6, fy); await tap(...p); ok('one finger paints', (await run(`G.kind(App.s, ${fx + 6}, ${fy})`)) === 'flowers'); await run("App.setTool('look'); 0");
 
     // Saving
+    await run("App.s.money = 54320; globalThis.exits = 0; window.webkit = { messageHandlers: { bellwickExit: { postMessage: () => exits++ } } }; 0");
+    await press('#save');
+    ok('Save writes the current slot without exiting', await run("!exits && G.restore(localStorage.getItem('bellwick-planner')).money === 54320"));
+    await press('[data-area="menu"]');
+    const exit = await run(`(() => {
+      const set = Storage.prototype.setItem, leave = document.querySelector('[data-do="exit"]');
+      try { Storage.prototype.setItem = () => { throw Error('full'); }; leave.click(); } finally { Storage.prototype.setItem = set; }
+      const blocked = !exits; App.s.money = 54319; leave.click(); delete window.webkit;
+      return blocked && exits === 1 && G.restore(localStorage.getItem('bellwick-planner')).money === 54319;
+    })()`);
+    ok('Menu exits only after a successful save', exit); await press('[data-area="menu"]');
     await run("App.s.money = 54321; App.save(); globalThis.out = null; window.webkit = { messageHandlers: { bellwickExport: { postMessage: (j) => { out = j; } } } }; App.act('download'); delete window.webkit; 0"); ok('saves, and hands the app a file that opens again', await run("Object.values(localStorage).some((v) => v.includes('54321')) && !!G.receive(out)"));
 
     // Playing

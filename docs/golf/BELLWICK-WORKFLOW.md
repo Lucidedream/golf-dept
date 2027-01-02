@@ -80,8 +80,8 @@ WebKit, touch feel or native file handling.
 | Check | What to verify on the phone |
 | --- | --- |
 | Launch and build | Open offline, pan and zoom, build a hole and reach every tool. Rotate both ways; keep controls clear of the cutout and home indicator. |
-| Play | Aim, use Flick and Timing, putt and leave the hole. Check that the ball, flag, meter and close button remain visible. Try Map view as the fallback to WebGL2. |
-| Resume | Background and reopen, then close with **×** and return. Confirm the same club, cash and layout. For changes to saves, import an older JSON into a spare slot and export it again. |
+| Play | Aim, use Flick and Timing, putt and leave the hole. Check that the ball, flag, meter and Save button remain visible. Try Map view as the fallback to WebGL2. |
+| Resume | Tap **Save** and check the game stays open. Background and reopen, then use **Menu → Exit** and return. Confirm the same club, cash and layout. For changes to saves, import an older JSON into a spare slot and export it again. |
 
 ## 3. Report, retest and merge
 
@@ -94,7 +94,8 @@ the browser, device and CI checks pass. Start the next feature from `main`.
 
 ## Compatibility to preserve
 
-- Keep `window.App.save()` callable by Swift on close and backgrounding.
+- Keep `window.App.save()` callable by Swift on backgrounding. The shared toolbar uses `App.saveNow()` for manual saves.
+  Show **Menu → Exit** only when `window.webkit.messageHandlers.bellwickExit` is available. Signal it only after saving successfully.
   The game also autosaves once a minute and after key changes. Azalea
   checkpoints between rounds; unfinished sketches and shots do not resume.
 - Keep `window.webkit.messageHandlers.bellwickExport` optional. iOS uses it

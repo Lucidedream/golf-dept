@@ -13,12 +13,13 @@ struct BellwickGameView: View {
     @State private var exportFailed = false
 
     var body: some View {
-        ZStack(alignment: .topTrailing) {
+        Group {
             if failed {
                 ContentUnavailableView {
                     Label("Couldn’t open Bellwick.", systemImage: "gamecontroller")
                 } actions: {
                     Button("Try Again") { failed = false }
+                    Button("Close") { dismiss() }
                 }
             } else {
                 BellwickPage(browser: browser) {
@@ -26,22 +27,11 @@ struct BellwickGameView: View {
                 } export: { data in
                     course = BellwickFile(data: data)
                     exporting = true
+                } exit: {
+                    dismiss()
                 }
                 .ignoresSafeArea(.container)
             }
-            Button {
-                browser.evaluateJavaScript("window.App?.save()") { _, _ in dismiss() }
-            } label: {
-                Label("Close", systemImage: "xmark")
-                    .labelStyle(.iconOnly)
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 32, height: 32)
-                    .background(.black.opacity(0.65), in: Circle())
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
         }
         .clubPage(palette)
         .statusBarHidden()
@@ -76,12 +66,14 @@ private struct BellwickPage: UIViewRepresentable {
     let browser: WKWebView
     let failed: () -> Void
     let export: (Data) -> Void
+    let exit: () -> Void
 
-    func makeCoordinator() -> Coordinator { Coordinator(failed: failed, export: export) }
+    func makeCoordinator() -> Coordinator { Coordinator(failed: failed, export: export, exit: exit) }
 
     func makeUIView(context: Context) -> WKWebView {
         browser.navigationDelegate = context.coordinator
         browser.configuration.userContentController.add(context.coordinator, name: "bellwickExport")
+        browser.configuration.userContentController.add(context.coordinator, name: "bellwickExit")
         browser.scrollView.isScrollEnabled = false
         browser.scrollView.contentInsetAdjustmentBehavior = .never
         if let url = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "planner") {
@@ -96,6 +88,7 @@ private struct BellwickPage: UIViewRepresentable {
 
     static func dismantleUIView(_ view: WKWebView, coordinator: Coordinator) {
         view.configuration.userContentController.removeScriptMessageHandler(forName: "bellwickExport")
+        view.configuration.userContentController.removeScriptMessageHandler(forName: "bellwickExit")
         view.navigationDelegate = nil
         view.stopLoading()
     }
@@ -104,10 +97,12 @@ private struct BellwickPage: UIViewRepresentable {
     final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         let failed: () -> Void
         let export: (Data) -> Void
+        let exit: () -> Void
 
-        init(failed: @escaping () -> Void, export: @escaping (Data) -> Void) {
+        init(failed: @escaping () -> Void, export: @escaping (Data) -> Void, exit: @escaping () -> Void) {
             self.failed = failed
             self.export = export
+            self.exit = exit
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -126,8 +121,12 @@ private struct BellwickPage: UIViewRepresentable {
 
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
             guard message.frameInfo.isMainFrame, message.frameInfo.request.url?.isFileURL == true,
-                  let json = message.body as? String else { return }
-            export(Data(json.utf8))
+                  let body = message.body as? String else { return }
+            if message.name == "bellwickExit", body == "exit" {
+                exit()
+            } else if message.name == "bellwickExport" {
+                export(Data(body.utf8))
+            }
         }
     }
 }

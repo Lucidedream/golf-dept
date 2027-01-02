@@ -365,8 +365,16 @@ const tests = {
   'shots kept with the old eight clubs still play back'() {
     const q = { s: 0, m: 0, e: 'rest', x: 1, y: 1, ev: [], n: 2, p: [0, 0, 0, 1, 1, 0] }; assert.deepEqual([0, 3, 5, 6, 7].map((c) => G.unpack({ ...q, c }).club), [0, 2, 3, 3, 4]); assert.equal(G.unpack({ ...q, c: 14 }).club, G.PUTTER);
   },
-  'older holes can be given classic shapes'() {
-    const s = G.fresh(95); s.sandbox = true; G.addHole(s, [8, 20], [20, 20]); for (const h of s.holes) { delete h.green; delete h.fair; } s.grid[G.at(22, 21)] = 'bunker'; s.rev++; assert.equal(G.unshaped(s).length, 2); s.sandbox = false; s.money = 0; assert.ok(!G.shapeAll(s).ok); s.money = 3000; const r = G.shapeAll(s); assert.ok(r.ok); assert.equal(s.money, 3000 - r.cost); assert.equal(G.unshaped(s).length, 0); assert.ok(s.holes.every((h) => h.green && h.fair)); assert.equal(G.kind(s, 22, 21), 'bunker', 'sand stays');
+  'older holes can be given classic shapes at the quoted price'() {
+    const s = G.fresh(95); s.sandbox = true; G.addHole(s, [8, 20], [20, 20]); for (const h of s.holes) { delete h.green; delete h.fair; } s.grid[G.at(22, 21)] = 'bunker'; s.rev++;
+    s.sandbox = false; s.money = 172;
+    const before = JSON.stringify(s), offer = () => G.todo(s).find((q) => q.id === 'shapes'), list = G.unshaped(s), cost = list.reduce((n, q) => n + q.cost, 0);
+    assert.equal(list.length, 2); assert.equal(offer().act, 'tab:holes'); assert.ok(offer().why.includes(String(cost))); assert.equal(JSON.stringify(s), before);
+    s.money = cost - 1; const short = JSON.stringify(s); assert.ok(!G.shapeAll(s).ok); assert.equal(JSON.stringify(s), short, 'no partial cuts');
+    s.money = cost * 2 - 1; assert.equal(offer().act, 'tab:holes');
+    s.money++; assert.equal(offer().act, 'greens');
+    const building = s.books.building, r = G.shapeAll(s); assert.ok(r.ok); assert.equal(r.cost, cost); assert.equal(s.money, cost); assert.equal(s.books.building, building - cost);
+    assert.equal(G.unshaped(s).length, 0); assert.ok(s.holes.every((h) => h.green && h.fair)); assert.equal(G.kind(s, 22, 21), 'bunker', 'sand stays');
   },
   'draws and fades bend, and finish where they are aimed'() {
     const s = G.fresh(96); s.plots.fill(1); s.grid = s.grid.map(() => 'fairway'); s.holes[0].tee = [2, 2]; s.holes[0].cup = [33, 33]; delete s.holes[0].green; delete s.holes[0].fair; s.rev++; const h = s.holes[0], from = [6.5, 20.5], soil = G.sky(s).soil;

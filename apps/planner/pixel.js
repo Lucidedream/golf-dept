@@ -182,6 +182,8 @@
     folk: ['..kkk.kk..', '.kooOkoOk.', '.kooOkoOk.', '.kooOkoOk.', '..kkkkkk..', '.krrrkbbk.', 'krrrRkbbBk', 'krrrRkbbBk', 'kkkkkkkkkk', '..........'],
     cup: ['.kkkkkkkk.', 'kkywyyyrkk', 'k.kwyyrk.k', 'kkkwyyrkkk', '..kyyyrk..', '...kyrk...', '....kk....', '...kyrk...', '..kNNNNk..', '..kkkkkk..'],
     menu: ['..........', '.kkkkkkkk.', '.kwwwwwwk.', '.kkkkkkkk.', '.kwwwwwwk.', '.kkkkkkkk.', '.kwwwwwwk.', '.kkkkkkkk.', '..........', '..........'],
+    save: ['kkkkkkkk..', 'krkwwkskk.', 'krksskskrk', 'krkkkkkkrk', 'krrrrrrrrk', 'krkkkkkkrk', 'krkwwwwkrk', 'krksssskrk', 'kRkwwwwkRk', 'kkkkkkkkkk'],
+    saved: ['..........', '........k.', '.......kwk', '......kwwk', '.kk..kwwk.', 'kwwkkwwk..', 'kwwwwwk...', '.kwwwk....', '..kwk.....', '...k......'],
     coin: ['..kkkkkk..', '.kyyyyyyk.', 'kyywwyyyrk', 'kywykkkyrk', 'kyykyyyyrk', 'kyykykkyrk', 'kyykyykyrk', 'kyyykkyyrk', '.krrrrrrk.', '..kkkkkk..'],
     heart: ['.kkk..kkk.', 'krrrkkrrrk', 'krwwrrrrrk', 'krwrrrrrrk', 'krrrrrrrRk', '.krrrrrRk.', '..krrrRk..', '...krRk...', '....kk....', '..........'],
     cap: ['...kkkk...', '..krrrrkk.', '.krrwrrrrk', '.krrrrrrrk', 'kkRRRRRRRk', 'kwwwwwwkk.', '.kkkkkkk..', '..........', '..........', '..........'],

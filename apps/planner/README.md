@@ -22,6 +22,9 @@ land keep everything and get the new plots around it.
 star is. The number on Home counts what is going wrong now. Everything else is in four places: *Course* (holes, combos, projects), *Club* (clubhouse,
 staff, books, story), *People* (customers, promotion, festivals) and *Play* (your holes, contests, Azalea Hollow). What counts as needing doing is decided in `todo.js`.
 
+**Time:** each month has four equal weeks. The hourglass shows how much of the month remains. Pause stops the clock;
+2x runs it twice as fast. *Menu → Settings → Developer speeds* adds 3x and 8x on this device.
+
 **Playing a hole:** there are five clubs: driver, wood, iron, wedge and putter. The right one is picked for the distance; tap another, or press 1 to 5,
 to change it. Each covers a range of yards, and how far you pull sets the distance. Scroll, or press + and −, to zoom. Rough, sand and trees make
 a shot less certain: it can come out long or short, drift off line, and spin or bend less. Long clubs suffer most.
@@ -53,12 +56,13 @@ The ball still rolls downhill.
 tools. The places run along the bottom, and step aside while the tools are open. For a hole, a shop or furniture, the first tap shows what it costs and changes, and the second
 tap or the green button pays for it. Hold a button to read what it does.
 
-**The iOS app** runs this folder as it is, so change the game here and not in the app. It relies on `App.save()`, on `bellwickExport` for
-saving a course as a file, and on the `club-app` class, which leaves room for its close button. The club saves itself once a minute,
-after changes, and when you leave the page.
+**Saving:** *Save* writes the current club to its slot without leaving the game. *Menu → Share → Save file* exports a separate JSON backup.
+The club also saves once a minute, after changes and when you leave the page. On iPhone, *Menu → Exit* saves and returns to Clubhouse.
+The app runs this same folder offline. It uses `App.save()` for background saves, `App.saveNow()` for the Save button,
+`bellwickExport` for files and `bellwickExit` to dismiss the game.
 
 **Anything added here has to work on desktop and iPhone.** Who does what, and how a change reaches the phone, is in the [workflow](../../docs/golf/BELLWICK-WORKFLOW.md). While you build:
-- Start from a phone screen, upright and sideways, and keep clear of the notch, the home indicator and the app’s close button. Controls go inside `#hud`.
+- Start from a phone screen, upright and sideways, and keep clear of the notch, the home indicator and the app’s Save button. Controls go inside `#hud`.
 - Everything can be done by touch. Keys, hovering and the right button are only ever shortcuts. Write hints for the mouse and pass them through `words()`.
 - Use only what Safari and WKWebView can do, and expect iOS to take away the 3D view and the sound while the game is in the background.
 - Nothing comes from the network: art is code, and fonts are files in this folder.

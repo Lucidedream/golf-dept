@@ -4,10 +4,14 @@
   const $ = (q) => document.querySelector(q), SAVE = 'bellwick-planner';
   const view = $('#view'), ctx = view.getContext('2d'), box = $('#box');
   const phone = matchMedia($('#phone').media);
-  if (window.webkit?.messageHandlers?.bellwickExport) document.documentElement.classList.add('club-app');
+  if (window.webkit?.messageHandlers?.bellwickExport) {
+    document.documentElement.classList.add('club-app');
+    $('#hud').append($('#save')); // The management bar is hidden while playing a hole.
+  }
   const gold = (n) => Math.round(n).toLocaleString('en-US');
   const read = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
-  const write = (k, v) => { try { localStorage.setItem(k, v); } catch { /* Private windows cannot save. */ } };
+  const write = (k, v) => { try { localStorage.setItem(k, v); return true; } catch { return false; } };
+  let developerSpeeds = read(`${SAVE}-developer-speeds`) === 'on';
 
   // Three courses can be kept side by side. The first has always lived under the plain name.
   const slotKey = (n) => (n ? `${SAVE}-slot${n + 1}` : SAVE); let slot = Math.max(0, Math.min(2, +read(`${SAVE}-slot`) || 0));
@@ -31,7 +35,22 @@
   home(); Object.assign(cam, want);
 
   function sandbox(on) { s.sandbox = on; if (on) { s.open = Object.keys(KINDS).filter((k) => KINDS[k].group); s.plots.fill(1); s.rev++; } }
-  const save = () => { if (!sketch && !away) write(slotKey(slot), JSON.stringify(s)); };
+  const save = () => !sketch && !away && write(slotKey(slot), JSON.stringify(s));
+  function saveNow() {
+    if (sketch) return grumble('Finish the sketch before saving');
+    const saved = away ? keepClub() : save();
+    if (!saved) return grumble('Couldn’t save this course. Check device storage.');
+    tell(`Course ${slot + 1} saved`, play || away ? 'Club saved, not the shot in progress.' : '');
+    return true;
+  }
+  let saveFeedback;
+  $('#save').onclick = () => {
+    const icon = $('#save canvas');
+    clearTimeout(saveFeedback);
+    if (!saveNow()) return G.drawBadge(icon, 'save');
+    G.drawBadge(icon, 'saved');
+    saveFeedback = setTimeout(() => G.drawBadge(icon, 'save'), 1400);
+  };
   /** Puts this course away and takes out another. */
   function swapSlot(n, next) { if (n === slot || sketch) return; const was = next || G.restore(read(slotKey(n)) || ''); if (!was) return places(`Course ${n + 1}: where will it be?`, (site) => swapSlot(n, G.fresh(undefined, site)), 'Cancel'); save(); slot = n; write(`${SAVE}-slot`, n); start(was); tab = 'home'; refresh(); }
   /** Asks which place to build in. */
@@ -96,11 +115,20 @@
   const MONTHS = ['March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December', 'January', 'February'];
   let seasonShown = '';
   function bar() {
-    $('#stars').textContent = '★'.repeat(s.rank) + '☆'.repeat(5 - s.rank); $('#date').textContent = `${MONTHS[s.month % 12]}, year ${Math.floor(s.month / 12) + 1}`;
-    $('#month i').style.width = `${s.clock * 100}%`; $('#money').textContent = s.sandbox ? 'Free build' : `${gold(purse())} G`; $('#money').classList.toggle('low', purse() < 0 && !s.sandbox); sketchBar();
+    $('#stars').textContent = '★'.repeat(s.rank) + '☆'.repeat(5 - s.rank);
+    const month = MONTHS[s.month % 12], year = Math.floor(s.month / 12) + 1, week = Math.min(4, 1 + Math.floor(s.clock * 4));
+    $('#date').textContent = phone.matches ? `${month.slice(0, 3)} · Y${year}` : `${month}, year ${year}`;
+    $('#week').textContent = `Week ${week}`;
+    $('#calendar').title = `${month}, year ${year} · Week ${week} of 4`;
+    $('#sandTop').style.transform = `scaleY(${1 - s.clock})`;
+    $('#sandBottom').style.transform = `scaleY(${s.clock})`;
+    $('#money').textContent = s.sandbox ? 'Free build' : `${gold(purse())} G`; $('#money').classList.toggle('low', purse() < 0 && !s.sandbox); sketchBar();
     $('#hearts').textContent = gold(s.hearts); if (seasonShown !== G.season(s)) { seasonShown = G.season(s); G.drawBadge($('#season'), seasonShown); buildBar(); } $('#guests').textContent = `${w.on.length}/${s.guests.filter((g) => g.known).length}`;
     const now = G.skyId(s), soon = G.upNext(s), said = `${now}|${soon}|${G.season(s)}`; if (bar.sky !== said) { bar.sky = said; G.drawSky($('#sky canvas'), now); $('#sky b').textContent = G.SKIES[now].name; $('#sky small').textContent = soon === now ? 'and staying' : `then ${G.SKIES[soon].name.toLowerCase()}`; $('#sky').title = `Next month: ${G.forecast(s, s.month + 1).map((k) => G.SKIES[k].name.toLowerCase()).join(', ')}`; }
-    for (const b of document.querySelectorAll('#speed button')) b.classList.toggle('on', +b.dataset.speed === speed);
+    for (const b of document.querySelectorAll('#speed button')) {
+      b.hidden = +b.dataset.speed > 2 && !developerSpeeds;
+      b.classList.toggle('on', +b.dataset.speed === speed);
+    }
     // The count waits while a finger is down, so painting stays smooth
     const due = away ? 0 : held ? bar.due : G.todo(s, true).length; if (bar.due !== due) { bar.due = due; $('#due').textContent = due; $('#due').hidden = !due; $('#due').title = `${due} thing${due === 1 ? '' : 's'} to see to`; }
   }
@@ -363,10 +391,13 @@
       return `<h2>Books</h2><table><tr><th></th><th>Now</th><th>Last month</th><th>Year</th></tr>${Object.entries(names).map(([k, n]) => `<tr><td>${n}</td><td>${gold(s.books[k])}</td><td>${s.last ? gold(s.last[k] || 0) : '–'}</td><td>${gold(s.year[k])}</td></tr>`).join('')}<tr class="ours"><td>Total</td><td>${gold(sum(s.books))}</td><td>${s.last ? gold(sum(s.last)) : '–'}</td><td>${gold(sum(s.year))}</td></tr></table><p>Upkeep is ${gold(G.upkeep(s))} G a month.</p>${ahead}${s.log.length > 1 ? (() => { const top = Math.max(1, ...s.log.slice(-24).flatMap((q) => [q.sales, q.costs])), col = (k) => s.log.map((q) => [q.m, q[k]]), least = G.RANKS[s.rank]?.happy?.[0]; return `<h3>Month by month</h3>${chart('Sales', col('sales'), { top })}${chart('Running costs', col('costs'), { top })}${chart(`Joy${least ? `, with the ${least} you need` : ''}`, col('joy'), { top: 100, line: least })}${chart('Customers', col('people'), { top: GUESTS.length })}${chart('Course design', col('course'), { top: 100 })}<p>Up to two years. Point at a bar for its month.</p>`; })() : '<p>Charts of sales, joy and customers appear here after two months.</p>'}
         <h3>Club ranking</h3><table>${G.ranking(s).map((c, i) => `<tr class="${c.ours ? 'ours' : ''}"><td>${i + 1}. ${c.name}</td><td>${c.score}</td></tr>`).join('')}</table><p>Results are announced at the end of each February.</p>`;
     },
-    menu: () => `<h2>Menu</h2><div class="row"><div><b>Free build</b><small>Everything unlocked, no costs, all land. Turning it off keeps the land and unlocks.</small></div>${button('sandbox', s.sandbox ? 'Turn off' : 'Turn on')}</div><div class="row"><div><b>Sound</b></div>${button('sound', sound ? 'Turn off' : 'Turn on')}</div><div class="row"><div><b>Start again</b><small>Deletes course ${slot + 1}.</small></div>${button('fresh', 'New course')}</div>
+    menu: () => `<h2>Menu</h2>${window.webkit?.messageHandlers?.bellwickExit ? `<div class="row"><div><b>Return to Clubhouse</b><small>Save course ${slot + 1} and leave Bellwick.</small></div>${button('exit', 'Exit')}</div>` : ''}
+      <h3>Settings</h3><div class="row"><div><b>Sound</b></div>${button('sound', sound ? 'Turn off' : 'Turn on')}</div>
+      <div class="row"><div><b>Developer speeds</b><small>Add 3x and 8x to the time controls.</small></div>${button('devspeed', developerSpeeds ? 'Turn off' : 'Turn on')}</div>
+      <div class="row"><div><b>Free build</b><small>Everything unlocked, no costs, all land. Turning it off keeps the land and unlocks.</small></div>${button('sandbox', s.sandbox ? 'Turn off' : 'Turn on')}</div><div class="row"><div><b>Start again</b><small>Deletes course ${slot + 1}.</small></div>${button('fresh', 'New course')}</div>
       <h3>Your courses</h3>${[0, 1, 2].map((n) => { const q = n === slot ? s : G.restore(read(slotKey(n)) || ''); return `<div class="row"><div><b>Course ${n + 1}</b><small>${q ? `${G.siteOf(q).name} · ${q.holes.length} hole${q.holes.length > 1 ? 's' : ''} · ${'★'.repeat(q.rank) || 'no stars'} · year ${Math.floor(q.month / 12) + 1}` : 'Empty'}</small></div>${n === slot ? '<small>Open now</small>' : button(`slot:${n}`, q ? 'Open' : 'Start here', 'go')}</div>`; }).join('')}<div class="row"><div><b>Found a sister club</b><small>A new club in another place, paid for by this one: ${gold(G.SISTER.money)} G and ${G.hearts(G.SISTER.hearts)}</small></div>${button('sister', s.rank < 5 ? 'Needs ★★★★★' : 'Choose a place', 'go', s.sandbox ? 'Turn off free build first' : G.sisterOff(s))}</div><div class="row"><div><b>Share</b><small>Save this course as a file, or open one from a friend.</small></div><div style="flex:none;display:grid;gap:4px">${button('download', 'Save file')}${button('upload', 'Open file')}</div></div>
       ${phone.matches || touch ? '<h3>Touch controls</h3><p>Drag to look around. Pinch to zoom, or use + and −. Swipe the building tools sideways for more. Tap Done to put a tool down.</p><p>While you build, one finger paints and two fingers move the map. For a hole, a shop or furniture, tap a spot to see what it costs and changes, then tap it again or press the button. Hold a button to read what it does.</p><p>In 3D, drag to aim, then pull the ball back to the gold mark and flick up. For Timing, tap to start, then tap at the gold mark for power and the red mark for accuracy. In Map view, tap Swing to start.</p><p>Your courses save automatically on this device.</p>' :
-      '<h3>Keys</h3><p>Space pauses. 1, 2 and 3 set the speed. WASD moves the view. Right-drag moves it while you build. Hold Shift and drag to fill an area. Click Area again to change its shape.</p><p>Playing golf: 1 to 5 choose a club, or A and D for the next one. V looks around, G shows the green, and H colours its slopes. Q and E walk round the course. M shows the map. R turns furniture and copies. Ctrl+Z undoes building. Esc puts a tool down.</p><p>The course saves itself in this browser.</p>'}`,
+      '<h3>Keys</h3><p>Space pauses. 1 and 2 set the speed. Developer speeds also enable 3 and 8. WASD moves the view. Right-drag moves it while you build. Hold Shift and drag to fill an area. Click Area again to change its shape.</p><p>Playing golf: 1 to 5 choose a club, or A and D for the next one. V looks around, G shows the green, and H colours its slopes. Q and E walk round the course. M shows the map. R turns furniture and copies. Ctrl+Z undoes building. Esc puts a tool down.</p><p>The course saves itself in this browser.</p>'}`,
     /** A building beside the drive, and who is using it. */
     place() {
       const id = pick.id, p = G.PROJECTS.find((q) => q.id === id), now = s.tally || {}, was = s.tallied || {}, going = s.projects[id], foot = `<div class="acts">${button('tab:projects', 'All projects')}</div>`, times = (n, one, many = `${one}s`) => `${gold(n || 0)} ${n === 1 ? one : many}`, faced = (q) => `<div class="crowd">${q.map((i) => `<button class="bare" data-do="guest:${i}" title="${GUESTS[i].name}">${face(i)}</button>`).join('')}</div>`;
@@ -421,10 +452,19 @@
     if (name === 'hole') { open({ type: 'hole', id }); const h = s.holes.find((q) => q.id === id), [x, y] = iso(...G.pointOn(h, 0.5)); want.x = x; want.y = y; }
     else if (name === 'guest') open({ type: 'guest', i: id });
     else if (name === 'tab') { pick = null; tab = a; } else if (name === 'more') allJobs = !allJobs; else if (name === 'offer') return offer(a);
-    else if (name === 'build') { pick = null; tab = null; if (phone.matches) tools(true); if (a === 'hole') { group = 'Course'; setTool('hole'); } else { group = a; tool = 'look'; setTimeout(() => $(`#groups [data-group="${a}"]`)?.scrollIntoView({ block: 'nearest', inline: 'center' })); } }
+    else if (name === 'build') {
+      pick = null; tab = null;
+      if (a === 'hole') { group = 'Course'; setTool('hole'); }
+      else { group = a; tool = 'look'; setTimeout(() => $(`#groups [data-group="${a}"]`)?.scrollIntoView({ block: 'nearest', inline: 'center' })); }
+      if (phone.matches) tools(true);
+    }
     else if (name === 'play') return beginRound([s.holes.find((h) => h.id === id)]);
     else if (name === 'round') return beginRound([...s.holes]);
-    else if (name === 'cut') { const [part, k, flip] = b.split('/'); remember('Green and fairway shapes'); r = G.cut(s, id, part, k, +flip); if (!r.ok) undo.pop(); } else if (name === 'greens') { remember('Green and fairway shapes'); r = G.shapeAll(s); if (!r.ok) undo.pop(); else tell('Classic shapes', `${r.count} hole${r.count > 1 ? 's' : ''} for ${gold(r.cost)} G. Undo puts them back.`); }
+    else if (name === 'cut') { const [part, k, flip] = b.split('/'); remember('Green and fairway shapes'); r = G.cut(s, id, part, k, +flip); if (!r.ok) undo.pop(); }
+    else if (name === 'greens') {
+      if (tab === 'home' && !G.todo(s).some((q) => q.act === 'greens')) return act('tab:holes');
+      remember('Green and fairway shapes'); r = G.shapeAll(s); if (!r.ok) undo.pop(); else tell('Classic shapes', `${r.count} hole${r.count > 1 ? 's' : ''} for ${gold(r.cost)} G. Undo puts them back.`);
+    }
     else if (name === 'wide') { const h = s.holes.find((q) => q.id === id); remember('Green and fairway shapes'); r = G.cut(s, id, 'fair', h.fair.k, h.fair.flip, +b); if (!r.ok) undo.pop(); } else if (name === 'page') open({ type: a }); else if (name === 'album') { shelf = id; } else if (name === 'relaydue') { r = G.relayDue(s); if (r.ok) tell('Fresh turf', `${r.count} hole${r.count > 1 ? 's' : ''} relaid for ${gold(r.cost)} G.`); } else if (name === 'autorelay') { s.autoRelay = s.autoRelay ? 0 : 1; } else if (name === 'turfby') { s.autoRelay = a === 'off' ? 0 : 1; if (s.autoRelay) s.turfBy = a; } else if (name === 'turfkeep') { s.turfKeep = id; } else if (name === 'replay') return replay(); else if (name === 'sister') return sister();
     else if (name === 'bend' || name === 'bend2') { tool = 'look'; tee = null; moving = { id, part: name }; buildBar(); } else if (name === 'straight') { remember('Bends'); r = G.bendHole(s, id, null); if (!r.ok) undo.pop(); } else if (name === 'relay') { r = G.relay(s, id); if (r.ok) tell('Fresh turf', 'Good for another fifteen months.'); }
     else if (name === 'project') { r = G.startProject(s, a); if (r.ok) tell(r.project.name, s.projects[a] ? `Work begins. ${s.projects[a]} months to go.` : 'Finished.', 'big'); } else if (name === 'fair') { r = G.holdFair(s, id); if (r.ok) { if (!G.gift(s, r.fair.id)) { save(); return fairOpen(id); } tell(`The ${r.fair.name} is on`, `${r.fair.text}. It ends with the month.`, 'big'); } }
@@ -462,6 +502,14 @@
       if (r.ok && name === 'enter') return beginRound(r.holes, r);
     } else if (name === 'sandbox') sandbox(!s.sandbox);
     else if (name === 'sound') { sound = !sound; write(`${SAVE}-sound`, sound ? 'on' : 'off'); }
+    else if (name === 'devspeed') {
+      developerSpeeds = !developerSpeeds;
+      write(`${SAVE}-developer-speeds`, developerSpeeds ? 'on' : 'off');
+      if (!developerSpeeds && speed > 2) setSpeed(1);
+    } else if (name === 'exit') {
+      if (saveNow()) window.webkit?.messageHandlers?.bellwickExit?.postMessage('exit');
+      return;
+    }
     else if (name === 'fresh') places('Start a new course?', (site) => start(G.fresh(undefined, site)), 'Keep this course', `<p><b>This deletes course ${slot + 1}, the one you have open.</b> There is no way back. The Menu also has room for two more courses.</p>`);
     if (phone.matches && moving) { pick = null; tab = null; }
     if (r && !r.ok) grumble(r.why); else if (r) beep('place');
@@ -1110,7 +1158,8 @@
     if (tool === 'hole') {
       if (!tee) { if (!G.owned(s, x, y) || G.building(G.kind(s, x, y)) || G.pinned(s, x, y)) return grumble('The tee needs clear land you own'); tee = [x, y]; beep('place'); return tip(); }
       remember('New holes'); const r = G.addHole(s, tee, [x, y]); if (!r.ok) { undo.pop(); return grumble(r.why); }
-      tee = null; tool = 'look'; beep('place'); open({ type: 'hole', id: s.holes.at(-1).id }); refresh(); return save();
+      tee = null; tool = 'look'; if (phone.matches && toolsOpen()) tools(false);
+      beep('place'); open({ type: 'hole', id: s.holes.at(-1).id }); refresh(); return save();
     }
     const [pa, pb] = toView(...point), from = fromView(pa + 0.45, pb + 0.45).map(Math.floor);
     if (tool === 'carry') { const item = G.itemAt(s, ...from) || G.itemAt(s, x, y), spot = [from, [x, y]].find((q) => G.inside(...q) && G.building(G.kind(s, ...q))); if (item) return act(`shift:${s.hall.items.indexOf(item)}`); if (spot) return act(`carry:${spot[0]}:${spot[1]}`); return grumble('There’s nothing to move there'); }
@@ -1137,7 +1186,7 @@
     if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); if (!play) { undoLast(); save(); } return; } if (e.ctrlKey || e.metaKey) return;
     if ((k === ' ' || k === 'enter') && !typing && !e.repeat) { e.preventDefault(); return play ? tap() : k === ' ' && setSpeed(speed ? 0 : 1); }
     if (play) { if (k === '+' || k === '=') zoom(1); if (k === '-') zoom(-1); if (k === 'a') swap(-1); if (k === 'd') swap(1); if (k >= '1' && k <= '5') take(+k - 1); if (k === 'v') gaze(eyes ? null : 'ball'); if (k === 'g') gaze(eyes?.at === 'green' ? null : 'green'); if (k === 'h') slopes(); if (k === 'escape') { if (eyes) { gaze(null); hud(); } else quit(); } if (k.startsWith('arrow')) { e.preventDefault(); keys.add(k); } return; }
-    if (k === 'escape') { if (moving || tool !== 'look') setTool('look'); else { pick = null; tab = null; panel(true); } } if (k === 'r' && (indoors() || tool === 'stamp')) spin(); if (k === 'q') look(1); if (k === 'e') look(-1); if (k === 'm') { mapOn = !mapOn; map(); } if (k === '1') setSpeed(1); if (k === '2') setSpeed(3); if (k === '3') setSpeed(8); keys.add(k);
+    if (k === 'escape') { if (moving || tool !== 'look') setTool('look'); else { pick = null; tab = null; panel(true); } } if (k === 'r' && (indoors() || tool === 'stamp')) spin(); if (k === 'q') look(1); if (k === 'e') look(-1); if (k === 'm') { mapOn = !mapOn; map(); } if (['1', '2', '3', '8'].includes(k)) setSpeed(+k); keys.add(k);
   });
   addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase())); addEventListener('blur', () => keys.clear());
   function spin() { if (tool === 'stamp') { stamp = G.turned(stamp); beep('place'); return tip(); } turn = turn ? 0 : 1; beep('place'); tip(); }
@@ -1150,7 +1199,10 @@
     if (!G.settled()) return; toMap = G.chart($('#chart'), w, cam, size, lens); // while the land is still being painted, the last picture stays
   }
   { const c = $('#chart'), go = (e) => { if (!e.buttons || !toMap) return; const r = c.getBoundingClientRect(); [want.x, want.y] = toMap(((e.clientX - r.left) * c.width) / r.width, ((e.clientY - r.top) * c.height) / r.height); map(); }; c.addEventListener('pointerdown', (e) => { c.setPointerCapture(e.pointerId); go(e); }); c.addEventListener('pointermove', go); }
-  const setSpeed = (n) => { speed = n; bar(); };
+  const setSpeed = (n) => {
+    if (![0, 1, 2].includes(n) && !(developerSpeeds && [3, 8].includes(n))) return;
+    speed = n; bar();
+  };
   const toolsOpen = () => $('#buildToggle').ariaExpanded === 'true';
   function tools(open) {
     $('#buildToggle').ariaExpanded = String(open);
@@ -1178,7 +1230,8 @@
     }
     if (b.id === 'area') { area = { false: 'natural', natural: 'round', round: 'square', square: false }[area]; if (area && !paintable()) { tool = 'fairway'; group = 'Course'; moving = null; } buildBar(); } else if (b.id === 'left') look(1); else if (b.id === 'right') look(-1); else if (b.id === 'fold') { mapOn = !mapOn; map(); } else if (d.lens) { lens = lens === d.lens ? null : d.lens; map(); }
     else if (d.show) show(d.show); else if (d.big) bigBoard();
-    else if (d.do) act(d.do); else if (d.tool) { setTool(d.tool); if (d.tool === 'undo') save(); } else if (d.unlock) offer(d.unlock); else if (d.group) { group = d.group; if (KINDS[tool] && KINDS[tool].group !== group) tool = 'look'; if (b.classList.contains('in')) { const [u, v] = App.toScreen(G.hallSize(s)[0] / 2, -G.hallSize(s)[1] / 2); if (u < 100 || v < 100 || u > innerWidth - 100 || v > innerHeight - 220) see(); } buildBar(); } else if (d.speed) setSpeed(+d.speed); else if (d.tab) { pick = null; tab = d.tab; panel(true); } else if (d.area) { const first = AREAS[d.area][0][0], same = tab === first && !pick; pick = null; tab = same ? null : first; panel(true); }
+    else if (d.do) act(d.do); else if (d.tool) { setTool(d.tool); if (d.tool === 'undo') save(); } else if (d.unlock) offer(d.unlock); else if (d.group) { group = d.group; if (KINDS[tool] && KINDS[tool].group !== group) tool = 'look'; if (b.classList.contains('in')) { const [u, v] = App.toScreen(G.hallSize(s)[0] / 2, -G.hallSize(s)[1] / 2); if (u < 100 || v < 100 || u > innerWidth - 100 || v > innerHeight - 220) see(); } buildBar(); } else if (d.speed) setSpeed(+d.speed); else if (d.tab) { pick = null; tab = d.tab; panel(true); }
+    else if (d.area) { const same = areaOf(pick?.type || tab) === d.area; pick = null; tab = same ? null : AREAS[d.area][0][0]; panel(true); }
     else if (b.id === 'shut') { pick = null; tab = null; panel(true); } else if (d.club) take(+d.club); else if (b.id === 'look') gaze('ball'); else if (b.id === 'heat') slopes(); else if (d.gaze) { gaze(d.gaze === 'back' ? null : d.gaze); hud(); } else if (d.range) setRange(d.range); else if (d.zoom) zoom(+d.zoom); else if (d.way) { how = d.way; write(`${SAVE}-swing`, how); hud(); } else if (b.id === 'dim') { gaze(null); deep = !deep; write(`${SAVE}-flat`, deep ? 'off' : 'on'); if (deck) deck.cut(); frame(); cam.x = want.x; cam.y = want.y; hud(); } else if (b.id === 'quit') quit(); else if (b.id === 'spin') spin();
     if (!box.open && !b.closest('#panel')) view.focus({ preventScroll: true });
   });
@@ -1237,7 +1290,7 @@
   }
   addEventListener('pagehide', save);
   document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
-  globalThis.App = { save, look, get lens() { return lens; }, get stamp() { return stamp; }, get sketch() { return sketch; }, places, get tool() { return tool; }, get s() { return s; }, get w() { return w; }, get play() { return play; }, cam, want, act, tap, swing, hit, get deck() { return deck; }, tell, start, setTool, toScreen: (x, y, z = 0) => { const [a, b] = iso(x, y, z); return [(a - cam.x) * cam.z + size[0] / 2, (b - G.rise(s, x, y) - cam.y) * cam.z + size[1] / 2]; } };
+  globalThis.App = { save, saveNow, look, get lens() { return lens; }, get stamp() { return stamp; }, get sketch() { return sketch; }, places, get tool() { return tool; }, get s() { return s; }, get w() { return w; }, get play() { return play; }, cam, want, act, tap, swing, hit, get deck() { return deck; }, tell, start, setTool, toScreen: (x, y, z = 0) => { const [a, b] = iso(x, y, z); return [(a - cam.x) * cam.z + size[0] / 2, (b - G.rise(s, x, y) - cam.y) * cam.z + size[1] / 2]; } };
   if (phone.matches) mapOn = false;
   tab = 'home';
   refresh(); faces(document); document.fonts?.load('20px "Jersey 15"'); requestAnimationFrame(loop);
