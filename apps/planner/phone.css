@@ -18,6 +18,16 @@
 }
 body:has(#buildToggle[aria-expanded=true]) #hud { --nav: 0px; }
 body:has(#buildToggle[aria-expanded=true]) #tabs { display: none; }
+body.drafting #hud { --nav: 112px; }
+body.drafting:has(#draftNote:not(:empty)) #hud { --nav: 136px; }
+body.drafting #draft { width: min(440px, var(--width) - 8px); bottom: 3px; padding: 9px 11px 11px; }
+body.drafting #estimate { margin-bottom: 4px; gap: 5px; }
+body.drafting #estimate canvas { width: 45px; height: 35px; }
+body.drafting #map.shut #turns { grid-template-columns: 40px 40px; }
+@media (orientation: landscape) and (min-width: 610px) {
+  body.drafting #hud, body.drafting:has(#draftNote:not(:empty)) #hud { --nav: 0px; }
+  body.drafting #draft { width: min(440px, var(--width) - 200px); }
+}
 #hud > :not(#play, #news, #tip, #what), #play > :not(#tags, #cheer) { pointer-events: auto; }
 body.solid #play #tags {
   inset: calc(-1 * var(--top)) calc(-1 * var(--right)) calc(-1 * var(--bottom)) calc(-1 * var(--left));

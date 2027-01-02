@@ -19,6 +19,7 @@
   if (location.hash === '#sandbox') sandbox(true);
   let w = G.world(s), speed = 1, tool = 'look', group = 'Course', tab = null, pick = null, play = null, undo = [], time = 0, turn = 0, area = false, stamp = null, lens = null, mapOn = innerHeight > 620, toMap = null, sketch = null, shelf = null, away = null; // away: the club, while we are out on the practice range
   let size = [0, 0, 1], hover = null, tee = null, moving = null, press = null, sound = read(`${SAVE}-sound`) !== 'off';
+  let draft = null;
   const cam = { x: 0, y: 0, z: 1 }, want = { x: 0, y: 0, z: 1 }, keys = new Set();
   const ratio = () => devicePixelRatio || 1;
   function home() {
@@ -37,6 +38,7 @@
   function sandbox(on) { s.sandbox = on; if (on) { s.open = Object.keys(KINDS).filter((k) => KINDS[k].group); s.plots.fill(1); s.rev++; } }
   const save = () => !sketch && !away && write(slotKey(slot), JSON.stringify(s));
   function saveNow() {
+    if (draft) return grumble('Build or cancel the preview before saving');
     if (sketch) return grumble('Finish the sketch before saving');
     const saved = away ? keepClub() : save();
     if (!saved) return grumble('Couldn’t save this course. Check device storage.');
@@ -73,7 +75,7 @@
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' })); a.download = `bellwick-${s.holes.length}-holes.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
   function upload() { const q = document.createElement('input'); q.type = 'file'; q.accept = '.json,application/json'; q.onchange = async () => { const next = q.files[0] && G.receive(await q.files[0].text()); if (!next) return grumble('That isn’t a Bellwick course'); ask('Open this course?', `<p>${next.holes.length} holes, ${'★'.repeat(next.rank) || 'no stars yet'}, year ${Math.floor(next.month / 12) + 1}. It replaces course ${slot + 1}, the one you have open.</p>`, [['Cancel', null], ['Open it', () => { start(next); tell('Course opened', 'Have a good look round.', 'big'); }, 'go']]); }; q.click(); }
-  function start(next) { sketch = null; away = null; shelf = null; s = next; G.fit(s); w = G.world(s); undo = []; pick = null; tee = null; moving = null; play = null; home(); refresh(); save(); }
+  function start(next) { if (draft) setTool('look'); sketch = null; away = null; shelf = null; s = next; G.fit(s); w = G.world(s); undo = []; pick = null; tee = null; moving = null; play = null; home(); refresh(); save(); }
 
   // ---- Fingers. A mouse can hover and a finger can't, so on touch a spot is chosen first and paid for second.
   let touch = matchMedia('(pointer: coarse)').matches, pinned = null; document.documentElement.classList.toggle('touch', touch);
@@ -167,7 +169,6 @@
     if (tool === 'copy') t = press?.area ? `${boxOf().length} tiles. Let go to copy them.` : 'Drag over the landscaping you want to copy. Esc cancels.';
     else if (tool === 'stamp' && stamp) { const q = hover && G.quote(s, G.placed(stamp, hover)); t = `${q && q.cells.length ? `${q.cells.length} tiles, ${gold(q.cost)} G` : 'Nothing can change here'}. Click to stamp. Right-click or R turns it. Esc stops.`; }
     else if (tool === 'carry') t = 'Click the shop, bench, bell or furniture you want to move.';
-    else if (press?.area) { const q = G.quote(s, boxCells()), [a, b] = [Math.abs(hover[0] - press.area[0]) + 1, Math.abs(hover[1] - press.area[1]) + 1]; t = `${a} × ${b} ${k.name.toLowerCase()}: ${q.cells.length} tiles, ${gold(q.cost)} G${q.why ? `. ${q.why}` : ''}`; }
     else if (moving?.statue !== undefined) t = `Click where the statue of ${GUESTS[moving.statue].name} should stand. ${gold(G.statueCost(s))} G. It adds scenery to any hole within three tiles. Esc cancels.`;
     else if (moving?.tile) t = `Click where the ${KINDS[G.kind(s, ...moving.tile)].name.toLowerCase()} should go. ${G.moveCost(G.kind(s, ...moving.tile))} G. Esc cancels.`;
     else if (moving?.item) t = `Click where the ${KINDS[moving.item.k].name.toLowerCase()} should go. Right-click or R turns it. Esc cancels.`;
@@ -192,15 +193,84 @@
     }
     $('#spin').hidden = !(indoors() || tool === 'stamp') || !!play; bubble(); if ($('#tip').textContent !== t) $('#tip').textContent = t;
   }
-  const boxOf = () => (press?.area && hover ? G.box(press.area, hover) : []), paintable = () => KINDS[tool] && ['Course', 'Nature'].includes(KINDS[tool].group) && tool !== 'bell';
-  /** Is this something to look at before it's paid for? Turf and plants are painted straight on. */
+  const boxOf = () => (press?.area && hover ? G.box(press.area, hover) : []), paintable = () => ['Course', 'Nature'].includes(KINDS[tool]?.group);
+  /** Single placements such as buildings still use tap-to-confirm. */
   const choosy = () => touch && !!(moving || (tool === 'hole' && tee) || (tool === 'stamp' && stamp) || (KINDS[tool] && !paintable()));
   /** Goes ahead with the spot that was chosen. */
   function settle() {
     const [x, y] = pinned, rev = s.rev, hall = JSON.stringify(s.hall); if (!moving && KINDS[tool]) { remember(); press = { paint: true }; paintTo(x, y); if (!press.painted) undo.pop(); press = null; buildBar(); panel(true); save(); } else click([x, y], [x + 0.5, y + 0.5]);
     if (s.rev !== rev || JSON.stringify(s.hall) !== hall) pinned = hover = null; tip();
   }
-  const FORMS = { natural: 'Natural', round: 'Round', square: 'Square' }, boxCells = () => G.patch(boxOf(), area || 'square').map(([x, y]) => [x, y, tool]);
+  const FORMS = { natural: 'Natural', round: 'Round', square: 'Square' }, nextForm = () => ({ false: 'natural', natural: 'round', round: 'square', square: false })[area];
+  function beginDraft() {
+    draft = { marks: new Map(), erase: false, plan: null };
+    pick = tab = null; mapOn = false; panel(true); map();
+    document.body.classList.add('drafting'); $('#draft').hidden = false;
+    G.icon($('#estimate canvas'), tool, s);
+    $('#material').textContent = KINDS[tool].name;
+    showDraft();
+  }
+  function showDraft() {
+    const q = draft.plan, count = q?.cells.length || 0, extra = q?.filled.size || 0;
+    const short = count > 0 && !s.sandbox && q.cost > s.money;
+    $('#selection').textContent = count ? `${count} tile${count === 1 ? '' : 's'}${extra ? ` (incl. ${extra} auto)` : ''}` : q?.why || (draft.erase ? 'Erase from the preview' : 'Tap or drag to draw');
+    $('#price').textContent = !count ? '' : s.sandbox ? 'Free' : `${gold(q.cost)} G`;
+    $('#confirm').disabled = !count || short;
+    $('#draftNote').textContent = short ? `Need ${gold(q.cost - s.money)} G more` : '';
+    $('#confirm').textContent = sketch ? 'Add' : 'Build';
+    $('#brushForm').textContent = FORMS[area] || 'Brush';
+    $('#erase').classList.toggle('on', draft.erase);
+    $('#erase').ariaPressed = String(draft.erase);
+    $('#erase').textContent = draft.erase ? 'Draw' : 'Erase';
+  }
+  function editDraft(point) {
+    if (press.last && press.last[0] === point[0] && press.last[1] === point[1]) return;
+    const form = !draft.erase && press.form, marks = new Map(form ? press.before.marks : draft.marks);
+    const mark = (x, y) => {
+      const i = G.at(x, y);
+      if (G.inside(x, y) && (!draft.erase || marks.has(i) || draft.plan?.filled.has(i))) marks.set(i, !draft.erase);
+    };
+    if (form) {
+      for (const [x, y] of G.patch(G.box(press.at, point), form)) mark(x, y);
+    } else {
+      const [x, y] = press.last || point, dx = point[0] - x, dy = point[1] - y, n = Math.max(1, Math.abs(dx), Math.abs(dy));
+      for (let i = 0; i <= n; i++) mark(x + Math.round(dx * i / n), y + Math.round(dy * i / n));
+    }
+    press.last = point;
+    draft = { ...draft, marks, plan: G.landscape(s, tool, marks) };
+    showDraft();
+  }
+  function draftImpact() {
+    const q = draft.plan;
+    if (!q?.cells.length || $('#confirm').disabled || q.cells.length > 400) return;
+    const blocked = G.blocks(s, q.cells);
+    if (blocked.length) $('#draftNote').textContent = `In the way of ${blocked.map((h) => G.called(s, h)).join(', ')}`;
+    else if (!KINDS[tool].shape) {
+      const changes = G.whatIf(s, q.cells);
+      $('#draftNote').textContent = changes.map(({ n, was, now }) => `Hole ${n}: ${was.score} → ${now.score}`).join(' · ');
+    }
+  }
+  function clearDraft() {
+    draft = press = hover = null;
+    document.body.classList.remove('drafting'); $('#draft').hidden = true;
+  }
+  $('#brushForm').onclick = () => { area = nextForm(); draft.erase = false; showDraft(); draftImpact(); };
+  $('#erase').onclick = () => { draft.erase = !draft.erase; showDraft(); draftImpact(); };
+  $('#discard').onclick = () => setTool('look');
+  $('#confirm').onclick = () => {
+    if (!draft?.plan || press) return;
+    remember();
+    if (tool === 'rough') {
+      const stock = undo.at(-1).clearedStock = {};
+      for (const [x, y] of draft.plan.cells) {
+        const key = `${x},${y}`;
+        if (s.stock[key] !== undefined) stock[key] = s.stock[key];
+      }
+    }
+    const result = G.buildLandscape(s, draft.plan);
+    if (!result.ok) { undo.pop(); return grumble(result.why); }
+    setTool('look'); beep('place'); refresh(); save();
+  };
   let plan = { key: '' };
   /** The hole being laid out, priced and graded. Worked out once per tile. */
   function planned() { const key = `${tee}|${hover}|${s.rev}|${s.money > plan.cost}`; if (plan.key !== key) plan = { ...G.preview(s, tee, hover), key }; return plan; }
@@ -214,17 +284,18 @@
   let bubbled = '';
   function bubble() {
     const q = $('#what'); let html = '', key = '';
+    if (draft) { q.hidden = true; return; }
     if (!play && hover && !box.open && (!press || press.area)) {
       const line = (a, b) => (a === b ? `${b}` : `${a} → <b class="${b > a ? 'up' : 'down'}">${b}</b>`), mark = (g) => `<i class="grade ${g}">${g}</i>`, moved = (a, b) => `${a.grade === b.grade ? mark(b.grade) : `${mark(a.grade)} → ${mark(b.grade)}`} ${line(a.score, b.score)}`, blame = (q) => { const k = Object.keys(G.PARTS).sort((a, b) => q.now.parts[a].score - q.was.parts[a].score - (q.now.parts[b].score - q.was.parts[b].score))[0]; return q.now.score < q.was.score ? ` <small>${G.PARTS[k][0].toLowerCase()}</small>` : ''; }, others = (hits, quiet) => (hits.length ? `<div class="hits"><small>And nearby</small>${hits.slice(0, 4).map((q) => `<div><b>${G.called(s, q.h)}</b> ${moved(q.was, q.now)}${blame(q)}</div>`).join('')}${hits.length > 4 ? `<small>and ${hits.length - 4} more</small>` : ''}</div>` : quiet && s.holes.length > 1 ? '<div><small>No other hole’s grade changes</small></div>' : '');
       if (tool === 'hole' && tee) { const p = planned(); if (p.ok) html = `<div>${mark(p.design.grade)} <b>${p.design.score} of 100</b> · fee ${p.fee} G</div><div>A guess: ${p.plays.low} to ${p.plays.high} plays a month, ${gold(p.low)} to ${gold(p.high)} G</div><div>${p.pays && !s.sandbox ? `At best it pays for itself in ${p.pays[0]} month${p.pays[0] > 1 ? 's' : ''}` : s.sandbox ? '' : 'Won’t pay for itself on green fees alone'}</div>${others(p.hits, true)}`; }
       else if (moving?.part && G.inside(...hover)) { const q = trying(); if (q.ok) html = `<div><b>${G.called(s, s.holes.find((h) => h.id === moving.id))}</b> ${moved(q.was, q.now)}</div>${others(q.hits, true)}`; }
-      else if (paintable() || tool === 'stamp') {
-        const cells = tool === 'stamp' && stamp ? G.placed(stamp, hover) : press?.area ? boxCells() : [[...hover, tool]]; key = `${tool}|${cells[0]}|${cells.length}|${hover}|${s.rev}|${s.holes.length}`; if (key === bubble.key) return place(q);
+      else if (tool === 'stamp' && stamp) {
+        const cells = G.placed(stamp, hover); key = `${tool}|${cells[0]}|${cells.length}|${hover}|${s.rev}|${s.holes.length}`; if (key === bubble.key) return place(q);
         const list = cells.length > 400 ? [] : G.whatIf(s, G.quote({ ...s, sandbox: true }, cells).cells);
         html = list.map((h) => `<div><b>${G.called(s, s.holes[h.n - 1])}</b> ${h.was.grade === h.now.grade ? mark(h.now.grade) : `${mark(h.was.grade)} → ${mark(h.now.grade)}`} ${line(h.was.score, h.now.score)}</div><div>Scenery ${line(h.was.scenery, h.now.scenery)} · challenge ${line(h.was.challenge, h.now.challenge)} · fee ${line(h.was.fee, h.now.fee)} G</div>`).join('');
       } else if (KINDS[tool]?.shop && !KINDS[tool].hall && G.owned(s, ...hover)) { const pass = passing(hover), rival = G.shopTiles(s).find((z) => KINDS[z.k].serves.some((n) => KINDS[tool].serves.includes(n)) && span([z.x, z.y], hover) < 9); html = `<div><b>${pass > 0.66 ? 'Busy spot' : pass > 0.25 ? 'Some golfers pass here' : 'Few golfers pass here'}</b></div><div>${Math.round(KINDS[tool].price * G.prestige(s))} G a sale${rival ? ` · a ${KINDS[rival.k].name.toLowerCase()} is close by` : ''}</div>`; }
     }
-    if (!play && hover && !box.open && KINDS[tool] && !KINDS[tool].hall && (!press || press.area)) { const cells = press?.area ? boxCells() : [[...hover, tool]], bad = G.blocks(s, cells); if (bad.length) html += `<div class="down">In the way of ${bad.map((h) => G.called(s, h)).join(' and ')}</div>`; }
+    if (!play && hover && !box.open && KINDS[tool] && !KINDS[tool].hall && !press) { const bad = G.blocks(s, [[...hover, tool]]); if (bad.length) html += `<div class="down">In the way of ${bad.map((h) => G.called(s, h)).join(' and ')}</div>`; }
     if (!play && hover && moving?.statue !== undefined) { const bad = G.blocks(s, [[...hover, 'monument']]); if (bad.length) html += `<div class="down">In the way of ${bad.map((h) => G.called(s, h)).join(' and ')}</div>`; }
     if (!play && hover && moving?.tile) { const bad = G.blocks(s, [[...hover, G.kind(s, ...moving.tile)]]); if (bad.length) html += `<div class="down">In the way of ${bad.map((h) => G.called(s, h)).join(' and ')}</div>`; }
     bubble.key = key; if (html !== bubbled) q.innerHTML = bubbled = html; q.hidden = !html; place(q);
@@ -234,14 +305,17 @@
   /** How busy the ground around a tile is, from 0 to 1. */
   function passing([x, y]) { let n = 0, most = 1; const sum = (a, b) => { let t = 0; for (let v = b - 2; v <= b + 2; v++) for (let u = a - 2; u <= a + 2; u++) if (G.inside(u, v)) t += s.heat.walk[G.at(u, v)]; return t; }; n = sum(x, y); for (const h of s.holes) most = Math.max(most, sum(...h.tee)); return n / most; }
   function setTool(t) {
+    if (draft) clearDraft();
     if (t === 'undo') return undoLast();
     if (phone.matches) $('#buildToggle').ariaExpanded = 'false';
     if (t === 'copy') stamp = null;
     tool = t; tee = null; moving = null; turn = 0; if (pinned) pinned = hover = null; buildBar();
+    if (paintable()) beginDraft();
   }
   const remember = (what = KINDS[tool]?.name || 'Other') => { undo.push({ what, bronze: { ...s.bronze }, grid: [...s.grid], high: s.high && [...s.high], hall: JSON.stringify(s.hall), holes: JSON.stringify(s.holes), money: s.money, building: s.books.building, year: s.year.building }); if (undo.length > 40) { const u = undo.shift(); if (sketch) tot(sketch.spent, u.what, u.building - undo[0].building); } };
   function undoLast() {
     const u = undo.pop(); if (!u) return;
+    if (u.clearedStock) Object.assign(s.stock, u.clearedStock);
     // Give back only what was spent on building, so income earned since then stays.
     const spent = u.building - s.books.building; if (spent > 0) { s.money += spent; s.books.building = u.building; s.year.building = u.year; }
     const played = new Map(s.holes.map((h) => [h.id, h]));
@@ -253,8 +327,8 @@
       press.last = [x, y]; const r = G.furnish(s, tool, x, y, turn); if (r.ok) { press.painted = true; beep('place'); } else if (!press.painted) grumble(r.why); return;
     }
     const from = press.last || [x, y], n = Math.max(1, Math.abs(x - from[0]), Math.abs(y - from[1]));
-    let done = false, why = ''; const dug = KINDS[tool].shape && (press.dug = press.dug || new Set());
-    for (let i = press.last ? 1 : 0; i <= n; i++) { const a = Math.round(from[0] + ((x - from[0]) * i) / n), b = Math.round(from[1] + ((y - from[1]) * i) / n); if (dug) { if (dug.has(`${a},${b}`)) continue; dug.add(`${a},${b}`); } const r = G.paint(s, a, b, tool); if (r.ok) done = true; else if (r.why) why = r.why; }
+    let done = false, why = '';
+    for (let i = press.last ? 1 : 0; i <= n; i++) { const a = Math.round(from[0] + ((x - from[0]) * i) / n), b = Math.round(from[1] + ((y - from[1]) * i) / n); const r = G.paint(s, a, b, tool); if (r.ok) done = true; else if (r.why) why = r.why; }
     press.last = [x, y]; if (done) { press.painted = true; beep('place'); } else if (why && !press.painted) grumble(why);
   }
 
@@ -396,8 +470,9 @@
       <div class="row"><div><b>Developer speeds</b><small>Add 3x and 8x to the time controls.</small></div>${button('devspeed', developerSpeeds ? 'Turn off' : 'Turn on')}</div>
       <div class="row"><div><b>Free build</b><small>Everything unlocked, no costs, all land. Turning it off keeps the land and unlocks.</small></div>${button('sandbox', s.sandbox ? 'Turn off' : 'Turn on')}</div><div class="row"><div><b>Start again</b><small>Deletes course ${slot + 1}.</small></div>${button('fresh', 'New course')}</div>
       <h3>Your courses</h3>${[0, 1, 2].map((n) => { const q = n === slot ? s : G.restore(read(slotKey(n)) || ''); return `<div class="row"><div><b>Course ${n + 1}</b><small>${q ? `${G.siteOf(q).name} · ${q.holes.length} hole${q.holes.length > 1 ? 's' : ''} · ${'★'.repeat(q.rank) || 'no stars'} · year ${Math.floor(q.month / 12) + 1}` : 'Empty'}</small></div>${n === slot ? '<small>Open now</small>' : button(`slot:${n}`, q ? 'Open' : 'Start here', 'go')}</div>`; }).join('')}<div class="row"><div><b>Found a sister club</b><small>A new club in another place, paid for by this one: ${gold(G.SISTER.money)} G and ${G.hearts(G.SISTER.hearts)}</small></div>${button('sister', s.rank < 5 ? 'Needs ★★★★★' : 'Choose a place', 'go', s.sandbox ? 'Turn off free build first' : G.sisterOff(s))}</div><div class="row"><div><b>Share</b><small>Save this course as a file, or open one from a friend.</small></div><div style="flex:none;display:grid;gap:4px">${button('download', 'Save file')}${button('upload', 'Open file')}</div></div>
-      ${phone.matches || touch ? '<h3>Touch controls</h3><p>Drag to look around. Pinch to zoom, or use + and −. Swipe the building tools sideways for more. Tap Done to put a tool down.</p><p>While you build, one finger paints and two fingers move the map. For a hole, a shop or furniture, tap a spot to see what it costs and changes, then tap it again or press the button. Hold a button to read what it does.</p><p>In 3D, drag to aim, then pull the ball back to the gold mark and flick up. For Timing, tap to start, then tap at the gold mark for power and the red mark for accuracy. In Map view, tap Swing to start.</p><p>Your courses save automatically on this device.</p>' :
-      '<h3>Keys</h3><p>Space pauses. 1 and 2 set the speed. Developer speeds also enable 3 and 8. WASD moves the view. Right-drag moves it while you build. Hold Shift and drag to fill an area. Click Area again to change its shape.</p><p>Playing golf: 1 to 5 choose a club, or A and D for the next one. V looks around, G shows the green, and H colours its slopes. Q and E walk round the course. M shows the map. R turns furniture and copies. Ctrl+Z undoes building. Esc puts a tool down.</p><p>The course saves itself in this browser.</p>'}`,
+      <h3>Landscaping</h3><p>Draw a preview with a Course or Nature tool. Choose Brush to change the shape. Gold plus signs show extra tiles included in the price. Erase edits the preview. Build pays for it, Cancel discards it.</p>
+      ${phone.matches || touch ? '<h3>Touch controls</h3><p>Drag to look around. Pinch to zoom, or use + and −. Swipe the building tools sideways for more. Tap Done to put a tool down.</p><p>While you build, one finger draws and two fingers move the map. For a hole, a shop or furniture, tap a spot to see what it costs and changes, then tap it again or press the button. Hold a button to read what it does.</p><p>In 3D, drag to aim, then pull the ball back to the gold mark and flick up. For Timing, tap to start, then tap at the gold mark for power and the red mark for accuracy. In Map view, tap Swing to start.</p><p>Your courses save automatically on this device.</p>' :
+      '<h3>Keys</h3><p>Space pauses. 1 and 2 set the speed. Developer speeds also enable 3 and 8. WASD moves the view. Right-drag moves it while you build. Hold Shift and drag to preview a square area.</p><p>Playing golf: 1 to 5 choose a club, or A and D for the next one. V looks around, G shows the green, and H colours its slopes. Q and E walk round the course. M shows the map. R turns furniture and copies. Ctrl+Z undoes building. Esc puts a tool down.</p><p>The course saves itself in this browser.</p>'}`,
     /** A building beside the drive, and who is using it. */
     place() {
       const id = pick.id, p = G.PROJECTS.find((q) => q.id === id), now = s.tally || {}, was = s.tallied || {}, going = s.projects[id], foot = `<div class="acts">${button('tab:projects', 'All projects')}</div>`, times = (n, one, many = `${one}s`) => `${gold(n || 0)} ${n === 1 ? one : many}`, faced = (q) => `<div class="crowd">${q.map((i) => `<button class="bare" data-do="guest:${i}" title="${GUESTS[i].name}">${face(i)}</button>`).join('')}</div>`;
@@ -1110,37 +1185,47 @@
   // ---- Pointer and keys
   const world = (e) => G.pickAt(s, (e.clientX - size[0] / 2) / cam.z + cam.x, (e.clientY - size[1] / 2) / cam.z + cam.y);
   const tile = (e) => world(e).map(Math.floor);
-  { let n = 1; pair(view, () => { const p = press; press = null; if (p?.paint && p.began) { if (!p.painted) undo.pop(); buildBar(); save(); } n = Math.round(want.z * ratio()); steps = 0; hover = pinned; tip(); }, (k, x, y, dx, dy) => {
+  function cancelStroke() {
+    const before = press?.before;
+    press = null;
+    if (before) { draft = before; showDraft(); draftImpact(); }
+  }
+  { let n = 1; pair(view, () => { const p = press; cancelStroke(); if (p?.paint && p.began) { if (!p.painted) undo.pop(); buildBar(); save(); } n = Math.round(want.z * ratio()); steps = 0; hover = pinned; tip(); }, (k, x, y, dx, dy) => {
     if (play) return spread(k); want.x -= dx / want.z; want.y -= dy / want.z; cam.x = want.x; cam.y = want.y; scaleMap(Math.max(1, Math.min(6, Math.round(n * k))) - Math.round(want.z * ratio()), x, y); tip();
   }); }
   view.addEventListener('pointerdown', (e) => {
     view.setPointerCapture(e.pointerId); view.focus({ preventScroll: true });
     if (play) { if (e.button === 0) { aim(e); if (!(phone.matches || touch) || play.phase !== 'aim') tap(); } return; }
     press = { x: e.clientX, y: e.clientY, cx: want.x, cy: want.y, pan: e.button !== 0 || (['look', 'carry'].includes(tool) && !moving) || (phone.matches && tool === 'hole') || (touch && (tool === 'hole' || choosy())), moved: false };
-    if (!press.pan && (tool === 'copy' || ((area || e.shiftKey) && paintable()))) { press.area = tile(e); hover = press.area; tip(); }
+    if (!press.pan && draft) {
+      press.before = draft; press.at = tile(e); press.form = area || (e.shiftKey && 'square');
+      editDraft(press.at);
+    }
+    else if (!press.pan && tool === 'copy') { press.area = tile(e); hover = press.area; tip(); }
     else if (!press.pan && KINDS[tool]) { press.paint = true; press.at = tile(e); if (!touch) brush(); } // a finger waits: a second one may be coming
   });
   function brush() { if (press.began) return; press.began = true; remember(); paintTo(...press.at); }
   function aim(e) { if (play.bot || play.fete || play.phase !== 'aim') return; const p = world(e), d = span(play.from, p); if (d < 0.08) return; play.angle = Math.atan2(p[1] - play.from[1], p[0] - play.from[0]); play.far = Math.min(12, d); choose(); }
   view.addEventListener('pointermove', (e) => {
     mouse = [e.clientX, e.clientY]; if (play) return aim(e);
+    if (press?.before) return editDraft(tile(e));
     hover = touch && (!press || press.pan) ? pinned : tile(e); if (!press) return tip();
     const dx = e.clientX - press.x, dy = e.clientY - press.y; if (Math.hypot(dx, dy) > 5) press.moved = true;
     if (press.pan && press.moved) { cam.x = want.x = press.cx - dx / cam.z; cam.y = want.y = press.cy - dy / cam.z; } else if (press.paint && (press.began || press.moved)) { brush(); paintTo(...hover); }
     tip();
   });
   view.addEventListener('pointerup', (e) => {
-    const p = press, cells = p?.area && tool !== 'copy' ? boxCells() : null, over = hover; if (p?.paint) brush(); press = null; if (!p || play) return;
+    if (press?.before) { editDraft(tile(e)); press = null; hover = null; draftImpact(); return; }
+    const p = press, over = hover; if (p?.paint) brush(); press = null; if (!p || play) return;
     if (p.area) {
-      if (tool === 'copy') { stamp = G.copyArea(s, p.area, over || p.area); if (!stamp) { grumble('There’s no landscaping to copy there'); return tip(); } tool = 'stamp'; beep('place'); return buildBar(); }
-      return lay(cells);
+      stamp = G.copyArea(s, p.area, over || p.area); if (!stamp) { grumble('There’s no landscaping to copy there'); return tip(); } tool = 'stamp'; beep('place'); return buildBar();
     }
     if (p.paint) { if (!p.painted) undo.pop(); buildBar(); panel(true); return save(); }
     if (!p.moved && e.button === 2 && (indoors() || tool === 'stamp')) return spin();
     if (!p.moved && choosy()) { const q = tile(e); if (`${q}` === `${pinned}`) return settle(); pinned = hover = q; beep('place'); return tip(); }
     if (!p.moved && e.button === 0) click(tile(e), world(e));
   });
-  view.addEventListener('pointercancel', () => { press = null; }); view.addEventListener('pointerleave', () => { if (!press) hover = pinned; bubble(); }); view.addEventListener('contextmenu', (e) => e.preventDefault());
+  view.addEventListener('pointercancel', cancelStroke); view.addEventListener('pointerleave', () => { if (!press) hover = pinned; bubble(); }); view.addEventListener('contextmenu', (e) => e.preventDefault());
   function scaleMap(by, x = size[0] / 2, y = size[1] / 2) {
     const z = Math.max(1, Math.min(6, Math.round(want.z * ratio()) + by)) / ratio();
     want.x += (x - size[0] / 2) * (1 / want.z - 1 / z);
@@ -1183,7 +1268,7 @@
   }
   addEventListener('keydown', (e) => {
     const k = e.key.toLowerCase(), typing = e.target.closest?.('button'); if (box.open || e.altKey) return;
-    if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); if (!play) { undoLast(); save(); } return; } if (e.ctrlKey || e.metaKey) return;
+    if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); if (draft) setTool('look'); else if (!play) { undoLast(); save(); } return; } if (e.ctrlKey || e.metaKey) return;
     if ((k === ' ' || k === 'enter') && !typing && !e.repeat) { e.preventDefault(); return play ? tap() : k === ' ' && setSpeed(speed ? 0 : 1); }
     if (play) { if (k === '+' || k === '=') zoom(1); if (k === '-') zoom(-1); if (k === 'a') swap(-1); if (k === 'd') swap(1); if (k >= '1' && k <= '5') take(+k - 1); if (k === 'v') gaze(eyes ? null : 'ball'); if (k === 'g') gaze(eyes?.at === 'green' ? null : 'green'); if (k === 'h') slopes(); if (k === 'escape') { if (eyes) { gaze(null); hud(); } else quit(); } if (k.startsWith('arrow')) { e.preventDefault(); keys.add(k); } return; }
     if (k === 'escape') { if (moving || tool !== 'look') setTool('look'); else { pick = null; tab = null; panel(true); } } if (k === 'r' && (indoors() || tool === 'stamp')) spin(); if (k === 'q') look(1); if (k === 'e') look(-1); if (k === 'm') { mapOn = !mapOn; map(); } if (['1', '2', '3', '8'].includes(k)) setSpeed(+k); keys.add(k);
@@ -1228,7 +1313,7 @@
       tools(false);
       if (b.id !== 'fold') { mapOn = false; map(); }
     }
-    if (b.id === 'area') { area = { false: 'natural', natural: 'round', round: 'square', square: false }[area]; if (area && !paintable()) { tool = 'fairway'; group = 'Course'; moving = null; } buildBar(); } else if (b.id === 'left') look(1); else if (b.id === 'right') look(-1); else if (b.id === 'fold') { mapOn = !mapOn; map(); } else if (d.lens) { lens = lens === d.lens ? null : d.lens; map(); }
+    if (b.id === 'area') { area = nextForm(); buildBar(); } else if (b.id === 'left') look(1); else if (b.id === 'right') look(-1); else if (b.id === 'fold') { mapOn = !mapOn; map(); } else if (d.lens) { lens = lens === d.lens ? null : d.lens; map(); }
     else if (d.show) show(d.show); else if (d.big) bigBoard();
     else if (d.do) act(d.do); else if (d.tool) { setTool(d.tool); if (d.tool === 'undo') save(); } else if (d.unlock) offer(d.unlock); else if (d.group) { group = d.group; if (KINDS[tool] && KINDS[tool].group !== group) tool = 'look'; if (b.classList.contains('in')) { const [u, v] = App.toScreen(G.hallSize(s)[0] / 2, -G.hallSize(s)[1] / 2); if (u < 100 || v < 100 || u > innerWidth - 100 || v > innerHeight - 220) see(); } buildBar(); } else if (d.speed) setSpeed(+d.speed); else if (d.tab) { pick = null; tab = d.tab; panel(true); }
     else if (d.area) { const same = areaOf(pick?.type || tab) === d.area; pick = null; tab = same ? null : AREAS[d.area][0][0]; panel(true); }
@@ -1259,7 +1344,8 @@
     });
     if (lens === 'height') for (const h of s.holes) { const n = G.climb(s, h), t = G.lift(s, ...mid(h.tee)), c = G.lift(s, ...mid(h.cup)); e.labels.push({ at: [...mid(h.cup), 2.2], text: n ? `${Math.abs(n)} ${n > 0 ? 'up' : 'down'}` : 'level', big: true, colour: n > 0 ? '#ffd0a8' : n < 0 ? '#bfe6ff' : '#ffffff' }); }
     const shade = (cells, ok) => { for (const [x, y, k] of cells) e.tiles.push({ x, y, fill: !ok ? '#c9442b77' : k === 'pond' ? '#349fe2aa' : k === 'bunker' ? '#f0d79abb' : k === 'green' ? '#d2ee8fcc' : k === 'fairway' ? '#a3d266bb' : k === 'raise' ? '#fff3b099' : k === 'lower' ? '#6b432666' : '#fffaf088' }); };
-    if (press?.area && hover) { if (tool === 'copy') for (const [x, y] of boxOf()) e.tiles.push({ x, y, fill: '#ffe36a55', line: '#ffe36a' }); else { const q = G.quote(s, boxCells()); shade(q.cells, !q.why); } }
+    if (draft?.plan?.cells.length) e.preview = draft.plan;
+    if (press?.area && hover) for (const [x, y] of boxOf()) e.tiles.push({ x, y, fill: '#ffe36a55', line: '#ffe36a' });
     if (tool === 'stamp' && stamp && hover) { const q = G.quote(s, G.placed(stamp, hover)); shade(q.cells, !q.why); }
     if (moving?.tile) e.tiles.push({ x: moving.tile[0], y: moving.tile[1], fill: '#ffe36a88', line: '#ffe36a' });
     if (pick?.type === 'plot') e.plot = pick.p;
@@ -1275,9 +1361,9 @@
     const dt = Math.min(0.1, (now - last) / 1000); last = now; time += dt;
     const dpr = ratio(); if (size[0] !== innerWidth || size[1] !== innerHeight || size[2] !== dpr) { size = [innerWidth, innerHeight, dpr]; view.width = innerWidth * dpr; view.height = innerHeight * dpr; if (play?.h && play.phase === 'aim') frame(); }
     if (play) golf(dt);
-    else if (!box.open && speed && !sketch) { let left = dt * speed; while (left > 0) { G.tick(w, Math.min(0.05, left)); left -= 0.05; } }
+    else if (!box.open && speed && !sketch && !draft) { let left = dt * speed; while (left > 0) { G.tick(w, Math.min(0.05, left)); left -= 0.05; } }
     if (!play && away && !box.open) leave(); // a closed window must never leave us stranded
-    if (!play && !box.open && !sketch) { if (s.welcome) welcome(); else if (s.fairEnd) fairEnd(); else if (s.feast) feast(); else if (s.party) party(); else if (s.gazette) { delete s.gazette; save(); paper(s.papers.length - 1, true); } else if (s.dare && !s.dare.asked && !press) dared(); else if (s.event) event(); else if (s.month % 12 === 1 && !s.sandbox && !press && !G.AZALEA.shut(s) && s.azalea?.asked !== Math.floor(s.month / 12)) letter(); }
+    if (!play && !box.open && !sketch && !draft) { if (s.welcome) welcome(); else if (s.fairEnd) fairEnd(); else if (s.feast) feast(); else if (s.party) party(); else if (s.gazette) { delete s.gazette; save(); paper(s.papers.length - 1, true); } else if (s.dare && !s.dare.asked && !press) dared(); else if (s.event) event(); else if (s.month % 12 === 1 && !s.sandbox && !press && !G.AZALEA.shut(s) && s.azalea?.asked !== Math.floor(s.month / 12)) letter(); }
     while (w.news.length) { const n = w.news.shift(); tell(n.title, n.text, n.big ? 'big' : ''); beep('news'); buildBar(); }
     if (w.monthEnded) { w.monthEnded = false; if (s.money < 0 && !s.sandbox) tell('In the red', 'You can’t build until you’re back above zero. Close a shop or clear some tiles to cut upkeep.', 'bad'); save(); }
     if (!play) { const m = (dt * 620) / want.z; if (keys.has('a') || keys.has('arrowleft')) want.x -= m; if (keys.has('d') || keys.has('arrowright')) want.x += m; if (keys.has('w') || keys.has('arrowup')) want.y -= m; if (keys.has('s') || keys.has('arrowdown')) want.y += m; }

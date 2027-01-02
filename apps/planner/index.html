@@ -61,6 +61,20 @@
 <p id="tip"></p>
 <button id="spin" title="R, or right-click" hidden>Turn it (R)</button>
 <button id="place" class="go" hidden></button>
+<section id="draft" aria-label="Landscaping preview" hidden>
+  <div id="estimate">
+    <canvas aria-hidden="true"></canvas>
+    <div><b id="material"></b><small id="selection"></small></div>
+    <b id="price"></b>
+  </div>
+  <div id="draftActions">
+    <button id="brushForm" title="Change brush shape">Brush</button>
+    <button id="erase" aria-pressed="false">Erase</button>
+    <button id="discard">Cancel</button>
+    <button id="confirm" class="go" disabled>Build</button>
+  </div>
+  <small id="draftNote" role="status"></small>
+</section>
 <footer id="build">
   <div id="groups"></div>
   <div id="items"></div>

@@ -174,7 +174,28 @@ async function check([name, w, h, insets, inApp]) {
     await run("App.setTool('hole')"); const n = await holes(); p = await go(fx, fy + 3); await tap(...p); p = await go(fx + 9, fy + 3); await tap(...p); ok('a hole shows its price first', (await holes()) === n && /\d yards/.test(await run("document.querySelector('#tip').textContent")), await run("document.querySelector('#tip').textContent")); await tap(...p); ok('tapping the same spot again builds the hole', (await holes()) === n + 1, await run("document.querySelector('#news').textContent"));
     if (await run("!document.querySelector('#panel').hidden")) await press('#shut'); await run("App.setTool('flowers')"); p = await go(fx + 6, fy); before = await run('App.s.grid.join()'); const from = await run('[App.want.x, App.want.y, App.want.z]'); await touch('Start', p); await touch('Start', p, [p[0] + 60, p[1]]); for (let i = 1; i <= 8; i++) await touch('Move', [p[0] + i * 4, p[1] + i * 5], [p[0] + 60 + i * 12, p[1] + i * 5]); await touch('End'); await sleep(150);
     const to = await run('[App.want.x, App.want.y, App.want.z]'); ok('two fingers move and zoom the map without painting', (await run('App.s.grid.join()')) === before && Math.hypot(to[0] - from[0], to[1] - from[1]) > 5 && to[2] > from[2], `${from} to ${to}`);
-    p = await go(fx + 6, fy); await tap(...p); ok('one finger paints', (await run(`G.kind(App.s, ${fx + 6}, ${fy})`)) === 'flowers'); await run("App.setTool('look'); 0");
+    ok('a pinch leaves no hidden stroke', await run("document.querySelector('#confirm').disabled"));
+    p = await go(fx + 6, fy); await tap(...p); await shot('flowers preview');
+    ok('one finger previews without painting', (await run('App.s.grid.join()')) === before && await run("!document.querySelector('#confirm').disabled"));
+    await press('#discard'); ok('cancel leaves the course unchanged', (await run('App.s.grid.join()')) === before);
+    await press('#buildToggle'); await press('[data-group="Course"]'); await press('#items [data-tool="pond"]');
+    const cash = await money(), price = () => run("document.querySelector('#price').textContent");
+    const controls = await run(CROWDED('#draft, #tools, #map, #tabs', insets, inApp));
+    ok('the draft controls stay clear of zoom and rotation', !controls, controls);
+    await tap(...await go(fx + 5, fy)); await tap(...await go(fx + 6, fy + 1));
+    ok('two strokes preview a connected pond and charge nothing', await price() === '90 G' && await money() === cash && (await run('App.s.grid.join()')) === before, await price());
+    await shot('pond preview'); await press('#erase'); await tap(...await go(fx + 6, fy + 1));
+    ok('erasing also removes an unnecessary connector', await price() === '30 G', await price());
+    await press('#confirm');
+    ok('confirmation pays once for the edited pond', (await money()) === cash - 30 && await run(`G.kind(App.s, ${fx + 5}, ${fy}) === 'pond' && document.querySelector('#draft').hidden`));
+    await run("App.setTool('undo'); 0");
+    ok('one undo restores the entire landscape and cash', (await money()) === cash && (await run('App.s.grid.join()')) === before);
+    await run("App.setTool('bunker'); 0"); await press('#brushForm');
+    p = await go(fx + 6, fy + 1); await touch('Start', p); await touch('Move', await at(fx + 4, fy)); await touch('End'); await sleep(250);
+    ok('a dragged area waits for confirmation', (await price()) === '120 G' && (await money()) === cash, await price());
+    await press('#confirm');
+    ok('an area is one purchase', (await money()) === cash - 120);
+    await run("App.setTool('undo'); 0"); ok('one undo restores all six tiles', (await run('App.s.grid.join()')) === before && (await money()) === cash);
 
     // Saving
     await run("App.s.money = 54320; globalThis.exits = 0; window.webkit = { messageHandlers: { bellwickExit: { postMessage: () => exits++ } } }; 0");

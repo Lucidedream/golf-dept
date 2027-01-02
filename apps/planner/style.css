@@ -21,6 +21,18 @@ button.on:hover:not(:disabled) { background: #2a9160; }
 button:disabled { background: #cbbd9f; color: #85765d; text-shadow: none; box-shadow: inset 0 0 0 2px #97876b, inset 0 -4px 0 2px #b3a382; cursor: default; }
 
 /* Cream boards with a wooden frame */
+#draft { position: fixed; z-index: 4; left: 50%; bottom: 12px; transform: translateX(-50%); width: 450px; background: var(--cream); padding: 12px 14px 14px; clip-path: var(--notch); box-shadow: inset 0 0 0 2px var(--brown), inset 0 0 0 6px var(--tan), inset 0 0 0 8px #c29a63; }
+#estimate { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+#estimate canvas { width: 52px; height: 40px; }
+#estimate small { display: block; }
+#price { margin-left: auto; white-space: nowrap; color: var(--dark); }
+#draft:has(#confirm:disabled) #price { color: var(--red); }
+#draftActions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+#draftActions button { padding-inline: 3px; min-height: 42px; }
+#draftNote:not(:empty) { display: block; margin-top: 4px; text-align: center; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#draft:has(#confirm:disabled) #draftNote { color: var(--red); }
+body.drafting :is(#build, #tabs, #sketch, #tip, #what, #buildToggle, #fold) { display: none; }
+body.drafting #map.shut #turns { grid-template-columns: 44px 44px; }
 #panel, #build, #swing, #card, #wind, dialog, #news div { background: var(--cream); border: 0; clip-path: var(--notch); box-shadow: inset 0 0 0 2px var(--brown), inset 0 0 0 6px var(--tan), inset 0 0 0 8px #c29a63; }
 #bar { position: fixed; left: 0; top: 0; display: flex; align-items: center; gap: 12px; padding: 8px 18px 10px 12px; background: #fffdf2; border-bottom: 4px solid var(--brown); border-right: 4px solid var(--brown); }
 #season { width: 40px; height: 40px; }

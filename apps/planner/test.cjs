@@ -138,6 +138,38 @@ const tests = {
     const s = G.fresh(33), h = s.holes[0], before = JSON.stringify(s), cells = [[12, 5, 'bunker'], [13, 5, 'bunker']], [q] = G.whatIf(s, cells), p = G.preview(s, [3, 12], [13, 17]); assert.equal(JSON.stringify(s), before);
     assert.equal(G.lay(s, cells).cost, 40); assert.equal(G.design(s, h).score, q.now.score); assert.equal(G.fee(s, h), q.now.fee); assert.ok(p.ok && p.fee > 0 && p.earns > 0); const money = s.money; G.addHole(s, [3, 12], [13, 17]); assert.equal(money - s.money, p.cost); assert.equal(G.design(s, s.holes[1]).grade, p.design.grade);
   },
+  'terrain drafts connect corners, fill only single gaps and respect the eraser'() {
+    const s = G.fresh(34); s.grid.fill('rough'); s.rev++;
+    const marks = new Map(), mark = (x, y, on = true) => marks.set(G.at(x, y), on);
+    mark(10, 14); mark(11, 15);
+    const before = JSON.stringify(s), corner = G.landscape(s, 'pond', marks);
+    assert.equal(corner.cells.length, 3); assert.equal(corner.filled.size, 1); assert.equal(corner.cost, 90);
+    assert.equal(JSON.stringify(s), before);
+    marks.set([...corner.filled][0], false); assert.equal(G.landscape(s, 'pond', marks).cells.length, 2);
+    marks.clear();
+    for (const [x, y] of G.box([9, 14], [11, 16])) if (x !== 10 || y !== 15) mark(x, y);
+    const pool = G.landscape(s, 'pond', marks); assert.ok(pool.filled.has(G.at(10, 15))); assert.equal(pool.cost, 270);
+    mark(10, 15, false); assert.equal(G.landscape(s, 'pond', marks).cells.length, 8);
+    marks.delete(G.at(10, 15)); marks.delete(G.at(10, 14));
+    assert.equal(G.landscape(s, 'pond', marks).cells.length, 7, 'a channel is not a hole');
+    mark(10, 14); s.grid[G.at(10, 15)] = 'pine'; assert.equal(G.landscape(s, 'pond', marks).cells.length, 8);
+    s.grid[G.at(10, 15)] = 'rough'; s.money = pool.cost - 1;
+    assert.ok(!G.buildLandscape(s, pool).ok); assert.equal(G.kind(s, 9, 14), 'rough');
+    s.money++; assert.ok(G.buildLandscape(s, pool).ok); assert.equal(s.money, 0); assert.deepEqual(s.grid, pool.trial.grid);
+  },
+  'landscape previews preserve protected tiles and price all slope changes'() {
+    const s = G.fresh(45), h = s.holes[0], marks = new Map([h.tee, h.cup, [12, 14], [16, 14]].map((p) => [G.at(...p), true]));
+    s.grid[G.at(12, 14)] = 'vending'; s.grid[G.at(16, 14)] = 'rough'; s.rev++;
+    for (const k of ['fairway', 'green', 'bunker', 'flowers', 'pine']) {
+      const p = G.landscape(s, k, marks); assert.deepEqual(p.cells, [[16, 14, k]]); assert.equal(p.cost, G.KINDS[k].cost);
+    }
+    const single = new Map([[G.at(16, 14), true]]);
+    assert.ok(G.buildLandscape(s, G.landscape(s, 'raise', single)).ok);
+    const before = JSON.stringify(s), hill = G.landscape(s, 'raise', single);
+    assert.ok(hill.filled.size > 0); assert.equal(JSON.stringify(s), before);
+    const money = s.money; assert.ok(G.buildLandscape(s, hill).ok); assert.equal(money - s.money, hill.cost); assert.deepEqual(s.high, hill.trial.high);
+    assert.equal(G.landscape(s, 'pond', single).cells.length, 0);
+  },
   'areas and stamps cost what they quote and leave tees alone'() {
     const s = G.fresh(34), q = G.quote(s, G.box([5, 5], [7, 7]).map(([x, y]) => [x, y, 'pond'])); assert.equal(q.cells.length, 8, 'not the tee'); s.money = q.cost - 1; assert.equal(G.lay(s, q.cells).ok, false); assert.equal(G.kind(s, 5, 5), 'rough'); s.money = 900; assert.ok(G.lay(s, q.cells).ok); assert.equal(s.money, 900 - q.cost);
     const c = G.copyArea(s, [5, 5], [7, 6]); assert.equal(c.cells.length, 5); const t = G.turned(c); assert.deepEqual([t.w, t.h], [2, 3]); assert.deepEqual(G.turned(G.turned(G.turned(t))).cells.map(String).sort(), c.cells.map(String).sort()); assert.ok(G.lay(s, G.placed(c, [3, 17])).ok); assert.equal(G.copyArea(s, [0, 20], [1, 21]), null);

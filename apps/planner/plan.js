@@ -13,6 +13,55 @@
     const q = quote(s, cells); if (q.why) return no(q.why); if (q.high) return G.shape(s, cells, KINDS[cells[0][2]].shape);
     for (const [x, y, k] of q.cells) s.grid[at(x, y)] = k; G.spend(s, 'building', q.cost); s.rev++; return { ok: true, cost: q.cost, count: q.cells.length };
   }
+  // A false mark is an intentional opening. Don't grow the surface back across it.
+  const continuous = new Set(['pond', 'bunker', 'green', 'fairway', 'path', 'hedge', 'flowers', 'heather', 'reeds']);
+  function landscape(s, k, marks) {
+    const trial = G.trial(s), cells = [], filled = new Set(), by = KINDS[k].shape;
+    const requested = [...marks].filter(([, on]) => on).map(([i]) => [i % N, Math.floor(i / N)]);
+    let cost = 0, why = '';
+    if (by) {
+      const q = G.mould(trial, requested, by);
+      if (q.high) trial.high = q.high;
+      for (const [x, y] of q.cells) if (!marks.get(at(x, y))) filled.add(at(x, y));
+      return { trial, rev: s.rev, cells: q.cells, filled, cost: s.sandbox ? 0 : q.cost, why: q.why };
+    }
+    const joinsFairway = ['pond', 'bunker', 'green', 'path'].includes(k);
+    function add(x, y, auto) {
+      const i = at(x, y), old = kind(trial, x, y);
+      if (auto && (!G.inside(x, y) || marks.has(i) || (old !== 'rough' && !(joinsFairway && old === 'fairway')))) return false;
+      if (k === 'pond' && old === 'bridge') { why ||= 'Clear the footbridge first'; return false; }
+      const r = G.paint(trial, x, y, k);
+      if (!r.ok) { if (!auto && r.why) why ||= r.why; return false; }
+      cells.push([x, y, k]); cost += r.cost;
+      if (auto) filled.add(i);
+      return true;
+    }
+    for (const [x, y] of requested) add(x, y, false);
+    if (continuous.has(k)) {
+      const same = (x, y) => kind(trial, x, y) === k;
+      const enclosed = (x, y) => same(x - 1, y) && same(x + 1, y) && same(x, y - 1) && same(x, y + 1);
+      // Join corner-only contacts with one orthogonal step, never both.
+      for (const [x, y] of cells.slice()) for (const dx of [-1, 1]) for (const dy of [-1, 1]) {
+        if (!same(x + dx, y + dy) || same(x + dx, y) || same(x, y + dy)) continue;
+        if (marks.get(at(x + dx, y)) === false || marks.get(at(x, y + dy)) === false) continue;
+        if (enclosed(x, y + dy) && add(x, y + dy, true)) continue;
+        if (!add(x + dx, y, true)) add(x, y + dy, true);
+      }
+      for (const [x, y] of cells.slice()) for (const [a, b] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]) {
+        if (enclosed(a, b)) add(a, b, true);
+      }
+    }
+    return { trial, rev: s.rev, cells, filled, cost: s.sandbox ? 0 : cost, why: cells.length ? '' : why || 'Nothing here can change' };
+  }
+  function buildLandscape(s, plan) {
+    if (plan.rev !== s.rev) return no('The course changed. Draw the area again.');
+    if (!plan.cells.length) return no(plan.why);
+    if (!s.sandbox && s.money < plan.cost) return no(`This needs ${plan.cost} G`);
+    if (KINDS[plan.cells[0][2]].shape) s.high = plan.trial.high;
+    else for (const [x, y, k] of plan.cells) { s.grid[at(x, y)] = k; delete s.stock[`${x},${y}`]; }
+    G.spend(s, 'building', plan.cost); s.rev++;
+    return { ok: true, cost: plan.cost, count: plan.cells.length };
+  }
   /** Lifts the landscaping from a rectangle. Plain rough is left out, so pasting never flattens what is there. */
   function copyArea(s, a, b) {
     const x0 = Math.min(a[0], b[0]), y0 = Math.min(a[1], b[1]), cells = box(a, b).map(([x, y]) => [x - x0, y - y0, G.inside(x, y) ? kind(s, x, y) : 'rough']).filter(([, , k]) => k !== 'rough' && k !== 'tee' && !building(k));
@@ -58,5 +107,5 @@
   const heat = () => ({ walk: Array(N * N).fill(0), joy: Array(N * N).fill(0), land: Array(N * N).fill(0) });
   function trace(s, p, dt) { const x = Math.floor(p.x), y = Math.floor(p.y), g = s.guests[p.i]; if (G.inside(x, y)) { const i = at(x, y); s.heat.walk[i] += dt; if (p.felt !== undefined) s.heat.joy[i] += g.joy - p.felt; } p.felt = g.joy; }
   const fade = (s) => { for (const k of ['walk', 'joy', 'land']) s.heat[k] = s.heat[k].map((n) => Math.round(n * 60) / 100); const guess = s.holes.map((h) => G.plays(s, h).n); for (const [i, h] of s.holes.entries()) { const n = h.rounds || 0, part = 1 - (h.began || 0), first = h.usual === undefined; if (!first) h.usual = Math.round((h.usual * 0.65 + n * 0.35) * 10) / 10; else if (part > 0.5) h.usual = Math.round((n / part + guess[i]) * 5) / 10; if (part > 0.5) h.seen = Math.min(9, (h.seen || 0) + 1); delete h.began; h.lately = n; h.rounds = 0; if (h.lies) for (const k in h.lies) h.lies[k] = Math.round(h.lies[k] * 60) / 100; } };
-  Object.assign(G, { box, quote, lay, copyArea, turned, placed, moveCost, relocate, reorder, bestOrder, tidy, rename, suggest, called, heat, trace, fade });
+  Object.assign(G, { box, quote, lay, landscape, buildLandscape, copyArea, turned, placed, moveCost, relocate, reorder, bestOrder, tidy, rename, suggest, called, heat, trace, fade });
 })();

@@ -52,7 +52,14 @@ sand, further when it’s hot or frosty, and much less after rain. `bounce` in `
 blue is low, red is high, and the small map shows the same. Turn *Slopes* off to hide the colours, grid, arrows and putting advice.
 The ball still rolls downhill.
 
-**On a phone** the layout comes from `phone.css`. One finger looks around or paints, two fingers move and zoom the map. Tap *Build* for the
+**Landscaping:** pick a Course or Nature tool and draw a translucent preview. Add as many strokes as you like, or tap *Brush* to
+cycle through Natural, Round and Square areas. *Erase* edits only the preview. Connected surfaces join diagonal strokes
+and fill single-tile pockets where there is room. Gold plus signs mark automatic additions, including land needed to support
+a slope. They are included in the price. Deliberately erased gaps stay open. Trees and other individual objects are not auto-planted.
+The clock pauses while you edit. *Cancel* discards the preview. *Build* pays for it once; one Undo reverses the whole edit.
+In a sketch, *Add* puts the edit into the sketch instead. Unconfirmed previews are never saved.
+
+**On a phone** the layout comes from `phone.css`. One finger looks around or draws, two fingers move and zoom the map. Tap *Build* for the
 tools. The places run along the bottom, and step aside while the tools are open. For a hole, a shop or furniture, the first tap shows what it costs and changes, and the second
 tap or the green button pays for it. Hold a button to read what it does.
 
