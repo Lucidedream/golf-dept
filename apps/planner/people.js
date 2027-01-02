@@ -68,11 +68,11 @@
   /** The way a golfer's shots turn when they just swing: -1 draw, 0 straight, 1 fade. */
   const natural = (i) => [0, 1, -1, 1, 0, -1, 1][i % 7];
   /** A golfer as the ball physics sees them: skills with talent, and tiredness, worked in shot by shot. */
-  function player(s, i, contest = false) {
-    const g = s.guests[i], form = TALENTS[GUESTS[i].talent][2], tired = (contest && s.month < (g.rest || 0) ? 14 : 0) - (contest && G.likes(s, i) ? 5 : 0);
+  function player(s, i, contest = false, weather) {
+    const g = s.guests[i], form = TALENTS[GUESTS[i].talent][2], keen = contest && G.likes(s, i, weather), tired = (contest && s.month < (g.rest || 0) ? 14 : 0) - (keen ? 5 : 0);
     const make = (at) => { const q = { carry: g.carry - tired, control: g.control - tired, putting: g.putting - tired }; form?.(q, { ...at, contest }); return q; };
     const mean = (at) => { const q = make(at); return (q.carry + q.control + q.putting) / 3; };
-    return { shape: natural(i), carry: g.carry, control: g.control, putting: g.putting, make, rating: Math.round((mean({ lie: 'tee', gap: 350, yards: 350 }) + mean({ lie: 'rough', gap: 100, yards: 350 }) + mean({ lie: 'green', gap: 5, yards: 350 })) / 3), tired: contest && s.month < (g.rest || 0), keen: contest && G.likes(s, i) };
+    return { shape: natural(i), carry: g.carry, control: g.control, putting: g.putting, make, rating: Math.round((mean({ lie: 'tee', gap: 350, yards: 350 }) + mean({ lie: 'rough', gap: 100, yards: 350 }) + mean({ lie: 'green', gap: 5, yards: 350 })) / 3), tired: contest && s.month < (g.rest || 0), keen };
   }
   /** How much one golfer enjoyed one hole, 0 to 100. */
   function enjoy(s, h, i, score, { waited = 0, company = 0 } = {}) {

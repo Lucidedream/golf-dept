@@ -24,12 +24,12 @@
     const old = s.holes.filter((h) => G.tired(s, h) > 0), worst = Math.max(0, ...old.map((h) => G.tired(s, h))), lay = sum(old.map((h) => G.relayCost(s, h)));
     if (worst >= 0.25 && !s.autoRelay) add(0, 'turf', `Old turf on ${many(old.length, 'hole')}`, `Fees fall and it wears faster. New turf costs ${gold(lay)} G`, ...pay(lay, 'relaydue', 'Relay', 'books'));
     const spent = s.crew.filter((c) => c.mood < 40); if (spent.length && !s.crew.some((c) => c.since === s.month)) add(0, 'crew', spent.length === 1 ? `${G.person(spent[0]).name} is worn out` : `${spent.length} of your staff are worn out`, 'They’ll leave if it goes on. More hands would help', 'page:jobs', 'Hire');
-    if (s.azalea?.live) add(0, 'round', `${G.AZALEA.DAYS[s.azalea.live.day]} is still to play`, 'Your round at Azalea Hollow is waiting. It ends with April', 'azback', 'Go back', true);
+    for (const a of G.TOUR) if (s[a.site]?.live) add(0, 'round', `${a.DAYS[s[a.site].live.day]} is still to play`, `Your round at ${a.venue} is waiting. It ends with ${a.when}`, `tourback:${a.id}`, 'Go back', true);
     if (brief) return list;
 
     // Only this month
     if (s.dare) add(1, 'dare', `${s.dare.name} is at the gate`, 'A private match over three holes, for 8 hearts', 'tab:contests', 'See');
-    if (!free && !s.azalea?.live && !G.AZALEA.shut(s)) add(1, 'azalea', 'Azalea Hollow has invited you', 'Eighteen holes, free to enter, in April only', 'tab:azalea', 'See');
+    for (const a of G.TOUR) if (!free && !s[a.site]?.live && !a.shut(s)) add(1, a.site, `${a.venue} has invited you`, `Eighteen holes, free to enter, in ${a.when} only`, `tab:${a.site}`, 'See');
     const cup = CONTESTS.find((c) => !s.won[c.id] && !G.barred(s, c)); if (cup && s.contestMonth !== s.month && spare(cup.entry)) add(1, 'cup', `The ${cup.name} is open`, `${cup.holes} holes. First prize ${gold(cup.prize)} G, entry ${gold(cup.entry)} G`, 'tab:contests', 'See');
     const fair = G.FAIRS.find((f, n) => !free && !G.fairOff(s, n) && spare(G.fairCost(s))); if (fair) add(1, 'fair', `Time for the ${fair.name}`, G.gift(s, fair.id) ? fair.text : `The first one: ${fair.does}`, 'tab:fairs', 'See');
     const met = s.guests.slice(0, G.CLUB).filter((g) => g.known).length, space = met < (free ? G.CLUB : G.FAME[s.rank]) || (G.room(s) > 0 && G.ready(s).length > 0);

@@ -17,7 +17,11 @@
     highland: { Spring: ['#74a95a', '#669a50', '#4f8044', '#9ccb74'], Summer: ['#639c55', '#568d4b', '#43743d', '#88b866'], Autumn: ['#a88f52', '#987f46', '#7b6538', '#c4aa64'] },
     dunes: { Spring: ['#c4bd72', '#b6b065', '#989152', '#ddd68f'], Summer: ['#d2be7a', '#c4b06b', '#a59253', '#e8d697'], Autumn: ['#c6a869', '#b79a5b', '#987c46', '#dec284'], Winter: ['#b9b27c', '#aaa46e', '#8d8657', '#d0ca98'] },
     azalea: { Spring: ['#4fb046', '#45a23e', '#33843a', '#74cc58'], Summer: ['#4aa542', '#40983a', '#307a35', '#6cc052'], Autumn: ['#5fa045', '#55933d', '#437836', '#82b95a'], Winter: ['#58a04c', '#4e9344', '#3d793a', '#7ab766'] },
-  }, SEA = { highland: '#2c6d9c', dunes: '#25a5c4', azalea: '#1d5233' }, landOf = (s) => LANDS[s.site]?.[season(s)] || LAND[season(s)], dress = (s) => (s.site === 'dunes' && season(s) === 'Winter' ? 'Autumn' : season(s)), turfOf = (s) => TURF[s.site === 'dunes' && season(s) === 'Winter' ? 'Spring' : season(s)];
+    links: { Summer: ['#c4b367', '#b5a25c', '#aa944e', '#dfcb75'] },
+    pines: { Summer: ['#b9a461', '#aa9659', '#94854e', '#dfc679'] },
+    heron: { Summer: ['#549447', '#488e46', '#346f44', '#79c147'] },
+    pacific: { Summer: ['#94aa59', '#8ca353', '#738d47', '#a7d873'] },
+  }, SEA = { highland: '#2c6d9c', dunes: '#25a5c4', azalea: '#1d5233', pacific: '#197fa3' }, landOf = (s) => LANDS[s.site]?.[s.away && s.site !== 'azalea' ? 'Summer' : season(s)] || LAND[season(s)], dress = (s) => (s.site === 'dunes' && season(s) === 'Winter' ? 'Autumn' : season(s)), turfOf = (s) => TURF[s.site === 'dunes' && season(s) === 'Winter' ? 'Spring' : season(s)];
   const TURF = { Spring: ['#9be04f', '#8ad445', '#6fbe3a'], Summer: ['#8fd848', '#7dca3e', '#63b134'], Autumn: ['#c3d052', '#b3c247', '#96a53b'], Winter: ['#a6d99a', '#95cb8c', '#7bb277'] };
 
   // ---- Ground: painted once, then only where tiles change.
@@ -64,6 +68,10 @@
     }
     if (k === 'bridge') { const q = plank(s, x, y) ? v : u, l = plank(s, x, y) ? u : v; if (q > 3 && q < 21) { if (q < 4.4 || q > 19.6) return INK; if (q < 6.4 || q > 17.6) return l % 12 < 2.4 ? '#8f4a20' : '#d97b3a'; return l % 6 < 1 ? '#7a4a2a' : r > 0.9 ? '#e0ac72' : Math.floor(l / 6) & 1 ? '#cf9459' : '#c98a4e'; } }
     if (k === 'pond' || k === 'bridge') {
+      if (s.coast) {
+        const surf = Math.min(back, front), w = patch(px, py * 2, 9);
+        return surf < 3 ? '#956f50' : surf < 6 + w * 4 ? '#ddf6f2' : surf < 15 ? '#3ab5b4' : w > 0.7 ? '#309bb8' : '#197fa3';
+      }
       if (back < 1.5) return soil[2]; if (front < 1.5) return '#f0d79a'; if (back < 3) return '#5a3820'; if (back < 7) return (px & 3) === 0 ? '#6b4326' : back < 4 ? '#c98a4e' : '#a06a3a'; if (front < 3) return '#8f5c32';
       if (back < 10) return '#1b6fb0'; const w = patch(px, py * 2, 9); return w > 0.66 ? '#54bdf2' : w < 0.3 ? '#2383cc' : '#349fe2';
     }
@@ -98,7 +106,7 @@
   function region(s, x, y, w, h) { bc.putImageData(terrainImage(s, x, y, w, h), x, y); }
   // Painting everything takes about a second, so a new look starts with the strips in view. The rest follow, one a frame.
   const STRIP = 64; let todo = [];
-  function paintStrip(s, x) { const w = Math.min(STRIP, GW - x); region(s, x, 0, w, GH); cliff(x, w); if (hills) raise(s, x, x + w); }
+  function paintStrip(s, x) { const w = Math.min(STRIP, GW - x); region(s, x, 0, w, GH); if (!s.coast) cliff(x, w); if (hills) raise(s, x, x + w); }
   /** view: the first and last column of the land on screen. Without it, everything is painted at once. */
   function strips(s, view) {
     if (!todo.length) return; const [a, b] = view || [-9, GW + 9], seen2 = (x) => x + STRIP > a && x < b, off = (x) => Math.abs(x + STRIP / 2 - (a + b) / 2);
@@ -110,7 +118,7 @@
     if (!drawn || key !== drawnKey) { bc.clearRect(0, 0, GW, GH); rc.clearRect(0, 0, GW, GH); todo = Array.from({ length: Math.ceil(GW / STRIP) }, (_, i) => i * STRIP); } else if (drawn.rev !== s.rev || drawn.from !== s.grid) { for (let i = 0; i < s.grid.length; i++) if (s.grid[i] !== drawn.grid[i]) { moved.push(i); const [x, y] = VT(i % N, Math.floor(i / N)), [u, v] = isoV(x, y); box[0] = Math.min(box[0], u + OX - TW * 4); box[1] = Math.min(box[1], v + OY - TH * 3); box[2] = Math.max(box[2], u + OX + TW * 4); box[3] = Math.max(box[3], v + OY + TH * 5); rim = rim || x > N - 5 || y > N - 5; }
       const now2 = new Map(G.looks(s).map((p) => [p.key, p])); for (const [a, b] of [[now2, drawn.looks], [drawn.looks, now2]]) for (const [key, p] of a) if (!b.has(key)) for (const [x, y] of [[p.x0, p.y0], [p.x1 - 1, p.y0], [p.x0, p.y1 - 1], [p.x1 - 1, p.y1 - 1]]) { const q = VT(x, y), [u, v] = isoV(...q); moved.push(y * N + x); box[0] = Math.min(box[0], u + OX - TW * 4); box[1] = Math.min(box[1], v + OY - TH * 3); box[2] = Math.max(box[2], u + OX + TW * 4); box[3] = Math.max(box[3], v + OY + TH * 5); rim = rim || q[0] > N - 5 || q[1] > N - 5; }
       if (box[2]) { const l = Math.max(0, box[0]), top = Math.max(0, box[1]); region(s, l, top, Math.min(GW, box[2]) - l, Math.min(GH, box[3]) - top); } // soft edges reach into the tiles around
-      const now = carpet(s); for (const key of new Set([...now.keys(), ...drawn.set.keys()])) if (now.get(key) !== drawn.set.get(key)) { const [u, v] = isoV(...VT(...key.split(',').map(Number))); region(s, u + OX - TW, v + OY, TW * 2, TH * 2); } if (rim) cliff(); }
+      const now = carpet(s); for (const key of new Set([...now.keys(), ...drawn.set.keys()])) if (now.get(key) !== drawn.set.get(key)) { const [u, v] = isoV(...VT(...key.split(',').map(Number))); region(s, u + OX - TW, v + OY, TW * 2, TH * 2); } if (rim && !s.coast) cliff(); }
     if (hills) {
       if (!was || key !== drawnKey) { /* each strip is raised as it's painted */ } else if (!was.hills) raise(s);
       else if (was.rev !== s.rev || was.from !== s.grid) { if (high !== was.highRef) high.forEach((n, i) => { if (n !== (was.high ? was.high[i] : 0)) moved.push(i); }); let lo = GW, hi = 0; for (const i of moved) { const [u] = isoV(...VT(i % N, Math.floor(i / N)).map((n) => n + 0.5)); lo = Math.min(lo, u + OX - TW * 5); hi = Math.max(hi, u + OX + TW * 5); } raise(s, lo, hi); }
@@ -135,7 +143,7 @@
       for (let j = 0; j < GH; j++) {
         const q = src[j * w + i]; if (!q) continue; const h = lay(i, j); if (!h && !any) { last = j; continue; } any = true;
         const to = j - Math.round(h * RISE); let c = q; if (h) { const d = Math.round((lay(i + 5, j) - lay(i - 5, j)) * 9) + Math.round((lay(i, j - 4) - lay(i, j + 4)) * 2); c = d ? tone(q, 1 + Math.max(-4, Math.min(3, d)) * 0.075) : q; }
-        if (to < 0) continue; const bank = to - last > 4; for (let y = last + 1; y < to; y++) out[y * w + i] = bank ? tone(q, 0.72) : c; out[to * w + i] = c; last = to;
+        if (to < 0) continue; const bank = to - last > 4; for (let y = last + 1; y < to; y++) out[y * w + i] = bank ? s.coast ? ink(noise(i + x0, y >> 2) > 0.6 ? '#986b4b' : '#b58760') : tone(q, 0.72) : c; out[to * w + i] = c; last = to;
       }
     }
     rc.putImageData(im, x0, 0);
@@ -249,10 +257,10 @@
     const lw = Math.ceil((ww * dpr) / big), lh = Math.ceil((hh * dpr) / big); if (lo.width !== lw || lo.height !== lh) { lo.width = lw; lo.height = lh; }
     sx = Math.round((ww * dpr) / 2 / big - cam.x); sy = Math.round((hh * dpr) / 2 / big - cam.y); ground(s, [OX - sx, OX - sx + lw]);
     // Sea
-    c.fillStyle = SEA[s.site] || '#2b8fd0'; c.fillRect(0, 0, lw, lh); const beat = Math.floor(time * 2), inland = s.site === 'azalea';
+    c.fillStyle = SEA[s.site] || '#2b8fd0'; c.fillRect(0, 0, lw, lh); const beat = Math.floor(time * 2), inland = s.away && !s.coast && s.site !== 'links';
     if (inland) woods(lw, lh, when); else for (let y = -((((-sy) % 20) + 20) % 20); y < lh; y += 10) for (let x = -40; x < lw + 40; x += 34) { const a = Math.floor((x - sx) / 34), b = Math.floor((y - sy) / 10), r = noise(a, b, 4); if (r < 0.45) continue; const q = a * 34 + sx + Math.floor(r * 30), k = (beat + Math.floor(r * 8)) % 4; c.fillStyle = r > 0.8 ? '#7fd0f5' : '#4aa9e2'; c.fillRect(q + k, y, 9 - k, 1); c.fillRect(q + 3 + k, y + 1, 5 - k, 1); }
     c.drawImage(hills ? raised : base, sx - OX, sy - OY);
-    const wash = Math.floor(time * 1.5) % 2, foam = (a, b) => dots([a, b], '#d8f4ff', 7, 4); if (!inland) { const q = 21 + wash, L = atV(N - LEFT, N), B = atV(N, N), E = atV(N, LEFT - N - (R & 1 ? DEEP : 0) - (R & 1 ? 0 : DEEP)); foam([L[0], L[1] + q], [B[0], B[1] + q]); foam([B[0], B[1] + q], [E[0], E[1] + q]); }
+    const wash = Math.floor(time * 1.5) % 2, foam = (a, b) => dots([a, b], '#d8f4ff', 7, 4); if (!inland && !s.coast) { const q = 21 + wash, L = atV(N - LEFT, N), B = atV(N, N), E = atV(N, LEFT - N - (R & 1 ? DEEP : 0) - (R & 1 ? 0 : DEEP)); foam([L[0], L[1] + q], [B[0], B[1] + q]); foam([B[0], B[1] + q], [E[0], E[1] + q]); }
     if (extra.heat) { heatmap(s, extra.heat); c.globalAlpha = extra.heat === 'height' ? 1 : 0.62; c.drawImage(warm, sx - OX, sy - OY); c.globalAlpha = 1; }
     // Worn turf: bare patches between tee and flag, more of them the longer it is left
     for (const h of s.holes) for (let i = 0; i < ((h.wear || 0) - 12) / 1.6; i++) { const t = noise(i, h.id, 21), o = (noise(i, h.id, 22) - 0.5) * 2.6, a = G.pointOn(h, t - 0.02), b = G.pointOn(h, t + 0.02), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, x = (a[0] + b[0]) / 2 - ((b[1] - a[1]) / l) * o, y = (a[1] + b[1]) / 2 + ((b[0] - a[0]) / l) * o, k = G.kindAt(s, x, y); if (k !== 'fairway' && k !== 'green') continue; const [u, v] = at(x, y); c.fillStyle = '#a8914a'; c.fillRect(u - 3, v - 1, 7, 2); c.fillRect(u - 1, v - 2, 4, 4); c.fillStyle = '#8a6f38'; c.fillRect(u - 1, v, 3, 1); }
@@ -292,7 +300,7 @@
 
     // Standing things, back to front
     // Ducks
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (s.grid[y * N + x] === 'pond' && noise(x, y, 41) > 0.86) { const t = time * 0.25 + noise(x, y, 42) * 9, [u, v] = at(x + 0.5 + Math.sin(t) * 0.22, y + 0.5), b = Math.floor(time * 1.5 + x) % 2; if (u > -20 && v > -20 && u < lw + 20 && v < lh + 20) { c.fillStyle = '#c9f1ff'; c.fillRect(u - 6, v + 1, 12, 1); put(G.duck(Math.cos(t) < 0), u, v + b); } }
+    if (!s.coast) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (s.grid[y * N + x] === 'pond' && noise(x, y, 41) > 0.86) { const t = time * 0.25 + noise(x, y, 42) * 9, [u, v] = at(x + 0.5 + Math.sin(t) * 0.22, y + 0.5), b = Math.floor(time * 1.5 + x) % 2; if (u > -20 && v > -20 && u < lw + 20 && v < lh + 20) { c.fillStyle = '#c9f1ff'; c.fillRect(u - 6, v + 1, 12, 1); put(G.duck(Math.cos(t) < 0), u, v + b); } }
     // Fish: now and then one jumps, somewhere on the water
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (s.grid[y * N + x] === 'pond' && noise(x, y, 44) > 0.7) { const t = (time + noise(x, y, 45) * 17) % 17; if (t > 1.3) continue; const [u, v] = at(x + 0.5, y + 0.6); if (u < -20 || v < -20 || u > lw + 20 || v > lh + 20) continue; if (t < 0.7) { const k = t / 0.7, a = Math.round(u - 6 + k * 12), b = Math.round(v - Math.sin(k * Math.PI) * 12); c.fillStyle = INK; c.fillRect(a - 3, b - 1, 7, 4); c.fillStyle = '#ff9d3a'; c.fillRect(a - 2, b, 5, 2); c.fillStyle = '#ffe0a0'; c.fillRect(a + (k < 0.5 ? 1 : -2), b, 2, 1); } const q = Math.round(3 + t * 6); c.fillStyle = '#c9f1ff'; c.fillRect(u - q, v + 2, 3, 1); c.fillRect(u + q - 3, v + 2, 3, 1); c.fillRect(u - 3, v + 2 + Math.round(q / 2), 6, 1); }
     const weather = extra.night ? 'sun' : G.skyId(s), wet = G.sky(s).wet && !extra.night;
@@ -380,7 +388,7 @@
   /** A course from the museum's album, painted from one letter a tile. */
   function miniature(canvas, p, site) {
     const N = Math.round(Math.sqrt(p.g.length));
-    canvas.width = N * 6; canvas.height = N * 3; const q = canvas.getContext('2d'), im = q.createImageData(N * 6, N * 3), d = new Uint32Array(im.data.buffer), land = (LANDS[site] || LAND).Summer, back = ink(SEA[site] || '#2b8fd0'); for (let j = 0; j < N * 3; j++) for (let i = 0; i < N * 6; i++) { const u = (i + 0.5 - N * 3) / 3, v = (j + 0.5) / 1.5, x = Math.floor((u + v) / 2), y = Math.floor((v - u) / 2), k = x < 0 || y < 0 || x >= N || y >= N ? '' : p.g[y * N + x]; d[j * N * 6 + i] = !k ? back : k === '.' ? ink(land[(x + y) & 1]) : ink(INKS[k] || land[0]); } q.putImageData(im, 0, 0);
+    canvas.width = N * 6; canvas.height = N * 3; const q = canvas.getContext('2d'), im = q.createImageData(N * 6, N * 3), d = new Uint32Array(im.data.buffer), land = (LANDS[site] || LAND).Summer, back = ink(SEA[site] || '#2b8fd0'); for (let j = 0; j < N * 3; j++) for (let i = 0; i < N * 6; i++) { const u = (i + 0.5 - N * 3) / 3, v = (j + 0.5) / 1.5, x = Math.floor((u + v) / 2), y = Math.floor((v - u) / 2), k = x < 0 || y < 0 || x >= N || y >= N ? '' : p.g[y * N + x]; d[j * N * 6 + i] = !k || (site === 'pacific' && k === 'p') ? back : k === '.' ? ink(land[(x + y) & 1]) : ink(INKS[k] || land[0]); } q.putImageData(im, 0, 0);
     const at2 = ([x, y]) => [(x - y) * 3 + N * 3, (x + y) * 1.5]; q.lineWidth = 1.5; for (const [tee, cup, bend, bend2] of p.holes) { q.strokeStyle = '#ffffff'; q.beginPath(); G.line({ tee, cup, ...(bend ? { bend } : {}), ...(bend2 ? { bend2 } : {}) }).pts.forEach((z, i) => q[i ? 'lineTo' : 'moveTo'](...at2(z))); q.stroke(); const [a, b] = at2(mid(cup)); q.fillStyle = '#e2452e'; q.fillRect(a - 2, b - 2, 4, 4); }
   }
   /** The part of the picture that holds our land and half a plot beyond: left, top, width and height. */

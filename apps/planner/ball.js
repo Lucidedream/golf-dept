@@ -96,8 +96,8 @@
     for (let i = 0; i <= 20; i++) { const t = i / 20; add(l.d * t, q * l.d * t * t, 4 * l.high * t * (1 - t)); } for (let i = 1; i <= 3; i++) { const r = (Math.max(0, far - l.d) * i) / 3; add(l.d + r, q * l.d + q * 2.3 * r, 0); } return pts;
   }
   /** How much higher a spot on the green lies than the hole. It follows from the slopes a putt feels, added up along the way. */
-  function elev(s, h, x, y) {
-    const cup = mid(h.cup), dx = (x - cup[0]) / 8, dy = (y - cup[1]) / 8, flat = h.contour ? null : slope(h, s); let z = 0; for (let i = 0; i < 8; i++) { const [a, b] = flat || slope(h, s, cup[0] + dx * (i + 0.5), cup[1] + dy * (i + 0.5)); z -= a * dx + b * dy; } return z;
+  function elev(s, h, x, y, cup = mid(h.cup)) {
+    const dx = (x - cup[0]) / 8, dy = (y - cup[1]) / 8, flat = h.contour ? null : slope(h, s); let z = 0; for (let i = 0; i < 8; i++) { const [a, b] = flat || slope(h, s, cup[0] + dx * (i + 0.5), cup[1] + dy * (i + 0.5)); z -= a * dx + b * dy; } return z;
   }
   /** The first tree or building a clean shot would hit, if any. */
   function blocked(s, from, angle, club, power, shape, soil) {
@@ -222,7 +222,7 @@
       const far = (span(from, [ax, ay]) + 0.12) * (1 + wobble(s) * (0.85 - g.putting * 0.006));
       return strike(s, h, from, angle, PUTTER, Math.min(1, Math.max(0.02, far / pace)));
     }
-    const soil = G.sky(s).soil, way = PLANS[plan], might = (0.5 + g.carry / 330) * way.might; if (h.bend) to = G.aimAt(h, from, reach(CLUBS[start === 'tee' || start === 'fairway' ? 0 : 1], 1, start, 'fairway', soil) * might, plan); angle = Math.atan2(to[1] - from[1], to[0] - from[0]);
+    const soil = G.sky(s).soil, way = PLANS[plan], might = (0.5 + g.carry / 330) * way.might; if (h.bend || (h.island && start === 'tee' && plan !== 'bold')) to = G.aimAt(h, from, reach(CLUBS[start === 'tee' || start === 'fairway' ? 0 : 1], 1, start, 'fairway', soil) * might, plan); angle = Math.atan2(to[1] - from[1], to[0] - from[0]);
     const go = to === cup ? gap : span(from, to); let aim = go * 0.72 ** wet;
     if (plan === 'careful' && !wet) { const most = reach(CLUBS[start === 'tee' || start === 'fairway' ? 0 : 1], 1, start, 'fairway', soil) * might, far = Math.min(go, most); for (const f of [1, 0.88, 0.76, 0.64]) { const d = far * f, bad = [-0.5, 0, 0.5].some((e) => ['pond', 'bunker', 'heather', 'reeds'].includes(kindAt(s, from[0] + Math.cos(angle) * (d + e), from[1] + Math.sin(angle) * (d + e)))); if (!bad) { if (f < 1) aim = d; break; } } }
     if (s.away && wet) { // once wet, a golfer plays up to the water and then over it, or has the same club again if the green is in range

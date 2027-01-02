@@ -310,7 +310,7 @@ Use **Menu → Exit** to save and return to Clubhouse.
 The app bundles `apps/planner` as the `planner` folder and runs it offline in
 WebKit. The game uses its own three local save slots, not the scorecard,
 course library or X4 sync. The club autosaves once a minute,
-after changes and when leaving the game. Azalea saves between rounds.
+after changes and when leaving the game. **Play → World Tour** saves each championship between rounds.
 Unbuilt sketches and shots in progress do not resume. Use **Menu → Share →
 Save file** to export a JSON backup, or **Open file** to restore it into
 the selected slot.

@@ -478,13 +478,13 @@
   }
   const ranking = (s) => [...CLUBS.map(([name, score]) => ({ name, score: Math.min(97, score + Math.min(5, Math.floor(s.month / 12))) })), { name: 'Bellwick', score: standing(s), ours: true }].sort((a, b) => b.score - a.score);
   function endMonth(s) {
-    const april = s.month % 12 === 1 ? G.AZALEA.close(s) : []; book(s, 'upkeep', -upkeep(s));
+    const tour = G.TOUR.filter((a) => a.month === s.month % 12).flatMap((a) => a.close(s)); book(s, 'upkeep', -upkeep(s));
     const dues = s.guests.reduce((n, g, i) => n + (g.known && g.joy >= 70 ? (G.isTown(i) ? 30 : 75) : 0), 0);
     if (dues) book(s, 'dues', Math.round(dues * prestige(s)));
     const extra = [...G.runMonth(s), ...G.clubMonth(s)]; G.fade(s); s.last = { ...s.books, month: s.month }; s.books = blank();
     s.moods.push(G.mood(s)); if (s.moods.length > 24) s.moods.shift();
     s.month++; s.buzz = Math.max(0, s.buzz - 1); breeze(s);
-    const news = [...april, ...extra, ...G.fairNews(s), ...G.rivalsMonth(s), ...G.ideasMonth(s)];
+    const news = [...tour, ...extra, ...G.fairNews(s), ...G.rivalsMonth(s), ...G.ideasMonth(s)];
     if (s.month % 12 === 0) {
       const table = ranking(s);
       s.place = table.findIndex((c) => c.ours) + 1;

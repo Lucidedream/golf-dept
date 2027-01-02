@@ -2,7 +2,7 @@
 // One tile is one unit. x runs east, z runs south (the map's y) and y is up.
 (() => {
   const G = globalThis.G, { KINDS, TREES, mid } = G;
-  const STEP = 0.14, CELLS = 12, GRID = 4, STRIP = 10, BEACH = 2, WILD = 14, TILT = 0.6; // STEP: height of one step of land. CELLS: samples of turf to a tile. GRID: corners to a tile
+  const STEP = 0.14, CELLS = 12, GRID = 4, STRIP = 10, BEACH = 2, FRINGE = 14, TILT = 0.6; // STEP: height of one step of land. CELLS: samples of turf to a tile. GRID: corners to a tile
   const TAU = Math.PI * 2, clamp = (n, a, b) => Math.max(a, Math.min(b, n)), lerp = (a, b, t) => a + (b - a) * t, smooth = (a, b, n) => { const t = Math.max(0, Math.min(1, (n - a) / (b - a))); return t * t * (3 - 2 * t); };
   const ease = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
   const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255), hash = (x, y, n = 0) => { const v = Math.sin(x * 127.1 + y * 311.7 + n * 74.7) * 43758.5453; return v - Math.floor(v); };
@@ -13,7 +13,11 @@
   const TURF = {
     spring: { rough: '#46a945', deep: '#35933f', fair: '#6fcb50', green: '#98e070', leaf: '#35a24a', blossom: '#ffa6c9', sky: '#3f9df0', low: '#cfeeff' }, summer: { rough: '#3f9f41', deep: '#2f8a3b', fair: '#66c34a', green: '#8fdb66', leaf: '#2b9644', blossom: '#4db457', sky: '#2f90ee', low: '#c4e9ff' },
     autumn: { rough: '#9aa53f', deep: '#838f37', fair: '#b4cc50', green: '#c9e06a', leaf: '#4c8a3a', blossom: '#ee6b35', sky: '#4f9fe0', low: '#ffe9cf' }, winter: { rough: '#dcebee', deep: '#c6dbe2', fair: '#b9dfae', green: '#c9eebc', leaf: '#3f7f5a', blossom: '#e9eef2', sky: '#8fc0e6', low: '#f2f8fc' },
-  }, PLACE = { dunes: { rough: '#cdbf78', deep: '#b9aa68' }, highland: { rough: '#6a9f50', deep: '#568744' }, azalea: { rough: '#379a42', deep: '#2b8339', fair: '#62c34b', green: '#93df69' } };
+  }, PLACE = {
+    links: { rough: '#c4b367', deep: '#aa944e', fair: '#97b858', green: '#b7d872', sky: '#759bc3', low: '#dbe6eb' },
+    heron: { rough: '#549447', deep: '#346f44', fair: '#79c147', green: '#a4dd68', leaf: '#24724a', sky: '#36a0d6', low: '#cefbf0' },
+    pines: { rough: '#b9a461', deep: '#94854e', fair: '#81b152', green: '#a8cf69', leaf: '#246340', sky: '#569dcc', low: '#ffefd3' },
+    pacific: { rough: '#94aa59', deep: '#738d47', fair: '#72b957', green: '#a7d873', leaf: '#28684e', sky: '#428fd2', low: '#d6edf2' }, dunes: { rough: '#cdbf78', deep: '#b9aa68' }, highland: { rough: '#6a9f50', deep: '#568744' }, azalea: { rough: '#379a42', deep: '#2b8339', fair: '#62c34b', green: '#93df69' } };
   const paletteOf = (s) => ({ ...TURF[['spring', 'summer', 'autumn', 'winter'][Math.floor((s.month % 12) / 3)]], ...(PLACE[s.site] || {}) });
 
   // ---- Shapes, built from a few solids. Each corner has a place, a direction and a colour; alpha 0 takes the colour of its copy
@@ -116,11 +120,12 @@
   /** Heights on a green as colours: blue is low, red is high. t runs from -1 to 1, and 0 is level with the hole. */
   const HEAT = [[0.1, 0.3, 0.95], [0.1, 0.72, 0.98], [0.72, 0.95, 0.42], [1, 0.68, 0.12], [0.93, 0.16, 0.12]], heatOf = (t) => { const v = clamp(t, -1, 1) * 2 + 2, i = Math.min(3, Math.floor(v)); return [0, 1, 2].map((n) => lerp(HEAT[i][n], HEAT[i + 1][n], v - i)); };
 
+  const WATER_DROP = 0.065;
   /** How high the water of each pond lies: level from bank to bank, unless the land falls too far for that, as along a creek. */
   function flood(s, N, lift) {
     const wet = (x, y) => x >= 0 && y >= 0 && x < N && y < N && (s.grid[G.at(x, y)] === 'pond' || s.grid[G.at(x, y)] === 'bridge'), low = new Float32Array(N * N).fill(NaN);
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { if (!wet(x, y) || !Number.isNaN(low[y * N + x])) continue; const all = [[x, y]]; low[y * N + x] = 0; let least = 1e9; for (const [a, b] of all) { for (const [u, v] of [[0.5, 0.5], [0, 0], [1, 0], [0, 1], [1, 1]]) least = Math.min(least, lift(a + u, b + v)); for (const [u, v] of [[a + 1, b], [a - 1, b], [a, b + 1], [a, b - 1]]) if (wet(u, v) && Number.isNaN(low[v * N + u])) { low[v * N + u] = 0; all.push([u, v]); } } for (const [a, b] of all) low[b * N + a] = least; }
-    return (x, y, land) => { let best = NaN, near = 9; for (let b = Math.floor(y) - 1; b <= y + 1; b++) for (let a = Math.floor(x) - 1; a <= x + 1; a++) { if (a < 0 || b < 0 || a >= N || b >= N || Number.isNaN(low[b * N + a])) continue; const d = Math.hypot(a + 0.5 - x, b + 0.5 - y); if (d < near) { near = d; best = low[b * N + a]; } } return Math.max(Number.isNaN(best) ? land : best, land - 0.16) - 0.065; };
+    return (x, y, land) => { let best = NaN, near = 9; for (let b = Math.floor(y) - 1; b <= y + 1; b++) for (let a = Math.floor(x) - 1; a <= x + 1; a++) { if (a < 0 || b < 0 || a >= N || b >= N || Number.isNaN(low[b * N + a])) continue; const d = Math.hypot(a + 0.5 - x, b + 0.5 - y); if (d < near) { near = d; best = low[b * N + a]; } } return Math.max(Number.isNaN(best) ? land : best, land - 0.16) - WATER_DROP; };
   }
 
   /** Sets the stage on a canvas. Returns null where the browser can't draw in 3D. */
@@ -143,7 +148,7 @@
       // Under a tree or a flower bed the grass is whatever is round it. Then soften, so edges come out as curves
       const blur = (v, r) => { const t = new Float32Array(W * H), o = new Float32Array(W * H), k = 1 / (2 * r + 1); for (let j = 0; j < H; j++) { let n = 0; for (let i = -r; i < W; i++) { n += i + r < W ? v[j * W + i + r] : 0; if (i - r - 1 >= 0) n -= v[j * W + i - r - 1]; if (i >= 0) t[j * W + i] = n * k; } } for (let i = 0; i < W; i++) { let n = 0; for (let j = -r; j < H; j++) { n += j + r < H ? t[(j + r) * W + i] : 0; if (j - r - 1 >= 0) n -= t[(j - r - 1) * W + i]; if (j >= 0) o[j * W + i] = n * k; } } return o; };
       const soft = raw.map((v, n) => blur(blur(v, n === 4 || n === 5 ? 2 : 1), 1)), shade = new Float32Array(W * H), put = {}, drop = (x, y, r, k) => { const cx = x * CELLS, cy = (y + STRIP) * CELLS, R = Math.ceil(r * CELLS); for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) { const a = Math.floor(cx + i), b = Math.floor(cy + j), d = Math.hypot(i, j) / (r * CELLS); if (a < 0 || b < 0 || a >= W || b >= H || d >= 1) continue; const q = b * W + a; shade[q] = Math.max(shade[q], k * (1 - d * d)); } };
-      const swell = blur(blur(raw[1], 5), 4), tilted = (x, y) => { const m = sample(swell, x, y); if (m < 0.03) return 0; let best = null, near = 5; for (const h of s.holes) { const c = mid(h.cup), d = Math.hypot(c[0] - x, c[1] - y); if (d < near) { near = d; best = h; } } return best ? clamp(G.elev(s, best, x, y), -0.3, 0.3) * TILT * m * m * (3 - 2 * m) : 0; }; // greens lean the way putts roll, only more so, to be seen
+      const swell = blur(blur(raw[1], 5), 4), tilted = (x, y) => { const m = sample(swell, x, y); if (m < 0.03) return 0; let best = null, near = 5; for (const h of s.holes) { const c = mid(h.cup), d = Math.hypot(c[0] - x, c[1] - y); if (d < near) { near = d; best = h; } } return best ? clamp(G.elev(s, best, x, y, best.contour?.shared ? best.contour.at : undefined), -0.3, 0.3) * TILT * m * m * (3 - 2 * m) : 0; }; // greens lean the way putts roll, only more so, to be seen
       const sample = (v, x, y) => { const i = clamp(Math.floor(x * CELLS), 0, W - 1), j = clamp(Math.floor((y + STRIP) * CELLS), 0, H - 1); return x < 0 || x >= N || y < -STRIP || y >= N ? 0 : v[j * W + i]; };
       const low = s.away ? 0 : 1, lift = (x, y) => (y < 0 && !s.away ? 0 : G.lift(s, clamp(x, 0, N - 0.01), clamp(y, 0, N - 0.01))) * STEP;
       // How far in from the edge of the water and of the sand each spot is. Both get deeper from there
@@ -154,6 +159,7 @@
         const sand = smooth(0, 0.42, sample(pit3, x, y)) * 0.08 - smooth(0.03, 0.3, rim) * (1 - smooth(0.42, 0.7, rim)) * (1 - clamp(sample(soft[1], x, y) * 3, 0, 1)) * 0.022;
         return lerp(land - sand, wet > 0 ? level(x, y, land) : 0, wet) - (low && e > 0 ? Math.min(0.5, e * 0.07 + Math.max(0, e - 1.5) * 0.6) : 0);
       };
+      const edge = s.coast ? 0 : s.away ? FRINGE : BEACH, WILD = s.site === 'links' ? 0 : edge;
       const stand = (id, x, y, turn, size, dye = [1, 1, 1]) => (put[id] ||= []).push({ x, z: y, y: height(x, y), turn, size, dye }), C = paletteOf(s), coat = G.coatOf(s);
       const plant = (k, x, y, px, py) => { const v = 0.92 + hash(px, py) * 0.18, leaf = G.lin(coat.leaf[k]).map((c) => c * (0.86 + hash(py, px) * 0.28)); stand(k, x, y, hash(px, py, 2) * TAU, TREES.has(k) ? v * (KINDS[k].tall / 1.4) : 1); put[k].at(-1).leaf = leaf; drop(x + 0.1, y + 0.08, TREES.has(k) ? 0.6 : 0.5, TREES.has(k) ? 1 : 0.55); };
       for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const k = s.grid[G.at(x, y)], id = OF_TILE(k); if (!id) continue; if (TREES.has(k) || k === 'hedge') plant(k, x + 0.5, y + 0.5, x, y); else { const side = k === 'bridge' && s.grid[G.at(x, Math.max(0, y - 1))] === 'bridge' ? Math.PI / 2 : 0; if (k === 'flowers') for (let i = 0; i < 9; i++) { const a = i * 2.4 + hash(x, y, 8) * 6, r = Math.sqrt(i / 9) * 0.38; stand('bloom', x + 0.5 + Math.cos(a) * r, y + 0.5 + Math.sin(a) * r * 0.92, a, 0.85 + hash(x + i, y) * 0.4); put.bloom.at(-1).leaf = G.BLOOMS[(i + Math.floor(hash(x, y, 9) * 5)) % 5].map((c) => c * (coat.snow ? 0.8 : 1)); } stand(id, x + 0.5, y + 0.5, k === 'bridge' ? side : KINDS[k].group === 'Shops' ? 0 : Math.floor(hash(x, y) * 4) * Math.PI / 2, 1); if (coat.tint[id]) put[id].at(-1).dye = coat.tint[id]; if (k === 'heather') put[id].at(-1).leaf = G.lin(coat.leaf.heather); if (KINDS[k].tall) drop(x + 0.58, y + 0.56, 0.5, 0.8); } }
@@ -162,7 +168,7 @@
       const dark = blur(shade, 1); for (let i = 0; i < W * H; i++) { const p = i * 4; A[p] = soft[0][i] * 255; A[p + 1] = soft[1][i] * 255; A[p + 2] = soft[2][i] * 255; A[p + 3] = soft[3][i] * 255; B[p] = soft[4][i] * 255; B[p + 1] = soft[5][i] * 255; B[p + 2] = Math.min(1, dark[i]) * 255; B[p + 3] = soft[6][i] * 255; }
       const deep = new Uint8Array(W * H * 4); for (let i = 0; i < W * H; i++) { deep[i * 4] = Math.min(1, lake[i] / 1.5) * 255; deep[i * 4 + 1] = Math.min(1, pit3[i] / 1.5) * 255; }
       const sheet = (data, old) => { const t = old || gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, data); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE); return t; };
-      const edge = s.away ? WILD : BEACH, x0 = -edge, y0 = -STRIP - edge, w = (N + edge * 2) * GRID + 1, h = (N + STRIP + edge * 2) * GRID + 1, v = new Float32Array(w * h * 6), z = new Float32Array(w * h), ix = new Uint32Array((w - 1) * (h - 1) * 6);
+      const x0 = -edge, y0 = -STRIP - edge, w = (N + edge * 2) * GRID + 1, h = (N + STRIP + edge * 2) * GRID + 1, v = new Float32Array(w * h * 6), z = new Float32Array(w * h), ix = new Uint32Array((w - 1) * (h - 1) * 6);
       for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) z[j * w + i] = height(x0 + i / GRID, y0 + j / GRID); for (let j = 0, p = 0; j < h; j++) for (let i = 0; i < w; i++, p += 6) { const q = j * w + i, n = unit([(z[j * w + Math.max(0, i - 1)] - z[j * w + Math.min(w - 1, i + 1)]) * GRID / 2, 1, (z[Math.max(0, j - 1) * w + i] - z[Math.min(h - 1, j + 1) * w + i]) * GRID / 2]); v.set([x0 + i / GRID, z[q], y0 + j / GRID, ...n], p); }
       for (let j = 0, p = 0; j < h - 1; j++) for (let i = 0; i < w - 1; i++) { const q = j * w + i; ix.set([q, q + w, q + 1, q + 1, q + w, q + w + 1], p); p += 6; }
       const old = built, vao = old?.vao || gl.createVertexArray(); gl.bindVertexArray(vao); if (old) { gl.deleteBuffer(old.vb); gl.deleteBuffer(old.ib); } const vb = buffer(v); wire(0, 3, 6, 0); wire(1, 3, 6, 3); const ib = buffer(ix, gl.ELEMENT_ARRAY_BUFFER); gl.bindVertexArray(null);
@@ -352,7 +358,10 @@
 
       gl.viewport(0, 0, w, h); gl.clearColor(0.6, 0.75, 0.9, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
       look3.dome([light], { fwd: add(view.f, view.u, -view.t * view.up), right: view.r.map((n) => n * view.t * view.wide), top: view.u.map((n) => n * view.t) });
-      look3.use('land', light); gl.bindVertexArray(b.vao); gl.drawElements(gl.TRIANGLES, b.n, gl.UNSIGNED_INT, 0); look3.distance(site, b.box, [b.N / 2, (b.N - STRIP) / 2, -0.11], [light]);
+      if (s.coast) light.shore = -1;
+      look3.use('land', light); gl.bindVertexArray(b.vao); gl.drawElements(gl.TRIANGLES, b.n, gl.UNSIGNED_INT, 0);
+      // Keep the distant sea just below the playable water so it cannot hide the surf or splash rings.
+      look3.distance(s.site || site, b.box, [b.N / 2, (b.N - STRIP) / 2, s.coast ? -5 * STEP - WATER_DROP - 0.005 : -0.11], [light]);
 
       // Marks on the grass
       if (e.heat) { const q = sheetOf(b, e); gl.useProgram(flat.p); gl.uniformMatrix4fv(flat.at.cam, false, sight); gl.bindVertexArray(q.vao); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.drawArrays(gl.TRIANGLES, 0, q.n); gl.depthMask(true); gl.disable(gl.BLEND); }
@@ -416,7 +425,7 @@
       };
       e.lines[0]?.points.forEach(fit); if (e.ball) fit(e.ball);
       const to = (x, y) => [W / 2 + ((x - mx) * cos - (y - my) * sin) * z, H / 2 + 6 + ((x - mx) * sin + (y - my) * cos) * z];
-      q.setTransform(1, 0, 0, 1, 0, 0); q.fillStyle = b.s.away ? '#2c6e32' : '#2f9be0'; q.fillRect(0, 0, W, H); q.translate(W / 2, H / 2 + 6); q.rotate(turn); q.scale(z, z); q.translate(-mx, -my); q.imageSmoothingEnabled = true; q.drawImage(b.plan, 0, 0, b.N, b.N); if (e.heat && b.sheet) q.drawImage(b.sheet.im, b.sheet.x0, b.sheet.y0, b.sheet.wide, b.sheet.wide); q.setTransform(1, 0, 0, 1, 0, 0);
+      q.setTransform(1, 0, 0, 1, 0, 0); q.fillStyle = b.s.coast ? '#197fa3' : b.s.away ? b.C.deep : '#2f9be0'; q.fillRect(0, 0, W, H); q.translate(W / 2, H / 2 + 6); q.rotate(turn); q.scale(z, z); q.translate(-mx, -my); q.imageSmoothingEnabled = true; q.drawImage(b.plan, 0, 0, b.N, b.N); if (e.heat && b.sheet) q.drawImage(b.sheet.im, b.sheet.x0, b.sheet.y0, b.sheet.wide, b.sheet.wide); q.setTransform(1, 0, 0, 1, 0, 0);
       q.lineCap = 'round';
       // Paint older practice shots underneath the current preview or the ball's actual path.
       for (let i = e.lines.length - 1; i >= 0; i--) {

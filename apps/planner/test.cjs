@@ -1,6 +1,6 @@
 // Checks the rules without a browser: node test.cjs
 const assert = require('node:assert/strict');
-for (const f of ['rules', 'land', 'design', 'plan', 'people', 'manage', 'hall', 'ball', 'live', 'crew', 'sky', 'bonds', 'town', 'club', 'career', 'grounds', 'range', 'azalea', 'legacy', 'todo']) require(`./${f}.js`);
+for (const f of ['rules', 'land', 'design', 'plan', 'people', 'manage', 'hall', 'ball', 'live', 'crew', 'sky', 'bonds', 'town', 'club', 'career', 'grounds', 'range', 'tour', 'azalea', 'heron', 'pacific', 'links', 'pines', 'legacy', 'todo']) require(`./${f}.js`);
 const G = globalThis.G, { mid } = G;
 const tests = {
   'the starter course is playable'() {
@@ -592,6 +592,98 @@ const tests = {
     const own = t.holes.map((h) => new Set([...G.cover(h.fair, false), ...G.cover(h.green, true)].map(String))); own.forEach((a, i) => a.forEach((k) => { const [x, y] = k.split(',').map(Number); assert.ok(G.inside(x, y)); for (const [u, v] of [[0, 0], [1, 0], [0, 1], [-1, 0], [0, -1]]) own.forEach((b, j) => assert.ok(j === i || !b.has(`${x + u},${y + v}`), `${i + 1} runs into ${j + 1}`)); }));
     assert.ok(t.holes.every((h) => G.span(h.tee, h.cup) > 0.75 * G.line(h).len), 'no corner so sharp that a drive over the trees skips the hole'); const per = t.holes.map((h) => G.per(h)); assert.ok(Math.max(...per) / Math.min(...per) < 1.35, 'one scale, near enough, for all eighteen');
   },
+  'Pacific Bluffs keeps the blue tees, the drop at seven and the carry at eight'() {
+    const t = G.PACIFIC.course(G.fresh(408)), holes = t.holes, card = require('../../shared/courses/pebble-beach.json');
+    G.fit(t);
+    assert.deepEqual(holes.map((h) => G.rate(t, h).par), card.nines.flatMap((q) => q.par));
+    assert.equal(holes.reduce((n, h) => n + G.rate(t, h).yards, 0), 6817);
+    const used = new Map();
+    for (const h of holes) {
+      for (const p of [h.tee, ...G.cover(h.fair), ...G.cover(h.green, true)]) {
+        assert.ok(G.inside(...p)); assert.equal(used.get(String(p)) || h.name, h.name); used.set(String(p), h.name);
+      }
+      assert.equal(new Set(h.pins.map(String)).size, 4, h.name);
+      for (const p of h.pins) assert.equal(G.lieAt(t, ...mid(p)), 'green', h.name);
+    }
+    const climb = (h) => G.lift(t, ...mid(h.cup)) - G.lift(t, ...mid(h.tee));
+    assert.ok(climb(holes[5]) > 2 && climb(holes[6]) < -2);
+    assert.equal(G.lieAt(t, ...G.pointOn(holes[7], 0.65)), 'pond');
+    const target = G.aimAt(holes[7], mid(holes[7].tee), 14);
+    assert.equal(G.lieAt(t, ...target), 'fairway'); assert.ok(G.offHole(holes[7], ...target).t < 0.55);
+    const [x, y] = G.pointOn(holes[17], 0.5);
+    assert.equal(G.lieAt(t, x, y + 4), 'pond'); assert.equal(G.lieAt(t, x, y), 'fairway');
+    assert.equal(G.lieAt(t, x, t.wide - 0.1), 'pond', 'the sea continues to the edge of the map');
+  },
+  'the Pacific Open resumes and settles in June without touching the April record'() {
+    const s = G.fresh(409), A = G.PACIFIC;
+    s.month = 1; s.azalea = { year: 0, won: 1, rounds: [{ y: 0, who: 'You', total: 280, place: 1 }] };
+    assert.ok(A.shut(s)); s.sandbox = true; assert.equal(A.shut(s), ''); s.sandbox = false;
+    s.month = 3; assert.ok(G.todo(s).some((q) => q.act === 'tab:pacific'));
+    const t = A.course(s), e = A.enter(s, t), low = Array(18).fill(2);
+    A.endDay(e, low); A.startDay(t, e); A.keep(s, t, e, s.you, true);
+    const back = G.restore(JSON.stringify(s)), resumed = A.resume(back, A.course(back));
+    assert.deepEqual(resumed.winds, e.winds); assert.deepEqual(resumed.days, [low]);
+    G.endMonth(back); assert.equal(back.pacific.live, undefined); assert.equal(back.pacific.rounds[0].days.length, 4);
+    assert.deepEqual(back.azalea, s.azalea);
+    while (e.day < 3) { A.endDay(e, low); A.startDay(t, e); }
+    A.settle(s, e, 'You', low, s.you, true);
+    assert.ok(A.shut(s)); assert.equal(s.pacific.cup.i, s.you);
+    const [june, april] = G.champions(s); assert.equal(june.what, 'Pacific Open'); assert.equal(april.what, 'Azalea Invitational');
+    assert.deepEqual(G.cardOf(s, june).names, t.holes.map((h) => h.name));
+  },
+  'World Tour venues keep their own invitations, flags and four-round scorecards'() {
+    const s = G.fresh(413);
+    for (const [a, month, yards] of [[G.HERON, 2, 7352], [G.LINKS, 4, 6721], [G.PINES, 5, 6966]]) {
+      assert.ok(a.shut(s)); s.month = month;
+      assert.deepEqual(G.TOUR.filter((q) => q.open(s)), [a]);
+      const t = a.course(s), e = a.enter(s, t);
+      assert.ok(e.ok); assert.equal(t.holes.length, 18);
+      assert.equal(t.holes.reduce((n, h) => n + h.par, 0), 72);
+      assert.equal(t.holes.reduce((n, h) => n + h.yards, 0), yards);
+      for (const h of t.holes) {
+        assert.equal(new Set(h.pins.map(String)).size, 4, h.name);
+        for (const p of h.pins) assert.equal(G.lieAt(t, ...mid(p)), 'green', h.name);
+      }
+      const low = Array(18).fill(2);
+      while (e.day < 3) { a.endDay(e, low); a.startDay(t, e); }
+      a.settle(s, e, 'You', low, s.you, true);
+      assert.ok(a.shut(s)); assert.equal(s[a.site].cup.i, s.you);
+    }
+    const saved = G.restore(JSON.stringify(s)), wins = G.champions(saved);
+    assert.equal(wins.length, 3);
+    for (const q of wins) {
+      const card = G.cardOf(saved, q), a = G.TOUR.find((a) => a.month === q.m);
+      assert.deepEqual(card.names, a.HOLES.map((h) => h.name)); assert.deepEqual(card.days, [36, 36, 36, 36]);
+    }
+  },
+  'the island asks for a carry, not a roll through the lake'() {
+    const s = G.HERON.course(G.fresh(414)), h = s.holes[16], tee = mid(h.tee);
+    G.gauge(h);
+    for (let day = 0; day < 4; day++) {
+      G.HERON.pin(s, day);
+      const target = G.aimAt(h, tee, 14), angle = Math.atan2(target[1] - tee[1], target[0] - tee[0]), d = G.span(tee, target) + G.uphill(s, tee, target);
+      const club = G.pickClub(d, 'tee', 'fairway', 1), power = G.powerFor(G.CLUBS[club], d, 'tee', 'green', 1);
+      const full = G.strike(s, h, tee, angle, club, power);
+      assert.equal(G.lieAt(s, full.x, full.y), 'green'); assert.equal(G.strike(s, h, tee, angle, club, power * 0.75).end, 'water');
+    }
+  },
+  'double greens share the same breaks but keep distinct flags, and pine crowns fall away'() {
+    const t = G.LINKS.course(G.fresh(415));
+    for (let day = 0; day < 4; day++) {
+      G.LINKS.pin(t, day);
+      for (let i = 2; i <= 8; i++) {
+        const a = t.holes[i - 1], b = t.holes[17 - i], [x, y] = mid(a.cup), [u, v] = mid(b.cup);
+        assert.ok(G.span(a.cup, b.cup) >= 2);
+        for (let j = 0; j <= 10; j++) {
+          const p = [x + (u - x) * j / 10, y + (v - y) * j / 10];
+          assert.equal(G.lieAt(t, ...p), 'green'); assert.deepEqual(G.slope(a, t, ...p), G.slope(b, t, ...p));
+        }
+      }
+    }
+    const pines = G.PINES.course(G.fresh(416)), h = pines.holes[0], [x, y] = mid(h.green.at);
+    assert.ok(G.slope(h, pines, x - 1, y)[0] < 0 && G.slope(h, pines, x + 1, y)[0] > 0);
+    assert.ok(G.sky(t).soil > G.sky(pines).soil, 'the links run faster');
+  },
   'a trip to the range, a smaller field, leaves our land just as it was'() {
     const s = G.fresh(408), look = () => JSON.stringify([s.holes.map((h) => G.rate(s, h)), G.cover(s.holes[0].green, true), Array.from({ length: 200 }, (_, i) => { const q = G.soil(s, (i * 7.3) % 60, (i * 3.1) % 60); return [q.level, q.edge]; }), G.spots(s)]), before = look();
     const t = G.RANGE.field(s); assert.equal(t.wide, 36); assert.equal(t.grid.length, 1296); assert.equal(G.N, 60); const here = JSON.stringify(G.rate(t, t.holes[0])); G.fit(t); assert.equal(G.N, 36); t.rev++; assert.equal(JSON.stringify(G.rate(t, t.holes[0])), here, 'the same ratings read from home as from there'); G.soil(t, 30, 30); G.fit(s); s.rev++; assert.equal(look(), before);
@@ -617,7 +709,7 @@ const tests = {
   },
   'every season and site has colours for what grows in 3D'() {
     require('./look.js'); const plants = [...G.LEAFY].filter((k) => k !== 'bloom'); assert.ok(plants.length > 5);
-    for (const site of ['harbour', ...Object.keys(G.SITES)]) for (let month = 0; month < 12; month++) { const c = G.coatOf({ site, month }); for (const k of plants) assert.match(c.leaf[k] || '', /^#[0-9a-f]{6}$/, `${k}, ${site}, month ${month}`); for (const k of ['r1', 'r2', 'r3', 'fair', 'green']) assert.ok(c[k]?.every(Number.isFinite), `${k}, ${site}`); }
+    for (const site of [...Object.keys(G.SITES), ...G.TOUR.map((a) => a.site)]) for (let month = 0; month < 12; month++) { const c = G.coatOf({ site, month }); for (const k of plants) assert.match(c.leaf[k] || '', /^#[0-9a-f]{6}$/, `${k}, ${site}, month ${month}`); for (const k of ['r1', 'r2', 'r3', 'fair', 'green']) assert.ok(c[k]?.every(Number.isFinite), `${k}, ${site}`); }
     for (const cover of [0, 0.5, 1]) assert.ok(Object.values(G.moodOf(cover)).flat().every(Number.isFinite));
   },
   'the 3D stage steps aside where the browser cannot draw it'() {

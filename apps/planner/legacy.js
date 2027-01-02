@@ -36,7 +36,7 @@
   }
   /** The scorecard behind a photograph from champions(s), if it was kept. */
   function cardOf(s, q) {
-    if (q.tier === 4) { const r = s.azalea.rounds.find((z) => z.y * 12 + 1 === q.m && z.card), H = G.AZALEA.HOLES; return r ? { who: r.who, names: H.map((h) => h.name), nos: H.map((_, i) => i + 1), pars: H.map((h) => h.par), scores: r.card, foe: r.foe, extra: r.extra, days: r.days, at: decider(r.card, r.foe?.scores, r.extra, r.foe?.ahead || 0), ids: [] } : null; }
+    if (q.tier === 4) { const A = G.TOUR.find((a) => a.name === q.what), r = s[A.site].rounds.find((z) => z.y * 12 + A.month === q.m && z.card && z.total === q.total), H = A.HOLES; return r ? { who: r.who, names: H.map((h) => h.name), nos: H.map((_, i) => i + 1), pars: H.map((h) => h.par), scores: r.card, foe: r.foe, extra: r.extra, days: r.days, at: decider(r.card, r.foe?.scores, r.extra, r.foe?.ahead || 0), ids: [] } : null; }
     const c = G.CONTESTS.find((z) => z.name === q.what), r = c && s.cards.find((z) => z.m === q.m && z.c === c.id); return r ? { who: r.who, names: r.holes.map((n, i) => r.names?.[i] || `Hole ${n}`), nos: r.holes, pars: r.pars, scores: r.scores, foe: r.foe, extra: r.extra, at: decider(r.scores, r.foe?.scores, r.extra), ids: r.ids || [] } : null;
   }
 
@@ -57,11 +57,11 @@
   /** A rival we have beaten five times stops being only a rival. */
   function letters(s) { const q = RIVALS.find((z) => losses(s, z.name) >= 5 && !s.rivals[z.name].friend); if (!q) return []; s.rivals[q.name].friend = s.month + 1; s.hearts += 8; G.moment(s, `A letter from ${q.name}, beaten five times`, `letter${q.name}`); return [{ big: true, title: `A letter from ${q.name}`, text: `“${VOICE[q.name].letter}” It hangs in the bar · +8 hearts` }]; }
 
-  // ---- Champions, newest first, from our own cups, April and the festivals
+  // ---- Champions, newest first, from our own cups and visiting championships
   function champions(s) {
     const own = s.honours.filter((h) => h.ours).map((h) => ({ m: h.month, i: h.art ?? (named(h.who) < 0 ? s.you : named(h.who)), what: h.contest, total: h.total, tier: Math.min(3, Math.floor(G.CONTESTS.findIndex((c) => c.name === h.contest) / 2)) }));
-    const spring = (s.azalea?.rounds || []).filter((r) => r.place === 1).map((r) => ({ m: r.y * 12 + 1, i: r.art ?? (named(r.who) < 0 ? s.you : named(r.who)), what: G.AZALEA.EVENT.name, total: r.total, tier: 4 }));
-    return [...own, ...spring].filter((q) => GUESTS[q.i] && q.tier >= 0).sort((a, b) => b.m - a.m);
+    const tour = G.TOUR.flatMap((a) => (s[a.site]?.rounds || []).filter((r) => r.place === 1).map((r) => ({ m: r.y * 12 + a.month, i: r.art ?? (named(r.who) < 0 ? s.you : named(r.who)), what: a.name, total: r.total, tier: 4, cup: a.cup })));
+    return [...own, ...tour].filter((q) => GUESTS[q.i] && q.tier >= 0).sort((a, b) => b.m - a.m);
   }
 
   // ---- Rivals. One who loses to us goes away and practises; one who wins is satisfied.
@@ -118,7 +118,7 @@
 
   // ---- Statues of champions, out on the course
   const statues = (s) => Object.entries(s.bronze || {}).map(([k, i]) => [...k.split(',').map(Number), i]).filter(([x, y]) => G.inside(x, y) && s.grid[at(x, y)] === 'monument');
-  const statueCost = (s) => 4000 + 3000 * statues(s).length, medals = (s, i) => (s.guests[i].cups || 0) + (s.azalea?.rounds || []).filter((r) => r.place === 1 && (r.art ?? named(r.who)) === i).length;
+  const statueCost = (s) => 4000 + 3000 * statues(s).length, medals = (s, i) => (s.guests[i].cups || 0) + G.TOUR.flatMap((a) => s[a.site]?.rounds || []).filter((r) => r.place === 1 && (r.art ?? named(r.who)) === i).length;
   function statueOff(s, i) { if (statues(s).some((q) => q[2] === i)) return 'Already has a statue'; if (!medals(s, i)) return 'For golfers who have won a cup'; return !s.sandbox && s.money < statueCost(s) ? `Needs ${gold(statueCost(s))} G` : ''; }
   function raise(s, i, x, y) {
     const why = statueOff(s, i); if (why) return no(why); const k = G.kind(s, x, y); if (!G.inside(x, y) || !G.owned(s, x, y) || G.pinned(s, x, y) || G.building(k) || ['pond', 'bridge', 'green'].includes(k)) return no('Choose clear, dry land you own');
@@ -158,8 +158,12 @@
     give('Newcomer of the year', known.filter((i) => !was.kn[i] && s.guests[i].visits > 1).sort((a, b) => s.guests[b].joy - s.guests[a].joy), (i) => `${s.guests[i].visits} visits already`);
     const last = s.papers?.at(-1)?.hole, fine = [...s.holes].sort((a, b) => G.design(s, b).score - G.design(s, a).score), hole = fine.find((h) => h.id !== last) || fine[0];
     // The headline is the biggest thing that happened
-    const head = [], say = (n, title, sub, i, tier) => head.push({ n, title, sub, i, tier }), who = (c) => GUESTS[c.i].name, big = all.sort((a, b) => b.tier - a.tier)[0], first = (c) => !champions(s).some((z) => z.what === c.what && z.m < from), master = all.find((c) => c.what === 'Bellwick Masters'), april = all.find((c) => c.tier === 4), tied = fairs.filter((f) => f.duel).at(-1), stars = s.rank - was.rank;
+    const head = [], say = (n, title, sub, i, tier) => head.push({ n, title, sub, i, tier }), who = (c) => GUESTS[c.i].name, big = all.sort((a, b) => b.tier - a.tier)[0], first = (c) => !champions(s).some((z) => z.what === c.what && z.m < from), master = all.find((c) => c.what === 'Bellwick Masters'), april = all.find((c) => c.what === G.AZALEA.name), tied = fairs.filter((f) => f.duel).at(-1), stars = s.rank - was.rank;
     if (G.slam(s) >= G.CONTESTS.length && cups.length >= G.CONTESTS.length) say(99, 'The grand slam!', 'All seven cups in a single year', big.i, 3); if (s.rank >= 5 && stars > 0) say(95, 'Five stars for Bellwick', 'From one plain hole to the finest resort in the land', awards[0]?.[1], 2); if (master) say(first(master) ? 93 : 70, `${who(master)} keeps the Masters at home`, `${master.total} strokes over all eighteen`, master.i, 3);
+    for (const a of G.TOUR) {
+      const win = all.find((c) => c.what === a.name);
+      if (win && win !== april) say(first(win) ? 88 : 66, `${who(win)} wins the ${a.name}`, `${win.total} strokes at ${a.venue}`, win.i, win.cup);
+    }
     if (april) say(first(april) ? 88 : 66, first(april) ? `${who(april)} conquers Azalea Hollow` : `${who(april)} does it again in April`, `${april.days ? "Four rounds" : "A round"}, ${april.total} strokes among the pines`, april.i, 4); if (s.place === 1) say(85, 'First in the land', 'Royal Fernhill must settle for second', awards[0]?.[1], 2); if (stars > 0 && s.rank < 5) say(60 + s.rank * 4, `${['', 'A first star', 'A second star', 'A third star', 'A fourth star'][s.rank]} for Bellwick`, `The club is now a ${G.TITLES[s.rank].toLowerCase()}`, awards[0]?.[1], 1);
     if (big && big.tier < 4 && big !== master) say(first(big) ? 58 + big.tier * 6 : 40 + big.tier * 4, first(big) ? `${who(big)} brings home the ${big.what}` : `${who(big)} holds on to the ${big.what}`, first(big) ? 'It has never been to Bellwick before' : 'The cabinet stays full', big.i, big.tier);
     if (tied) say(38, `${GUESTS[tied.win].name} wins it the hard way`, tied.say, tied.win, 1); if (s.holes.length > was.holes) say(30 + s.holes.length - was.holes, s.holes.length >= 18 && was.holes < 18 ? 'Eighteen holes at last' : 'The diggers never stopped', `${s.holes.length - was.holes} new hole${s.holes.length - was.holes > 1 ? 's' : ''} in a year`, awards[0]?.[1]); if (spring && !april) say(28, `${spring.who === 'You' ? 'Our player' : spring.who} goes close in April`, `${nth(spring.place)} at Azalea Hollow, behind ${spring.champ}`, spring.art ?? Math.max(0, named(spring.who)));
