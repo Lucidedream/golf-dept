@@ -287,6 +287,9 @@ async function check([name, w, h, insets, inApp]) {
     ok('May invites us to Heron Marsh', await run("document.querySelector('#box').open && document.querySelector('#box').innerText.includes('Heron Marsh')"));
     await press('=Maybe later');
     await run("for (const q of G.CONTESTS) { App.act('enter:' + q.id); if (App.play) break; }"); await sleep(1200); ok('a contest starts', await run('!!App.play?.entry'));
+    const extra = await run(`(async () => { const gl = document.querySelector('#stage').getContext('webgl2'), deck = App.deck, draw = deck.draw, out = {}, wait = (n) => new Promise((r) => { const f = () => (n-- ? requestAnimationFrame(f) : r()); f(); }), look = () => { const b = new Uint8Array(4 * 400), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight; let n = 0, sum = 0; for (const y of [0.15, 0.4, 0.7, 0.9]) { gl.readPixels(Math.floor(w / 2) - 50, Math.floor(h * y), 100, 1, gl.RGBA, gl.UNSIGNED_BYTE, b); for (let i = 0; i < 400; i++) { sum += b[i]; n++; } } return sum / n; };
+      try { for (const rich of [true, false]) { let seen = 0; deck.draw = (s, e, dt) => { draw(s, { ...e, rich, time: 5 }, 1 / 60); seen = look(); }; await wait(4); out[rich ? 'on' : 'off'] = [Math.round(seen), ...deck.view.extras]; } } finally { deck.draw = draw; } out.error = gl.getError(); return out; })()`);
+    ok('reflections and glow can be drawn here, and turning them off keeps the same picture', extra.error === 0 && extra.on[2] === extra.on[1] > 0 && extra.off[2] === false && extra.on[0] > 30 && Math.abs(extra.on[0] - extra.off[0]) < 14, JSON.stringify(extra));
     // A real shot with every camera cut, and the result where it covers nothing
     const cutsSeen = await run(`(async () => {
       const deck = App.deck, draw = deck.draw, p = App.play, seen = [], over = []; let lost = 0;

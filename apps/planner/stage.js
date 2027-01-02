@@ -105,7 +105,8 @@
   function flood(s, N, lift) {
     const wet = (x, y) => x >= 0 && y >= 0 && x < N && y < N && (s.grid[G.at(x, y)] === 'pond' || s.grid[G.at(x, y)] === 'bridge'), low = new Float32Array(N * N).fill(NaN);
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { if (!wet(x, y) || !Number.isNaN(low[y * N + x])) continue; const all = [[x, y]]; low[y * N + x] = 0; let least = 1e9; for (const [a, b] of all) { for (const [u, v] of [[0.5, 0.5], [0, 0], [1, 0], [0, 1], [1, 1]]) least = Math.min(least, lift(a + u, b + v)); for (const [u, v] of [[a + 1, b], [a - 1, b], [a, b + 1], [a, b - 1]]) if (wet(u, v) && Number.isNaN(low[v * N + u])) { low[v * N + u] = 0; all.push([u, v]); } } for (const [a, b] of all) low[b * N + a] = least; }
-    return (x, y, land) => { let best = NaN, near = 9; for (let b = Math.floor(y) - 1; b <= y + 1; b++) for (let a = Math.floor(x) - 1; a <= x + 1; a++) { if (a < 0 || b < 0 || a >= N || b >= N || Number.isNaN(low[b * N + a])) continue; const d = Math.hypot(a + 0.5 - x, b + 0.5 - y); if (d < near) { near = d; best = low[b * N + a]; } } return Math.max(Number.isNaN(best) ? land : best, land - 0.16) - WATER_DROP; };
+    const ponds = new Map(); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const k = low[y * N + x]; if (Number.isNaN(k)) continue; const id = k.toFixed(3); if (!ponds.has(id)) ponds.set(id, { level: k - WATER_DROP, at: [] }); ponds.get(id).at.push([x + 0.5, y + 0.5]); }
+    return Object.assign((x, y, land) => { let best = NaN, near = 9; for (let b = Math.floor(y) - 1; b <= y + 1; b++) for (let a = Math.floor(x) - 1; a <= x + 1; a++) { if (a < 0 || b < 0 || a >= N || b >= N || Number.isNaN(low[b * N + a])) continue; const d = Math.hypot(a + 0.5 - x, b + 0.5 - y); if (d < near) { near = d; best = low[b * N + a]; } } return Math.max(Number.isNaN(best) ? land : best, land - 0.16) - WATER_DROP; }, { ponds: [...ponds.values()] });
   }
 
   /** Sets the stage on a canvas. Returns null where the browser can't draw in 3D. */
@@ -113,7 +114,7 @@
     const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, stencil: true, powerPreference: 'high-performance' }); if (!gl) return null;
     const SLOTS = ['pos', 'dir', 'col', 'put', 'dye'];
     const program = (v, f) => { const p = gl.createProgram(); for (const [t, src] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const q = gl.createShader(t); gl.shaderSource(q, src); gl.compileShader(q); if (!gl.getShaderParameter(q, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(q)); gl.attachShader(p, q); } SLOTS.forEach((n, i) => gl.bindAttribLocation(p, i, n)); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p)); const at = {}; for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const n = gl.getActiveUniform(p, i).name; at[n] = gl.getUniformLocation(p, n); } return { p, at }; };
-    const look3 = G.look(gl), flat = program(FLAT_V, FLAT_F), wipe = program(SKY_V, WIPE_F); let now = null, pass = null; // now: the program that solids go through, for the picture or for a shadow
+    const look3 = G.look(gl), last = G.finish?.(gl, look3), blank = look3.tex(1, 1, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)), flat = program(FLAT_V, FLAT_F), wipe = program(SKY_V, WIPE_F); let now = null, pass = null; // now: the program that solids go through, for the picture or for a shadow
     const buffer = (data, kind = gl.ARRAY_BUFFER, use = gl.STATIC_DRAW) => { const b = gl.createBuffer(); gl.bindBuffer(kind, b); gl.bufferData(kind, data, use); return b; }, wire = (slot, n, stride, off, each = 0) => { gl.enableVertexAttribArray(slot); gl.vertexAttribPointer(slot, n, gl.FLOAT, false, stride * 4, off * 4); gl.vertexAttribDivisor(slot, each); };
     const ready = new Map(); // shapes already sent to the graphics card, with room for their copies
     function model(id, make) { if (ready.has(id)) return ready.get(id); const v = new Float32Array(make().v), vao = gl.createVertexArray(); gl.bindVertexArray(vao); buffer(v); wire(0, 3, 10, 0); wire(1, 3, 10, 3); wire(2, 4, 10, 6); const copies = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, copies); wire(3, 4, 8, 0, 1); wire(4, 4, 8, 4, 1); gl.bindVertexArray(null); const m = { vao, copies, n: v.length / 10 }; ready.set(id, m); return m; }
@@ -153,7 +154,7 @@
       for (let j = 0, p = 0; j < h - 1; j++) for (let i = 0; i < w - 1; i++) { const q = j * w + i; ix.set([q, q + w, q + 1, q + 1, q + w, q + w + 1], p); p += 6; }
       const old = built, vao = old?.vao || gl.createVertexArray(); gl.bindVertexArray(vao); if (old) { gl.deleteBuffer(old.vb); gl.deleteBuffer(old.ib); } const vb = buffer(v); wire(0, 3, 6, 0); wire(1, 3, 6, 3); const ib = buffer(ix, gl.ELEMENT_ARRAY_BUFFER); gl.bindVertexArray(null);
       const ground = (x, y) => { const a = clamp((x - x0) * GRID, 0, w - 1.001), b = clamp((y - y0) * GRID, 0, h - 1.001), i = Math.floor(a), j = Math.floor(b), f = a - i, g = b - j, q = j * w + i; return f + g < 1 ? z[q] + (z[q + 1] - z[q]) * f + (z[q + w] - z[q]) * g : z[q + w + 1] + (z[q + w] - z[q + w + 1]) * (1 - f) + (z[q + 1] - z[q + w + 1]) * (1 - g); };
-      if (old?.sheet) { gl.deleteBuffer(old.sheet.vb); gl.deleteVertexArray(old.sheet.vao); } built = { s, rev: s.rev, sheet: null, cups: String(s.holes.map((h) => h.cup)), month: s.month, N, W, H, turf: sheet(A, old?.turf), more: sheet(B, old?.more), bed: sheet(deep, old?.bed), A, B, vao, vb, ib, n: ix.length, put, ground, C, coat, plan: null, hill: look3.hills(z, w, h, old?.hill), lay: [x0, y0, GRID, 0], box: [x0, y0, N + edge, N + edge], dark: null };
+      if (old?.sheet) { gl.deleteBuffer(old.sheet.vb); gl.deleteVertexArray(old.sheet.vao); } built = { s, rev: s.rev, sheet: null, cups: String(s.holes.map((h) => h.cup)), month: s.month, N, W, H, turf: sheet(A, old?.turf), more: sheet(B, old?.more), bed: sheet(deep, old?.bed), A, B, vao, vb, ib, n: ix.length, put, ground, C, coat, plan: null, ponds: s.coast ? [] : level.ponds, hill: look3.hills(z, w, h, old?.hill), lay: [x0, y0, GRID, 0], box: [x0, y0, N + edge, N + edge], dark: null };
     }
     const fresh = (s) => { if (!built || built.s !== s || built.rev !== s.rev || Math.floor(built.month / 3) !== Math.floor(s.month / 3) || built.N !== G.N || built.cups !== String(s.holes.map((h) => h.cup))) build(s); return built; };
     /** The green you're on, coloured by height with a grid laid over it. Kept until the course changes. */
@@ -247,7 +248,7 @@
     }
     const ring = (x, y, r, ground, up, n = 40) => Array.from({ length: n }, (_, i) => { const a = i / n * TAU, p = x + Math.cos(a) * r, q = y + Math.sin(a) * r; return [p, ground(p, q) + up, q]; });
     function disc(x, y, r, k, ground, up, n = 20, soft = false) { const e = ring(x, y, r, ground, up, n), c = [x, ground(x, y) + up, y]; e.forEach((p, i) => { const q = e[(i + 1) % n]; if (!soft) return tri(c, q, p, k); flatList.push(...c, ...k, ...q, k[0], k[1], k[2], 0, ...p, k[0], k[1], k[2], 0); }); }
-    function flush(p) { if (!flatList.length) return; const v = new Float32Array(flatList); gl.useProgram(flat.p); gl.uniformMatrix4fv(flat.at.cam, false, sight); gl.bindVertexArray(flatVao); gl.bindBuffer(gl.ARRAY_BUFFER, flatBuf); gl.bufferData(gl.ARRAY_BUFFER, v, gl.DYNAMIC_DRAW); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.drawArrays(gl.TRIANGLES, 0, v.length / 7); gl.depthMask(true); gl.disable(gl.BLEND); flatList = []; }
+    function flush(bright) { if (!flatList.length) return; const v = new Float32Array(flatList); gl.useProgram(flat.p); gl.uniformMatrix4fv(flat.at.cam, false, sight); gl.bindVertexArray(flatVao); gl.bindBuffer(gl.ARRAY_BUFFER, flatBuf); gl.bufferData(gl.ARRAY_BUFFER, v, gl.DYNAMIC_DRAW); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, bright ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.drawArrays(gl.TRIANGLES, 0, v.length / 7); gl.depthMask(true); gl.disable(gl.BLEND); flatList = []; }
 
     /** Cuts the hole into the green: a way through the grass, then the walls and the floor below it. */
     function pit([x, y], R, D, ground, up) {
@@ -286,13 +287,24 @@
     function golfer(name, p, K, front, aimed, mood, time, club = 0, how = {}) {
       const F = G.figure, size = K * F.size(name), from = Math.hypot(...sub(view.eye, p)), far = !how.feet && from > K * 5, putting = aimed && club === G.PUTTER && how.putt !== null;
       const pose = F.pose({ who: name, far, clock: time + (how.feet ? 0 : p[0] * 3.1 + p[2] * 1.7), club, putt: putting ? how.putt : null, swing: how.swing, mood: aimed ? '' : mood || 'wait', ballY: aimed ? clamp((how.ballY || 0) / size, -0.35, 0.35) : 0, r: (how.r || K * 0.042) / size, feet: how.feet?.map((y) => clamp(y / size, -0.3, 0.3)) });
-      const draw = () => look3.figure(name, far, pass, pose, club, p, aimed ? [-aimed[2], 0, aimed[0]] : front, size); if (putting && pass[0] === 'figure') translucentGolfer(draw); else draw(); now = look3.use(pass[0] === 'figure' ? 'solid' : 'solidDark', ...pass.slice(1));
+      const draw = () => look3.figure(name, far, pass, pose, club, p, aimed ? [-aimed[2], 0, aimed[0]] : front, size); if (putting && pass[0] === 'figure') translucentGolfer(draw); else draw(); now = look3.use(pass[0] === 'figure' ? 'solid' : 'solidDark', ...pass.slice(1)); if (how.feet && aimed) view.club = add(add([p[0], p[1] + pose.tip[1] * size, p[2]], [-aimed[2], 0, aimed[0]], pose.tip[0] * size), [aimed[0], 0, aimed[2]], pose.tip[2] * size);
+    }
+    /** Flashes of light: the path of the club, the strike, and where the ball comes down. */
+    const swish = []; function lights(e, K, ground, time) {
+      const at = e.at, from = e.from, flash = (p, r, k, points = 0) => { const n = points ? points * 2 : 20; for (let i = 0; i < n; i++) { const P = (j) => { const a = (j / n) * TAU + 0.4, q = points && j % 2 ? r * 0.22 : r; return p.map((v, m) => v + (view.r[m] * Math.cos(a) + view.u[m] * Math.sin(a)) * q); }; flatList.push(...p, ...k, ...P(i), k[0], k[1], k[2], 0, ...P(i + 1), k[0], k[1], k[2], 0); } };
+      const hoop = ([x, y], r, w, k) => { const a = ring(x, y, Math.max(0.001, r - w), ground, K * 0.03), b = ring(x, y, r, ground, K * 0.03), c = ring(x, y, r + w, ground, K * 0.03), o = [k[0], k[1], k[2], 0]; for (let i = 0; i < a.length; i++) { const j = (i + 1) % a.length; for (const q of [a, c]) flatList.push(...q[i], ...o, ...b[i], ...k, ...q[j], ...o, ...q[j], ...o, ...b[i], ...k, ...b[j], ...k); } };
+      if (e.shot && !e.putt && view.club && at > -7 && at < 9) { swish.push([time, view.club]); while (swish.length && time - swish[0][0] > 0.11) swish.shift(); if (swish.length > 2 && (e.full?.down > 0.45 || at >= 0)) { const pts = [], N2 = swish.length - 1; for (let i = 0; i < N2; i++) { const [a, b, c, d] = [-1, 0, 1, 2].map((k) => swish[clamp(i + k, 0, N2)][1]); for (let t = 0; t < 1; t += 0.25) pts.push(b.map((v, m) => 0.5 * (2 * v + (c[m] - a[m]) * t + (2 * a[m] - 5 * v + 4 * c[m] - d[m]) * t * t + (3 * v - a[m] - 3 * c[m] + d[m]) * t * t * t))); } ribbon(pts, K * 0.16, [1, 0.97, 0.8, 0.42 * clamp(1.5 - at / 6, 0, 1)]); } } else swish.length = 0;
+      if (e.shot && !e.putt && at >= 0 && at < 10) { const k = at / 10, p = [from[0], ground(...from) + K * 0.04, from[1]]; flash(p, K * (0.1 + k * 0.45), [1, 0.86, 0.7, (1 - k) ** 1.5], 8); flash(p, K * (0.16 + k * 0.26), [1, 0.8, 0.4, (1 - k) * 0.6]); hoop(from, K * (0.1 + k * 0.6), K * 0.06, [1, 0.9, 0.85, (1 - k) * 0.5]); }
+      if (e.shot && !e.putt) { const d = e.shot.events.find(([, what]) => what === 'land'), t = d ? (at - d[0]) / 17 : -1; if (t > 0 && t < 1) { const p = e.shot.path[Math.min(d[0], e.shot.path.length - 1)]; hoop(p, K * (0.15 + t * 0.9), K * 0.1, [1, 1, 0.78, (1 - t) * 0.7]); } }
+      if (flatList.length) flush(true);
     }
 
     // ---- One frame
+    // extras: 2 for everything in finish.js, 1 without the mirror, 0 for none. A device that couldn't keep up starts lower for the next week
+    const KEY = 'bellwick-planner-extras', remember = (n) => { try { localStorage.setItem(KEY, `${n} ${Date.now()}`); } catch { /* private browsing */ } }, remembered = () => { try { const [n, t] = (localStorage.getItem(KEY) || '').split(' ').map(Number); return t && Date.now() - t < 6048e5 ? clamp(n, 0, 2) : 2; } catch { return 2; } };
     /** Keeps the picture smooth: when frames have been slow for a while, it's drawn a little smaller and with less grass. */
-    let slow = 0, seenFor = 0, step = 0; const glad = new Map(); // when each onlooker last cheered, so that nobody drops their arms between two cheers
-    const pace = (dt) => { seenFor += dt; if (seenFor > 3) { slow = dt > 1 / 42 ? slow + dt : Math.max(0, slow - dt * 2); if (slow > 1.5 && step < 3) { step++; slow = 0; look3.slower([1, 0.7, 0.45, 0.25][step]); } } return [1, 0.85, 0.72, 0.6][step]; };
+    let slow = 0, seenFor = 0, step = 0, extras = last ? remembered() : 0; const glad = new Map(); // when each onlooker last cheered, so that nobody drops their arms between two cheers
+    const pace = (dt) => { seenFor += dt; if (seenFor > 3) { slow = dt > 1 / 42 ? slow + dt : Math.max(0, slow - dt * 2); if (slow > 1.5 && extras > 0) { extras--; slow = 0; remember(extras); } else if (slow > 1.5 && step < 3) { step++; slow = 0; look3.slower([1, 0.7, 0.45, 0.25][step]); } } return [1, 0.85, 0.72, 0.6][step]; };
     /** e: everything about this moment of play. See `solidScene` in app.js. */
     function draw(s, e, dt) {
       const b = fresh(s), dpr = Math.min(devicePixelRatio || 1, 2) * pace(dt); size = [innerWidth, innerHeight]; const w = Math.round(size[0] * dpr), h = Math.round(size[1] * dpr); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
@@ -302,7 +314,7 @@
       let wading = null; const feet = e.player ? [-1, 1].map((i) => { const q = K * G.figure.size(e.player), x = stance[0] + (Math.cos(e.angle) * 0.205 * i - Math.sin(e.angle) * 0.1) * q, y = stance[2] + (Math.sin(e.angle) * 0.205 * i + Math.cos(e.angle) * 0.1) * q, wet = G.lieAt(s, x, y) === 'pond'; if (wet) wading = [x, y]; return ground(x, y) - (wet ? K * 0.07 : 0); }) : [0, 0]; if (e.player) stance[1] = (feet[0] + feet[1]) / 2;
       const grip = { putt: e.putt ? e.swing : null, swing: e.full, ballY: ground(fx, fy) - stance[1], r: K * CUP.ball, feet: feet.map((y) => y - stance[1]) };
       const hit = e.shot?.events.find(([, what]) => what === 'water'), splash = hit && e.at >= hit[0] ? { f: hit[0], p: e.shot.path[Math.min(hit[0], e.shot.path.length - 1)] } : null, under = !!splash;
-      const light = { ...G.moodOf(e.cover), ...b.coat, leaf: undefined, time, sun, eye: view.eye, cam: sight, ahead: [ax, az], mow: [ax, az], skyPic, grain: look3.grainT, leafPic: look3.leafPic, turf: b.turf, more: b.more, bed: b.bed, rain: e.cover > 0.8 ? 1 : 0, ring: splash ? [splash.p[0], splash.p[1], (e.at - splash.f) / 30, 1] : wading ? [...wading, 0.15 + (time * 0.55) % 1.3, 1] : [0, 0, 0, 0], hill: b.hill, lay: b.lay, area: [b.N, b.N + STRIP, STRIP], shore: s.away ? 0 : 1, wind: 0.5 + Math.min(1.5, Math.hypot(...(e.wind || [0, 0])) * 0.12), ball: [ball[0], ball[1], K * 0.5], right: view.r, top: view.u, sh0: look3.wide.t, sh1: look3.near.t, ways: look3.ways };
+      const light = { ...G.moodOf(e.cover), ...b.coat, leaf: undefined, time, sun, eye: view.eye, cam: sight, ahead: [ax, az], mow: [ax, az], skyPic, grain: look3.grainT, leafPic: look3.leafPic, turf: b.turf, more: b.more, bed: b.bed, rain: e.cover > 0.8 ? 1 : 0, ring: splash ? [splash.p[0], splash.p[1], (e.at - splash.f) / 30, 1] : wading ? [...wading, 0.15 + (time * 0.55) % 1.3, 1] : [0, 0, 0, 0], hill: b.hill, lay: b.lay, area: [b.N, b.N + STRIP, STRIP], shore: s.away ? 0 : 1, wind: 0.5 + Math.min(1.5, Math.hypot(...(e.wind || [0, 0])) * 0.12), ball: [ball[0], ball[1], K * 0.5], right: view.r, top: view.u, mirror: blank, pane: [0, 0, w, h], sh0: look3.wide.t, sh1: look3.near.t, ways: look3.ways };
       // The player, and everyone watching. near: only those close to this place, for its shadows
       const T = [Math.cos(e.angle), 0, Math.sin(e.angle)], turned = e.angle + Math.PI / 2 + 1.2, player = () => { if (e.player && e.eyes?.at !== 'ball') golfer(e.player, stance, K, [Math.cos(turned), 0, Math.sin(turned)], e.mood ? null : T, e.mood, time, e.club, grip); };
       for (const q of e.people) if (q.mood === 'cheer') glad.set(q.art, time);
@@ -314,8 +326,18 @@
       const gaze = view.cut?.hard ? view.cut.about : e.eyes?.at === 'green' ? [cup[0], cup[1]] : e.eyes ? [ex + F[0] * 1.4, ez + F[2] * 1.4] : e.ball ? ball : [fx + F[0] * 0.7, fy + F[2] * 0.7], reach = e.ball && !e.putt ? 3.2 : 2.3, mid3 = [gaze[0], ground(gaze[0], gaze[1]), gaze[1]], close3 = look3.fromSun(sun, mid3, reach, 20, look3.near.n); light.sv0 = b.dark.tex; light.sv1 = close3.tex;
       look3.shading(look3.near, () => casts(close3, mid3, reach + 2.2, undefined, () => { people(mid3, reach + 1); player(); }));
 
+      const rich = e.rich === false ? 0 : extras, pond = rich > 1 && G.pondIn(b.ponds, view.eye, F, view.t * view.wide), sky = { fwd: add(view.f, view.u, -view.t * view.up), right: view.r.map((n) => n * view.t * view.wide), top: view.u.map((n) => n * view.t) };
+      if (pond) { // the far bank, trees, buildings and golfers, upside down
+        const turn = ([x, y, z]) => [x, -y, z], over = { cam: G.mirrored(sight, pond.level), eye: [ex, 2 * pond.level - view.eye[1], ez], right: turn(view.r), top: turn(view.u) }, both = [light, over];
+        light.mirror = last.mirror(w, h, () => {
+          gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); look3.dome(both, { fwd: turn(sky.fwd), right: turn(sky.right), top: turn(sky.top) }); look3.use('land', ...both); gl.bindVertexArray(b.vao); gl.drawElements(gl.TRIANGLES, b.n, gl.UNSIGNED_INT, 0); look3.distance(s.site || site, b.box, [0, 0, 0], both, true);
+          for (const [id, list] of Object.entries(b.put)) { if (id === 'bloom') continue; const tree = TREES.has(id), seen = list.filter((q) => { const x = q.x - ex, z = q.z - ez, d = (x * F[0] + z * F[2]) / flatF; return d > -1 && x * x + z * z < (tree ? 1600 : id === 'club' ? 9999 : 300) && Math.abs(x * F[2] - z * F[0]) / flatF < (d + 1) * view.t * view.wide * 1.2 + 1.2; }); if (!seen.length) continue; now = look3.use('solid', ...both); copies(model(id, MODELS[id] || ANY), tree ? seen.filter((q) => Math.hypot(q.x - ex, q.z - ez) < 20) : seen, EYE4, tree ? 1 : 0); if (G.LEAFY.has(id)) look3.leaves('leaf', id, seen, view.eye, both, look3.small ? 2 : 1); }
+          pass = ['figure', ...both]; if (e.people.length < 9) people(); player();
+        }); light.pane = [pond.level, 1, w, h];
+      }
+      const own = rich > 0 && last.begin(w, h); view.extras = [extras, !!own, !!pond];
       gl.viewport(0, 0, w, h); gl.clearColor(0.6, 0.75, 0.9, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
-      look3.dome([light], { fwd: add(view.f, view.u, -view.t * view.up), right: view.r.map((n) => n * view.t * view.wide), top: view.u.map((n) => n * view.t) });
+      look3.dome([light], sky);
       if (s.coast) light.shore = -1;
       look3.use('land', light); gl.bindVertexArray(b.vao); gl.drawElements(gl.TRIANGLES, b.n, gl.UNSIGNED_INT, 0);
       // Keep the distant sea just below the playable water so it cannot hide the surf or splash rings.
@@ -363,8 +385,8 @@
         }
         flush();
       }
-      player();
-      gl.bindVertexArray(null);
+      player(); lights(e, K, ground, time); gl.bindVertexArray(null);
+      if (own) { const c = view.cut?.hard && view.cut; last.end({ range: [0.02, 420], focus: c ? Math.hypot(c.about[0] - view.eye[0], ground(...c.about) + K * 0.5 - view.eye[1], c.about[1] - view.eye[2]) : 1, blur: c ? { strike: 9, face: 11, green: 5 }[c.id] * h / 900 : 0 }); }
     }
 
     /** The hole from above, turned so that play runs up the picture. Returns how to read a point on it. */
