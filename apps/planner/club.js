@@ -52,10 +52,11 @@
   function holdFair(s, n) { const why = fairOff(s, n), f = FAIRS[n]; if (why) return no(why); G.spend(s, 'events', fairCost(s)); if (!s.sandbox) s.hearts -= FAIR_HEARTS; s.fairs[f.id] = year(s); s.fair = { n, m: s.month }; for (const i of crowd(s, n)) { const g = s.guests[i]; g.joy = Math.min(100, g.joy + 10); g.away = Math.min(g.away, 1 + G.random(s) * 6); } return { ok: true, fair: f }; }
   /** The last day of a festival: its own little competition, over the holes that group likes best. */
   // A playoff is kept shot by shot, so it can be watched: every fourth point of each ball's flight, rounded, and the rest filled in when it's shown
-  const KEEP4 = 4, trim = (n, k) => Math.round(n * k) / k, pack = (q) => ({ c: q.club, s: q.shape || 0, m: trim(q.miss || 0, 100), e: q.end, x: q.x, y: q.y, ev: q.events, n: q.path.length, p: q.path.filter((_, i) => i % KEEP4 === 0 || i === q.path.length - 1).flatMap(([x, y, z]) => [trim(x, 1000), trim(y, 1000), trim(z, 100)]) });
+  const KEEP4 = 4, trim = (n, k) => Math.round(n * k) / k, OLD = [0, 1, 2, 2, 2, 3, 3, 4], pack = (q) => ({ c: 10 + q.club, s: q.shape || 0, m: trim(q.miss || 0, 100), e: q.end, x: q.x, y: q.y, ev: q.events, n: q.path.length, p: q.path.filter((_, i) => i % KEEP4 === 0 || i === q.path.length - 1).flatMap(([x, y, z]) => [trim(x, 1000), trim(y, 1000), trim(z, 100)]) });
   function unpack(q) {
     const last = q.p.length / 3 - 1, point = (i) => q.p.slice(i * 3, i * 3 + 3), path = Array.from({ length: q.n }, (_, i) => { const k = Math.min(last - 1, Math.floor(i / KEEP4)); if (last < 1) return point(0); const a = k * KEEP4, b = Math.min(q.n - 1, a + KEEP4), t = b > a ? Math.min(1, (i - a) / (b - a)) : 1, u = point(k), v = point(k + 1); return u.map((n, j) => n + (v[j] - n) * t); });
-    return { club: q.c, shape: q.s, miss: q.m, end: q.e, x: q.x, y: q.y, events: q.ev, path };
+    return { club: q.c >= 10 ? q.c - 10 : OLD[q.c], // shots kept before there were five clubs use the old numbers
+       shape: q.s, miss: q.m, end: q.e, x: q.x, y: q.y, events: q.ev, path };
   }
   const where = (h) => [h.tee, h.bend || 0, h.bend2 || 0, h.cup].join('|');
   /** The hole of the last playoff, if it still lies where it was played. */
