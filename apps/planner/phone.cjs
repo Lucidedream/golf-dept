@@ -1,0 +1,78 @@
+/* Plays the game with real touches at iPhone sizes, in Edge or Chrome without a window. Run before every push: node phone.cjs
+   Add part of a name to run fewer: node phone.cjs upright. Pictures go to the folder named in PICTURES. It needs Node 22.
+   It can't stand in for Safari or for a real phone, only catch what breaks everywhere. */
+const { spawn } = require('node:child_process'), fs = require('node:fs'), os = require('node:os'), path = require('node:path'), { pathToFileURL } = require('node:url');
+const PHONES = [ // name, width, height, [top, right, bottom, left] kept clear, inside the iOS app?
+  ['app upright', 393, 852, [59, 0, 34, 0], true], ['app sideways', 852, 393, [0, 59, 21, 59], true], ['small upright', 375, 667, [0, 0, 0, 0], false], ['small sideways', 667, 375, [0, 0, 0, 0], false],
+];
+const BROWSER = [process.env.BROWSER_PATH, 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge', '/usr/bin/google-chrome', '/usr/bin/chromium'].find((p) => p && fs.existsSync(p));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function open(w, h, [top, right, bottom, left]) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bellwick-')), env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE;
+  const app = spawn(BROWSER, ['--headless=new', '--remote-debugging-port=0', '--no-first-run', '--mute-audio', `--user-data-dir=${dir}`, `--window-size=${w},${h}`, 'about:blank'], { env, stdio: 'ignore' }), file = path.join(dir, 'DevToolsActivePort');
+  for (let i = 0; i < 150 && !(fs.existsSync(file) && fs.readFileSync(file, 'utf8').includes('\n')); i++) await sleep(100);
+  const list = await (await fetch(`http://127.0.0.1:${fs.readFileSync(file, 'utf8').split('\n')[0]}/json`)).json(), ws = new WebSocket(list.find((t) => t.type === 'page').webSocketDebuggerUrl); await new Promise((r) => { ws.onopen = r; });
+  let id = 0; const wait = {}, errors = [], outside = [];
+  ws.onmessage = (e) => { const m = JSON.parse(e.data), p = m.params; if (m.id) { wait[m.id](m); delete wait[m.id]; } else if (m.method === 'Runtime.exceptionThrown') errors.push(p.exceptionDetails.exception?.description || p.exceptionDetails.text); else if (m.method === 'Network.requestWillBeSent' && !/^(file|data|blob|about):/.test(p.request.url)) outside.push(p.request.url); };
+  const send = (method, params = {}) => new Promise((r) => { wait[++id] = r; ws.send(JSON.stringify({ id, method, params })); });
+  const run = async (expression) => { const r = (await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })).result; if (r.exceptionDetails) throw Error(`${expression.slice(0, 90)}: ${r.exceptionDetails.exception?.description}`); return r.result.value; };
+  for (const d of ['Runtime', 'Page', 'Network']) await send(`${d}.enable`);
+  await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true }); await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }); await send('Emulation.setSafeAreaInsetsOverride', { insets: { top, right, bottom, left } });
+  await send('Page.navigate', { url: pathToFileURL(path.join(__dirname, 'index.html')).href }); for (let i = 0; i < 100 && !(await run('document.readyState === "complete" && !!globalThis.App').catch(() => false)); i++) await sleep(100); await sleep(500);
+  const touch = (type, ...points) => send('Input.dispatchTouchEvent', { type: `touch${type}`, touchPoints: points.map(([x, y], n) => ({ x, y, id: n })) }), tap = async (x, y) => { await touch('Start', [x, y]); await touch('End'); await sleep(120); };
+  const press = async (q) => { const p = await run(`(() => { const e = ${q.startsWith('=') ? `[...document.querySelectorAll('button')].find((b) => b.offsetParent && b.textContent.trim().startsWith(${JSON.stringify(q.slice(1))}))` : `document.querySelector('${q}')`}; if (!e) return null; e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`); if (!p) throw Error(`no ${q}`); await tap(...p); await sleep(150); };
+  return { run, touch, tap, press, errors, outside, picture: async (name) => { if (!process.env.PICTURES) return; fs.mkdirSync(process.env.PICTURES, { recursive: true }); fs.writeFileSync(path.join(process.env.PICTURES, `${name}.png`), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64')); }, close: async () => { await send('Browser.close'); app.kill(); await sleep(300); try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* the browser is still letting go of it */ } } };
+}
+
+/** Anything on screen that covers something else, or sits where the phone or the app keeps its own things. */
+const CROWDED = (within, insets, app) => `(() => { const [t, r, b, l] = ${JSON.stringify(insets)}, list = [...document.querySelectorAll('${within}')].filter((e) => { const c = getComputedStyle(e), q = e.getBoundingClientRect(); return q.width && c.visibility !== 'hidden' && +c.opacity > 0.1 && !['tags', 'cheer', 'play', 'news', 'tip', 'what'].includes(e.id); }).map((e) => [e.id || e.className, e.getBoundingClientRect()]), bad = [];
+  ${app ? "list.push(['the close button', new DOMRect(innerWidth - r - 44, t, 44, 44)]);" : ''}
+  list.forEach(([n, a], i) => { if (a.left < l - 1 || a.top < t - 1 || a.right > innerWidth - r + 1 || a.bottom > innerHeight - b + 1) bad.push(n + ' is out of bounds'); for (const [m, c] of list.slice(i + 1)) if (Math.min(a.right, c.right) - Math.max(a.left, c.left) > 2 && Math.min(a.bottom, c.bottom) - Math.max(a.top, c.top) > 2) bad.push(n + ' over ' + m); }); return bad.join(', '); })()`;
+
+async function check([name, w, h, insets, inApp]) {
+  const b = await open(w, h, insets), { run, touch, tap, press } = b, lines = []; let bad = 0; const ok = (what, good, more = '') => { if (!good) bad++; lines.push(`${good ? 'ok  ' : 'BAD '} ${name}: ${what}${good || !more ? '' : ` (${more})`}`); };
+  const shot = (n) => b.picture(`${name} ${n}`), at = (x, y) => run(`App.toScreen(${x} + 0.5, ${y} + 0.5)`), go = async (x, y) => { await run(`(() => { const [a, c] = App.toScreen(${x} + 0.5, ${y} + 0.5), k = App.cam.z; App.want.x += (a - innerWidth / 2) / k; App.want.y += (c - innerHeight / 2) / k; App.cam.x = App.want.x; App.cam.y = App.want.y; })()`); await sleep(80); return at(x, y); };
+  /** Everything in reach while playing, in the view we think we're in and with no window over it. */
+  const clear = async (what, view) => { const wrong = await run(`document.querySelector('#box').open ? 'a window is open: ' + document.querySelector('#box').innerText.slice(0, 30) : !App.play ? 'not playing' : document.body.classList.contains('solid') !== ${view === '3D'} ? 'not in ${view}' : ''`), c = wrong || (await run(CROWDED('#play > *', insets, inApp))) || (await run(CROWDED('#swing > *', insets, false))); ok(`${what} keeps clear in ${view}`, !c, c); await shot(`${what} ${view}`); };
+  try {
+    if (inApp) await run("document.documentElement.classList.add('club-app')");
+    // A new player's first choice. The practice range has panels of its own
+    await press('=Try a few shots'); await sleep(1200);
+    for (const view of ['3D', 'map view']) { if (view === 'map view') { await press('#dim'); await sleep(400); } await clear('the range', view); await press('#details'); await clear('the range with its options open', view); await press('#details'); }
+    await press('#dim'); await sleep(200); await press('#quit'); await sleep(300);
+    await run("document.querySelector('#box').close(); delete App.s.welcome; 0"); await sleep(200);
+    await run("Object.assign(App.s, { money: 90000, rank: 5, hearts: 500, clock: 0.1 }); App.s.plots.fill(1); App.s.open = Object.keys(G.KINDS); App.s.rev++; document.querySelector('#speed button').click(); 0"); await sleep(300);
+    const crowd = await run(CROWDED('#hud > :not(#bar, #purse), #speed, #date, #purse > *', insets, inApp)); ok('the club screen keeps clear', !crowd, crowd); await shot('club');
+
+    // Building
+    const free = await run("(() => { for (let y = 14; y < 50; y++) for (let x = 14; x < 50; x++) { let good = true; for (let j = 0; j < 4; j++) for (let i = 0; i < 12; i++) if (G.pinned(App.s, x + i, y + j) || G.building(G.kind(App.s, x + i, y + j)) || ['pond', 'rock'].includes(G.kind(App.s, x + i, y + j)) || G.lieAt(App.s, x + i + 0.5, y + j + 0.5) !== 'rough') good = false; if (good) return [x, y]; } })()"), money = () => run('App.s.money'), holes = () => run('App.s.holes.length'), [fx, fy] = free;
+    await press('#buildToggle'); await press('[data-group="Shops"]'); await press('#items [data-tool="vending"]'); const shop = await run('App.tool'); let p = await go(fx + 2, fy + 1), before = await money();
+    await tap(...p); ok('a tap shows what a shop would do before it costs anything', (await money()) === before && (await run("!document.querySelector('#place').hidden && !document.querySelector('#what').hidden && document.querySelector('#tip').textContent.includes(' G')"))); await shot('preview');
+    await press('#place'); ok('the button builds it', (await money()) < before && (await run(`G.kind(App.s, ${fx + 2}, ${fy + 1})`)) === shop);
+    await run("App.setTool('hole')"); const n = await holes(); p = await go(fx, fy + 3); await tap(...p); p = await go(fx + 9, fy + 3); await tap(...p); ok('a hole shows its price first', (await holes()) === n && /\d yards/.test(await run("document.querySelector('#tip').textContent")), await run("document.querySelector('#tip').textContent")); await tap(...p); ok('tapping the same spot again builds the hole', (await holes()) === n + 1, await run("document.querySelector('#news').textContent"));
+    if (await run("!document.querySelector('#panel').hidden")) await press('#shut'); await run("App.setTool('flowers')"); p = await go(fx + 6, fy); before = await run('App.s.grid.join()'); const from = await run('[App.want.x, App.want.y, App.want.z]'); await touch('Start', p); await touch('Start', p, [p[0] + 60, p[1]]); for (let i = 1; i <= 8; i++) await touch('Move', [p[0] + i * 4, p[1] + i * 5], [p[0] + 60 + i * 12, p[1] + i * 5]); await touch('End'); await sleep(150);
+    const to = await run('[App.want.x, App.want.y, App.want.z]'); ok('two fingers move and zoom the map without painting', (await run('App.s.grid.join()')) === before && Math.hypot(to[0] - from[0], to[1] - from[1]) > 5 && to[2] > from[2], `${from} to ${to}`);
+    p = await go(fx + 6, fy); await tap(...p); ok('one finger paints', (await run(`G.kind(App.s, ${fx + 6}, ${fy})`)) === 'flowers'); await run("App.setTool('look'); 0");
+
+    // Saving
+    await run("App.s.money = 54321; App.save(); globalThis.out = null; window.webkit = { messageHandlers: { bellwickExport: { postMessage: (j) => { out = j; } } } }; App.act('download'); delete window.webkit; 0"); ok('saves, and hands the app a file that opens again', await run("Object.values(localStorage).some((v) => v.includes('54321')) && !!G.receive(out)"));
+
+    // Playing
+    const end = await run("document.querySelector('#hud').getBoundingClientRect().bottom - 4"); await run("App.act('play:' + App.s.holes[0].id)"); await sleep(1200);
+    await clear('a hole', '3D');
+    const [px, py] = await run("(() => { const r = document.querySelector('#pad').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()"), full = Math.min(230, (end - py) / 1.1);
+    await touch('Start', [px, py]); for (let i = 1; i <= 10; i++) { touch('Move', [px, py + (full * i) / 10]); await sleep(12); } await sleep(150); for (let i = 1; i <= 6; i++) { touch('Move', [px, py + full - i * 12]); await sleep(8); } await touch('End'); await sleep(60);
+    const hit = await run('[App.play.phase, App.play.power]'); ok('a full swing fits on the screen', hit[0] === 'fly' && Math.abs(hit[1] - 1) < 0.04, String(hit));
+    for (let i = 0; i < 100 && (await run('App.play?.phase')) === 'fly'; i++) await sleep(100); await sleep(300);
+    await run("(() => { const g = document.querySelector('#stage').getContext('webgl2').getExtension('WEBGL_lose_context'); globalThis.gpu = g; g.loseContext(); })()"); await sleep(400); const flat = await run("!document.body.classList.contains('solid') && !!App.play"); await run('gpu.restoreContext()'); await sleep(900); ok('the 3D view comes back after the phone takes it away', flat && (await run("document.body.classList.contains('solid') && !!App.deck")), String(flat)); await shot('again');
+    await run("document.querySelector('#quit').click(); [...document.querySelectorAll('#box button')].find((q) => /leave|quit|walk/i.test(q.textContent))?.click(); App.s.month += 2; App.s.played = {}; for (let y = 24; y < 58 && App.s.holes.length < 9; y += 5) for (let x = 6; x < 50; x += 14) G.addHole(App.s, [x, y], [x + 9, y]); App.s.rev++; 0"); await sleep(300); await run("for (const q of G.CONTESTS) { App.act('enter:' + q.id); if (App.play) break; }"); await sleep(1200); ok('a contest starts', await run('!!App.play?.entry')); await clear('a contest', '3D'); await press('#details'); await clear('a contest with its scores open', '3D'); await press('#details');
+    await press('#dim'); await sleep(500); await clear('a contest', 'map view'); await press('#hit'); ok('map view swings by touch', (await run('App.play.phase')) === 'power'); await shot('map');
+  } catch (e) { ok(`stopped: ${e.message}`, false); await shot('stopped').catch(() => {}); }
+  ok('nothing is fetched from outside', !b.outside.length, b.outside.join(' ')); ok('no errors', !b.errors.length, b.errors.join(' ')); await b.close(); return [lines, bad];
+}
+
+(async () => {
+  if (!BROWSER) { console.log('No Edge or Chrome found. Put its path in BROWSER_PATH.'); process.exit(1); }
+  const all = await Promise.all(PHONES.filter((p) => p[0].includes(process.argv[2] || '')).map(check)), bad = all.reduce((n, q) => n + q[1], 0); for (const [lines] of all) console.log(lines.join('\n')); process.stdout.write(`${all.reduce((n, q) => n + q[0].length, 0) - bad} passed, ${bad} failed\n`, () => process.exit(bad ? 1 : 0)); // not before it has all been written
+})();

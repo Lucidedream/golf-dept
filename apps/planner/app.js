@@ -56,11 +56,26 @@
   function upload() { const q = document.createElement('input'); q.type = 'file'; q.accept = '.json,application/json'; q.onchange = async () => { const next = q.files[0] && G.receive(await q.files[0].text()); if (!next) return grumble('That isn’t a Bellwick course'); ask('Open this course?', `<p>${next.holes.length} holes, ${'★'.repeat(next.rank) || 'no stars yet'}, year ${Math.floor(next.month / 12) + 1}. It replaces course ${slot + 1}, the one you have open.</p>`, [['Cancel', null], ['Open it', () => { start(next); tell('Course opened', 'Have a good look round.', 'big'); }, 'go']]); }; q.click(); }
   function start(next) { sketch = null; away = null; shelf = null; s = next; G.fit(s); w = G.world(s); undo = []; pick = null; tee = null; moving = null; play = null; home(); refresh(); save(); }
 
+  // ---- Fingers. A mouse can hover and a finger can't, so on touch a spot is chosen first and paid for second.
+  let touch = matchMedia('(pointer: coarse)').matches, pinned = null; document.documentElement.classList.toggle('touch', touch);
+  addEventListener('pointerdown', (e) => { if (touch !== (e.pointerType === 'touch')) { touch = !touch; document.documentElement.classList.toggle('touch', touch); } }, true);
+  /** The same sentence for someone without a mouse or keys. */
+  const words = (t) => (!touch ? t : t.replace(/ ?Right-click or R turns it\.| · R turns it/g, '').replace(/Esc (cancels|stops)/g, (_, k) => `Tap ${phone.matches ? 'Done' : 'Look around'} to ${k.slice(0, -1)}`).replace('Right-drag moves', 'Two fingers move').replace('scroll to zoom', 'pinch to zoom').replace('Aim with the mouse, then click', 'Drag to aim, then tap Swing').replace('Aim with the mouse', 'Drag to aim').replace('Click to start', 'Tap Swing to start').replace(/Click/g, 'Tap').replace(/\bclick\b/g, 'tap').replace(/ \((Space|[A-Z0-9+−-])\)$/, '').trim());
+  /** Two fingers move and zoom. `change` gets how much wider apart they are than at the start, where their middle is and how far it moved. */
+  function pair(el, begin, change) {
+    const on = new Map(); let was = null; const read = () => { const [a, b] = [...on.values()]; return { d: Math.max(20, Math.hypot(a[0] - b[0], a[1] - b[1])), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }; };
+    el.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'touch') return; if (e.isPrimary) { on.clear(); was = null; } on.set(e.pointerId, [e.clientX, e.clientY]); if (on.size === 2) { was = read(); was.first = was.d; begin(); } if (on.size > 1) e.stopImmediatePropagation(); });
+    el.addEventListener('pointermove', (e) => { if (!on.has(e.pointerId)) return; on.set(e.pointerId, [e.clientX, e.clientY]); if (!was) return; e.stopImmediatePropagation(); if (on.size < 2) return; const q = read(); change(q.d / was.first, q.x, q.y, q.x - was.x, q.y - was.y); was = { ...q, first: was.first }; });
+    for (const k of ['pointerup', 'pointercancel']) el.addEventListener(k, (e) => { if (!on.delete(e.pointerId) || !was) return; e.stopImmediatePropagation(); if (!on.size) was = null; });
+  }
+  addEventListener('gesturestart', (e) => e.preventDefault()); // Safari would zoom the page instead
+
   // ---- Sound
-  let audio = null;
+  let audio = null; const wake = () => { if (audio && audio.state !== 'running') audio.resume().catch(() => {}); }; // a phone stops the sound when you leave, and only a touch may start it again
+  addEventListener('pointerup', wake, true);
   function beep(kind) {
     if (!sound) return;
-    audio = audio || new AudioContext();
+    audio = audio || new AudioContext(); wake();
     const t = audio.currentTime, out = audio.createGain(); out.connect(audio.destination);
     const tone = (f, at, len, type = 'sine', v = 0.1, to = f) => { const o = audio.createOscillator(), g = audio.createGain(); o.type = type; o.frequency.setValueAtTime(f, t + at); o.frequency.exponentialRampToValueAtTime(to, t + at + len); g.gain.setValueAtTime(v, t + at); g.gain.exponentialRampToValueAtTime(0.0001, t + at + len); o.connect(g).connect(out); o.start(t + at); o.stop(t + at + len); };
     // A crowd is noise through a filter: high and long for a roar, low and short for a groan
@@ -132,11 +147,14 @@
       t = tee ? 'Now click where the flag goes. Esc cancels.' : 'Click where the tee goes. Right-drag moves the view.';
       if (tee && hover) { const p = planned(); t = p.ok ? `Par ${p.par}, ${p.yards} yards, ${gold(p.cost)} G. Click to build.` : `${p.yards} yards. ${p.why}.`; }
     } else if (k) t = [k.name, `${k.cost} G`, k.up && `${k.up} G a month`, k.shape && hover && G.inside(...hover) && `height ${G.high(s, ...hover)} here`, k.price && `${k.trains ? 'costs guests' : 'sells at'} ${Math.round(k.price * G.prestige(s))} G`, k.charm && `charm ${k.charm}`, k.hint, k.hall && k.size[0] !== k.size[1] && 'R turns it'].filter(Boolean).join(' · ');
+    if (pinned && !choosy()) pinned = hover = null; if (pinned) t = t.split('. ').filter((q) => !/^(Click|Right-click|Esc)/.test(q)).join('. '); else t = words(t);
+    $('#place').hidden = !pinned || !!play; $('#place').textContent = tool === 'hole' ? 'Build it' : moving ? 'Put it here' : tool === 'stamp' ? 'Stamp it' : 'Place it'; $('#spin').textContent = touch ? 'Turn it' : 'Turn it (R)';
     if (phone.matches) {
       const busy = tool !== 'look' || moving;
       const label = busy || toolsOpen() ? 'Done' : 'Build';
       if ($('#buildToggle').textContent !== label) $('#buildToggle').textContent = label;
       if (!busy) t = '';
+      else if (pinned) { /* say all of it: this is what it costs */ }
       else if (tool === 'hole') t = tee ? 'Tap to place the flag.' : 'Tap to place the tee.';
       else if (tool === 'stamp') t = 'Tap to place the copy.';
       else if (k && !press?.area) t = `${k.name} · ${k.cost} G`;
@@ -145,6 +163,13 @@
     $('#spin').hidden = !(indoors() || tool === 'stamp') || !!play; bubble(); if ($('#tip').textContent !== t) $('#tip').textContent = t;
   }
   const boxOf = () => (press?.area && hover ? G.box(press.area, hover) : []), paintable = () => KINDS[tool] && ['Course', 'Nature'].includes(KINDS[tool].group) && tool !== 'bell';
+  /** Is this something to look at before it's paid for? Turf and plants are painted straight on. */
+  const choosy = () => touch && !!(moving || (tool === 'hole' && tee) || (tool === 'stamp' && stamp) || (KINDS[tool] && !paintable()));
+  /** Goes ahead with the spot that was chosen. */
+  function settle() {
+    const [x, y] = pinned, rev = s.rev, hall = JSON.stringify(s.hall); if (!moving && KINDS[tool]) { remember(); press = { paint: true }; paintTo(x, y); if (!press.painted) undo.pop(); press = null; buildBar(); panel(true); save(); } else click([x, y], [x + 0.5, y + 0.5]);
+    if (s.rev !== rev || JSON.stringify(s.hall) !== hall) pinned = hover = null; tip();
+  }
   const FORMS = { natural: 'Natural', round: 'Round', square: 'Square' }, boxCells = () => G.patch(boxOf(), area || 'square').map(([x, y]) => [x, y, tool]);
   let plan = { key: '' };
   /** The hole being laid out, priced and graded. Worked out once per tile. */
@@ -174,7 +199,7 @@
     if (!play && hover && moving?.tile) { const bad = G.blocks(s, [[...hover, G.kind(s, ...moving.tile)]]); if (bad.length) html += `<div class="down">In the way of ${bad.map((h) => G.called(s, h)).join(' and ')}</div>`; }
     bubble.key = key; if (html !== bubbled) q.innerHTML = bubbled = html; q.hidden = !html; place(q);
   }
-  const place = (q) => { if (!q.hidden) { const r = q.getBoundingClientRect(); q.style.left = `${Math.min(innerWidth - r.width - 8, mouse[0] + 26)}px`; q.style.top = `${Math.max(8, Math.min(innerHeight - r.height - 200, mouse[1] - r.height - 18))}px`; } };
+  const place = (q) => { if (!q.hidden) { if (pinned) mouse = App.toScreen(pinned[0] + 0.5, pinned[1] + 0.5); const r = q.getBoundingClientRect(); q.style.left = `${Math.max(6, Math.min(innerWidth - r.width - 8, mouse[0] + 26))}px`; q.style.top = `${Math.max(8, Math.min(innerHeight - r.height - 200, mouse[1] - r.height - 18))}px`; } };
   let mouse = [0, 0];
   /** How busy the ground around a tile is, from 0 to 1. */
   function passing([x, y]) { let n = 0, most = 1; const sum = (a, b) => { let t = 0; for (let v = b - 2; v <= b + 2; v++) for (let u = a - 2; u <= a + 2; u++) if (G.inside(u, v)) t += s.heat.walk[G.at(u, v)]; return t; }; n = sum(x, y); for (const h of s.holes) most = Math.max(most, sum(...h.tee)); return n / most; }
@@ -182,7 +207,7 @@
     if (t === 'undo') return undoLast();
     if (phone.matches) $('#buildToggle').ariaExpanded = 'false';
     if (t === 'copy') stamp = null;
-    tool = t; tee = null; moving = null; turn = 0; buildBar();
+    tool = t; tee = null; moving = null; turn = 0; if (pinned) pinned = hover = null; buildBar();
   }
   const remember = (what = KINDS[tool]?.name || 'Other') => { undo.push({ what, bronze: { ...s.bronze }, grid: [...s.grid], high: s.high && [...s.high], hall: JSON.stringify(s.hall), holes: JSON.stringify(s.holes), money: s.money, building: s.books.building, year: s.year.building }); if (undo.length > 40) { const u = undo.shift(); if (sketch) tot(sketch.spent, u.what, u.building - undo[0].building); } };
   function undoLast() {
@@ -225,7 +250,7 @@
   /** The last months of joy, so a broken streak explains itself. */
   const run = (least) => `<div class="run">${s.moods.slice(-8).map((n, i, q) => `<i class="${n >= least ? 'ok' : ''}" title="${monthOf(s.month - q.length + i)}">${n}</i>`).join('')}<i class="now ${G.mood(s) >= least ? 'ok' : ''}" title="So far this month">${G.mood(s)}</i></div><small>Joy at the end of each month, newest last. The outlined one is this month so far.</small>`;
   const monthOf = (m) => `${MONTHS[((m % 12) + 12) % 12]}, year ${Math.floor(m / 12) + 1}`;
-  /** One measure, one bar a month. Hover for the figure. top lets two charts share a scale. */
+  /** One measure, one bar a month. Point at a bar or tap it for the figure. top lets two charts share a scale. */
   function chart(title, list, { fmt = gold, top, line } = {}) {
     const q = list.slice(-24), most = top || Math.max(1, ...q.map((n) => n[1])), last = q.at(-1);
     return `<div class="chart"><div><b>${title}</b><span data-said="${fmt(last[1])}">${fmt(last[1])}</span></div><div class="plot">${q.map(([m, n]) => `<i data-say="${monthOf(m)}: ${fmt(n)}"><i style="height:${Math.max(3, (Math.max(0, n) / most) * 100)}%"></i></i>`).join('')}${line ? `<u style="bottom:${(line / most) * 100}%"></u>` : ''}</div></div>`;
@@ -323,7 +348,7 @@
     },
     menu: () => `<h2>Menu</h2><div class="row"><div><b>Free build</b><small>Everything unlocked, no costs, all land. Turning it off keeps the land and unlocks.</small></div>${button('sandbox', s.sandbox ? 'Turn off' : 'Turn on')}</div><div class="row"><div><b>Sound</b></div>${button('sound', sound ? 'Turn off' : 'Turn on')}</div><div class="row"><div><b>Start again</b><small>Deletes course ${slot + 1}.</small></div>${button('fresh', 'New course')}</div>
       <h3>Your courses</h3>${[0, 1, 2].map((n) => { const q = n === slot ? s : G.restore(read(slotKey(n)) || ''); return `<div class="row"><div><b>Course ${n + 1}</b><small>${q ? `${G.siteOf(q).name} · ${q.holes.length} hole${q.holes.length > 1 ? 's' : ''} · ${'★'.repeat(q.rank) || 'no stars'} · year ${Math.floor(q.month / 12) + 1}` : 'Empty'}</small></div>${n === slot ? '<small>Open now</small>' : button(`slot:${n}`, q ? 'Open' : 'Start here', 'go')}</div>`; }).join('')}<div class="row"><div><b>Found a sister club</b><small>A new club in another place, paid for by this one: ${gold(G.SISTER.money)} G and ${G.hearts(G.SISTER.hearts)}</small></div>${button('sister', s.rank < 5 ? 'Needs ★★★★★' : 'Choose a place', 'go', s.sandbox ? 'Turn off free build first' : G.sisterOff(s))}</div><div class="row"><div><b>Share</b><small>Save this course as a file, or open one from a friend.</small></div><div style="flex:none;display:grid;gap:4px">${button('download', 'Save file')}${button('upload', 'Open file')}</div></div>
-      ${phone.matches ? '<h3>Touch controls</h3><p>Drag to look around. Use + and − to zoom. Swipe the club tabs and building tools sideways for more. Tap Done to put a tool down.</p><p>In 3D, drag to aim, then pull the ball back to the gold mark and flick up. For Timing, tap to start, then tap at the gold mark for power and the red mark for accuracy. In Map view, tap Swing to start.</p><p>Your courses save automatically on this device.</p>' :
+      ${phone.matches || touch ? '<h3>Touch controls</h3><p>Drag to look around. Pinch to zoom, or use + and −. Swipe the club tabs and building tools sideways for more. Tap Done to put a tool down.</p><p>While you build, one finger paints and two fingers move the map. For a hole, a shop or furniture, tap a spot to see what it costs and changes, then tap it again or press the button. Hold a button to read what it does.</p><p>In 3D, drag to aim, then pull the ball back to the gold mark and flick up. For Timing, tap to start, then tap at the gold mark for power and the red mark for accuracy. In Map view, tap Swing to start.</p><p>Your courses save automatically on this device.</p>' :
       '<h3>Keys</h3><p>Space pauses. 1, 2 and 3 set the speed. WASD moves the view. Right-drag moves it while you build. Hold Shift and drag to fill an area. Click Area again to change its shape.</p><p>Playing golf: A and D change club, Q bends the shot left and E bends it right. Q and E walk round the course. M shows the map. R turns furniture and copies. Ctrl+Z undoes building. Esc puts a tool down.</p><p>The course saves itself in this browser.</p>'}`,
     /** A building beside the drive, and who is using it. */
     place() {
@@ -434,7 +459,7 @@
     box.oncancel = (e) => e.preventDefault(); box.querySelector('.acts').classList.add('list');
   }
   function welcome() {
-    delete s.welcome; save(); ask('Bellwick has grown up', `<p>Running the club now takes people. You start with ${s.staff.green} greenkeeper${s.staff.green === 1 ? '' : 's'} and ${s.staff.hand} stall hand${s.staff.hand === 1 ? '' : 's'}; see the <b>Staff</b> tab.</p><p>Turf wears, shelves empty, and now and then something happens that needs your answer.</p><p>Every golfer has a talent, a taste and limits of their own. Click one to get to know them.</p>`, [['Carry on', null, 'go']]);
+    delete s.welcome; save(); ask('Bellwick has grown up', `<p>Running the club now takes people. You start with ${s.staff.green} greenkeeper${s.staff.green === 1 ? '' : 's'} and ${s.staff.hand} stall hand${s.staff.hand === 1 ? '' : 's'}; see the <b>Staff</b> tab.</p><p>Turf wears, shelves empty, and now and then something happens that needs your answer.</p><p>Every golfer has a talent, a taste and limits of their own. Choose one to get to know them.</p>`, [['Carry on', null, 'go']]);
   }
   /** Brings the clubhouse into view. */
   function see() { const [a, b] = G.hallSize(s); [want.x, want.y] = iso(a / 2, -b / 2); want.x += 40; want.y += 20; }
@@ -705,7 +730,10 @@
   function zoom(by) { if (!play || play.fete || play.after) return; if (solid()) { closer = Math.max(-3, Math.min(4, closer + by)); return; } const was = want.z; closer += by; frame(); if (want.z === was) closer -= by; }
   // ---- Playing in 3D. The stage only draws: every shot still comes from the same rules as on the map
   const glass = $('#stage'); let deck = null, deep = read(`${SAVE}-flat`) !== 'on', how = read(`${SAVE}-swing`) === 'tap' ? 'tap' : 'flick', pull = null, turnBy = null, overAt = null, floor = 0, measured = -1, lastCheer = '';
-  const solid = () => { if (!play || !deep || play.fete || play.after || !play.h) return false; if (deck === null) { try { deck = G.stage(glass) || false; } catch (e) { console.warn(e); deck = false; } } return !!deck; };
+  // A phone may take the graphics away while the game is in the background. Play goes on on the map until they are back.
+  let lost = false; const regain = (gone) => { lost = gone; if (!gone) deck = null; if (play?.phase === 'pull') { pull = null; play.phase = 'aim'; play.needle = 0; } if (play) hud(); };
+  glass.addEventListener('webglcontextlost', (e) => { e.preventDefault(); regain(true); }); glass.addEventListener('webglcontextrestored', () => regain(false));
+  const solid = () => { if (lost || !play || !deep || play.fete || play.after || !play.h) return false; if (deck === null) { try { deck = G.stage(glass) || false; } catch (e) { console.warn(e); deck = false; } } return !!deck; };
   const figureOf = (i) => (typeof i === 'string' ? i : GUESTS[i].art), tint = (hex, a = 1) => [...[1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16) / 255), a];
   function solidScene(e) {
     const shot = play.shot || (play.phase === 'done' ? play.ended : null), putt = shot ? !!G.CLUBS[shot.club].putt : lieOf() === 'green', cup = mid(play.h.cup), tee2 = mid(play.h.tee), a = Math.atan2(cup[1] - tee2[1], cup[0] - tee2[0]), q = { ...e, h: play.h, hole: play.h.id, from: play.from, angle: play.angle, cup, tee: tee2, putt, scale: putt ? 0.3 : 0.16, far: play.far, wind: play.wind, closer, shot, at: play.shot ? play.at : 9999, mow: [Math.cos(a), Math.sin(a)], over: play.power > 1, slope: e.slope?.at, floor };
@@ -716,8 +744,8 @@
   }
   /** Everything that lies over the 3D picture: distances, calls, the gauge and the map from above. */
   function overlay(q) {
-    const tags = []; if (time - measured > 0.2 || measured > time) { measured = time; floor = play.bot || $('#swing').hidden ? 0 : $('#swing').getBoundingClientRect().top - 26; }
-    const mark = (x, y, up, text, kind = '') => { const p = deck.spot(x, deck.ground(x, y) + up, y); if (p && p[0] > -40 && p[0] < innerWidth + 40 && p[1] > 0) tags.push(`<b class="${kind}" style="left:${Math.round(p[0])}px;top:${Math.round(p[1])}px">${text}</b>`); };
+    $('#pad').style.setProperty('--pull', `${pull ? Math.round(pull.now * pull.reach) : 0}px`); const tags = []; if (time - measured > 0.2 || measured > time) { measured = time; floor = play.bot || $('#swing').hidden ? 0 : $('#swing').getBoundingClientRect().top - 26; }
+    const mark = (x, y, up, text, kind = '') => { const p = deck.spot(x, deck.ground(x, y) + up, y); if (p && p[0] > -40 && p[0] < innerWidth + 40 && p[1] > 0) tags.push(`<b class="${kind}" style="left:${Math.round(p[0])}px;top:${Math.max(30, Math.round(p[1]))}px">${text}</b>`); };
     const gap = span(play.from, q.cup), d = Math.hypot(q.cup[0] - deck.view.eye[0], q.cup[1] - deck.view.eye[2]); if (!q.shot) mark(...q.cup, Math.max(q.scale * 1.45, d * 0.062) * 1.12, q.putt ? feet(gap) : yards(gap), 'pin'); for (const l of q.labels || []) if (!l.big) mark(l.at[0], l.at[1], 0.1, l.text);
     const html = tags.join(''); if (html !== overlay.was) $('#tags').innerHTML = overlay.was = html;
     $('#wind svg').style.transform = `rotate(${Math.atan2(play.wind[1], play.wind[0]) - play.angle - Math.PI / 2}rad)`; // from where you stand: up is away from you
@@ -727,24 +755,27 @@
   }
   /** One finished swing, however it was made: on the meter, with a flick, or one day from a watch. power: 1 is a full swing. miss: -1 left to 1 right. */
   function hit(power, miss) { if (!play || play.bot || box.open || !['aim', 'pull', 'strike'].includes(play.phase)) return false; play.power = Math.max(0.02, Math.min(1.12, power)); if (play.power > 1) miss += (Math.random() - 0.5) * (play.power - 1) * 9; swing(Math.max(-1, Math.min(1, miss))); return true; }
-  const reachOf = () => Math.min(230, innerHeight * 0.3);
-  function pulling(e) {
-    if (!pull) return;
-    const now = performance.now(), dy = e.clientY - pull.y, n = Math.max(0, Math.min(1.1, dy / pull.reach));
-    pull.now = n;
-    pull.trail.push([now, e.clientX, e.clientY, phone.matches ? n : play.needle]);
-    while (pull.trail.length > 2 && now - pull.trail[0][0] > 160) pull.trail.shift();
-    const low = pull.trail.reduce((a, b) => (b[2] > a[2] ? b : a)), rise = low[2] - e.clientY, took = Math.max(1, now - low[0]); if (rise > 26 && rise / took > 0.55 && low[3] > 0.03) { const slant = (e.clientX - low[1]) / rise, miss = Math.abs(slant) < 0.12 * room() ? 0 : Math.max(-1, Math.min(1, (slant * 1.5) / room())); pull = null; hit(low[3], miss); }
+  /** How far down a full swing is, in pixels. There must be room for it, and a little over, between the finger and the bottom of the screen, or the home indicator on a phone. */
+  const reachOf = (y) => { const r = $('#pad').getBoundingClientRect(), end = phone.matches ? $('#hud').getBoundingClientRect().bottom - 4 : innerHeight - 16, room = (from) => (end - from) / 1.1; return Math.max(50, Math.min(230, room(r.top + r.height / 2), room(y))); };
+  /** A gap in the trail is a finger at rest, unless it was already on its way up: then the picture only stuttered. */
+  const rested = (trail, i, still) => { const gap = trail[i + 1][0] - trail[i][0]; if (gap <= 70) return false; if (gap > 200) return true; let k = i; while (k > 0 && trail[i][0] - trail[k][0] < 40) k--; return (trail[k][2] - trail[i][2]) / Math.max(8, trail[i][0] - trail[k][0]) < still * 4; };
+  /** The flick is the last stroke up without a stop. Walk back to where it began: that lowest point is the backswing, however fast it was made. */
+  function stroke(trail, still) {
+    const end = trail.at(-1); let low = end, j = trail.length - 1;
+    for (let i = j; i >= 0; i--) { if (trail[i][2] > low[2]) low = trail[i]; if (i < trail.length - 1 && rested(trail, i, still)) break; while (j > i && trail[j - 1][0] - trail[i][0] >= 50) j--; const q = trail[j], t = q[0] - trail[i][0]; if (t >= 50 && (trail[i][2] - q[2]) / t < still) break; }
+    let up = 0, took = 0; for (let i = trail.length - 1; i > 0 && trail[i] !== low && end[0] - trail[i][0] <= 90; i--) { up += trail[i - 1][2] - trail[i][2]; took += Math.min(32, trail[i][0] - trail[i - 1][0]); } // a long gap is a finger at rest, not a slow one
+    return { low, rise: low[2] - end[2], side: end[1] - low[1], speed: up / Math.max(8, took) };
   }
-  $('#pad').addEventListener('pointerdown', (e) => {
-    if (!play || play.bot || play.phase !== 'aim' || box.open) return;
-    $('#pad').setPointerCapture(e.pointerId);
-    // Leave enough room to reach the top of the gauge above the home indicator.
-    const reach = phone.matches ? Math.min(reachOf(), ($('#hud').getBoundingClientRect().bottom - e.clientY) / 1.15) : reachOf();
-    pull = { y: e.clientY, reach, now: 0, trail: [[performance.now(), e.clientX, e.clientY, 0]] };
-    play.phase = 'pull'; play.needle = 0; hud();
-  });
-  $('#pad').addEventListener('pointermove', pulling); for (const k of ['pointerup', 'pointercancel']) $('#pad').addEventListener(k, () => { if (pull) { pull = null; if (play?.phase === 'pull') { play.phase = 'aim'; play.needle = 0; hud(); } } });
+  function pulling(e) {
+    if (!pull) return; const all = e.getCoalescedEvents?.() || [], up = e.type === 'pointerup'; // every point the finger passed through, not one a frame
+    for (const q of all.length ? all : [e]) { const last = pull.trail.at(-1); pull.trail.push([Math.max(last[0], q.timeStamp || e.timeStamp), up ? last[1] : q.clientX, up ? last[2] : q.clientY]); } while (pull.trail.length > 2 && e.timeStamp - pull.trail[1][0] > 700) pull.trail.shift();
+    const putt = G.CLUBS[play.club].putt, powerAt = (y) => Math.max(0, Math.min(1.1, (y - pull.y) / pull.reach)), { low, rise, side, speed } = stroke(pull.trail, putt ? 0.03 : 0.1), power = powerAt(low[2]); pull.now = powerAt(pull.trail.at(-1)[2]);
+    if (power > 0.02 && rise > (putt ? (up ? 6 : 14) : up ? 14 : 26) && speed > (putt ? (up ? 0.06 : 0.12) : 0.45)) { const slant = (putt ? Math.sign(side) * Math.max(0, Math.abs(side) - 2) : side) / rise, miss = Math.abs(slant) < 0.12 * room() ? 0 : Math.max(-1, Math.min(1, (slant * 1.5) / room())); pull = null; hit(power, miss); }
+  }
+  $('#pad').addEventListener('pointerdown', (e) => { if (!play || play.bot || play.phase !== 'aim' || box.open) return; $('#pad').setPointerCapture(e.pointerId); pull = { y: e.clientY, now: 0, reach: reachOf(e.clientY), trail: [[e.timeStamp, e.clientX, e.clientY]] }; play.phase = 'pull'; play.needle = 0; hud(); });
+  $('#pad').addEventListener('pointermove', pulling); for (const k of ['pointerup', 'pointercancel']) $('#pad').addEventListener(k, (e) => { if (k === 'pointerup') pulling(e); if (pull) { pull = null; if (play?.phase === 'pull') { play.phase = 'aim'; play.needle = 0; hud(); } } });
+  let steps = 0; const spread = (k) => { const n = Math.round(Math.log(k) / Math.log(1.25)); while (steps < n) { steps++; zoom(1); } while (steps > n) { steps--; zoom(-1); } };
+  pair(glass, () => { turnBy = null; steps = 0; }, spread);
   glass.addEventListener('pointerdown', (e) => { if (!play || play.bot || e.button !== 0) return; if (play.phase !== 'aim') return tap(); glass.setPointerCapture(e.pointerId); turnBy = { x: e.clientX, y: e.clientY, angle: play.angle, far: play.far, way: '' }; });
   glass.addEventListener('pointermove', (e) => { const t = turnBy; if (!t || play?.phase !== 'aim') return; const dx = e.clientX - t.x, dy = e.clientY - t.y, putt = lieOf() === 'green'; if (!t.way) { if (Math.hypot(dx, dy) < 7) return; t.way = Math.abs(dx) > Math.abs(dy) ? 'turn' : 'far'; } if (t.way === 'turn') play.angle = t.angle + dx * (putt ? 0.0012 : 0.002); else play.far = Math.max(0.1, Math.min(12, t.far - dy * (putt ? 0.006 : 0.018))); choose(); });
   for (const k of ['pointerup', 'pointercancel']) glass.addEventListener(k, () => { const t = turnBy; turnBy = null; if (k === 'pointerup' && t && !t.way && how === 'tap') tap(); });
@@ -779,15 +810,15 @@
     const c = G.CLUBS[play.club], [wx, wy] = play.wind, [a, b] = heading(wx, wy), mph = Math.round(Math.hypot(wx, wy)); $('#club').textContent = c.name; $('#reach').textContent = `Aim ${dist(Math.min(play.far, play.max))} · full swing ${dist(play.max)}${Math.abs(play.climb) > 0.1 ? ` · plays ${dist(Math.max(0, Math.min(play.far, play.max) + play.climb))} ${play.climb > 0 ? 'uphill' : 'downhill'}` : ''}`; { const soil = G.sky(s).soil, air = G.flight(c, play.need, lie, bent()), roll = Math.max(0, G.reach(c, play.need, lie, play.land, soil, bent()) - air); $('#flight').textContent = c.putt ? '' : `Lands about ${yards(air)} out, then rolls ${Math.round(roll * G.per(play.h))}`; const g = G.grip(lie, c); if (g) $('#flight').textContent = `${lie === 'bunker' ? 'Sand' : G.TREES.has(lie) ? 'Under the trees' : KINDS[lie].name}: give or take ${yards(Math.min(play.far, play.max) * g.far)}${bent() ? `, and a ${G.SHAPES[bent()].name.toLowerCase()} may not turn` : ''}`; } const way = bent(), mine = G.natural(s.you); for (const q of document.querySelectorAll('#shapes button')) { const n = +q.dataset.shape; q.className = n === way ? 'on' : ''; q.disabled = play.phase !== 'aim' || (!!n && !G.bends(c)); q.title = `${G.SHAPES[n].does}${n ? n === mine ? `. Comes naturally to ${GUESTS[s.you].name}` : '. Needs a cleaner strike' : ''}`; } $('#shapes').hidden = !!c.putt; $('#sweet').style.left = `${12 - 3 * room()}%`; $('#sweet').style.width = `${6 * room()}%`;
     if (!solid()) $('#wind svg').style.transform = `rotate(${Math.atan2(b, a)}rad)`; $('#wind svg').style.opacity = mph ? 1 : 0.2; $('#wind b').textContent = `${mph} mph`;
     $('#want').style.left = `${12 + 86 * play.need}%`; $('#less').disabled = play.phase !== 'aim' || play.club === 0; $('#more').disabled = play.phase !== 'aim' || play.club === G.PUTTER;
-    const d3 = solid(); $('#dim').textContent = d3 ? 'Map view' : '3D view'; $('#dim').hidden = play.phase === 'fly' || play.phase === 'done' || deck === false; $('#pad').hidden = how !== 'flick' || !!play.bot; $('#gauge').hidden = !!play.bot; $('#ways').hidden = !!play.bot || play.phase !== 'aim'; for (const b of document.querySelectorAll('[data-way]')) b.classList.toggle('on', b.dataset.way === how);
+    const d3 = solid(); $('#dim').textContent = d3 ? 'Map view' : '3D view'; $('#dim').hidden = play.phase === 'fly' || play.phase === 'done' || deck === false; $('#pad').hidden = how !== 'flick' || !!play.bot; $('#pad').classList.toggle('held', play.phase === 'pull'); $('#pad span').innerHTML = play.phase === 'pull' ? 'Flick up' : 'Pull back,<br>flick up'; $('#swing').classList.toggle('away', d3 && ['pull', 'fly'].includes(play.phase)); $('#gauge').hidden = !!play.bot; $('#ways').hidden = !!play.bot || play.phase !== 'aim'; for (const b of document.querySelectorAll('[data-way]')) b.classList.toggle('on', b.dataset.way === how);
     $('#ask').textContent = d3 && play.phase === 'pull' ? 'Match the gold mark, then flick up straight.' : d3 && play.phase === 'aim' && !play.stop ? (how === 'flick' ? 'Drag to aim. Pull the ball back, then flick up.' : 'Drag to aim. Tap to start the swing.') : d3 && play.phase === 'strike' ? 'Tap as it reaches the red mark.' : d3 && play.phase === 'power' ? 'Tap at the gold mark.' : { aim: lie === 'green' ? 'Aim with the mouse. Darts run downhill: red is steep. Click to start.' : play.stop ? `The ${KINDS[play.stop[0]].name.toLowerCase()} ${/[^s]s$/.test(KINDS[play.stop[0]].name) ? 'are' : 'is'} in the way.${play.stop[1].length ? ` ${play.stop[1][0] === 'straight' ? 'A straight shot misses it.' : `A ${play.stop[1][0]} gets round it.`}` : ''}` : way ? `${G.SHAPES[way].does}. The ring is still where it finishes.` : 'Aim with the mouse, then click to start the swing.', power: 'Click at the gold mark for the right power.', strike: 'Click on the red mark to hit it straight.', fly: '', done: '' }[play.phase];
     $('#clubs').style.opacity = play.phase === 'aim' ? 1 : 0.5; $('#quit').hidden = play.phase === 'fly' || play.phase === 'done';
-    if (phone.matches) {
+    if (phone.matches || touch) {
       $('#hit').textContent = { aim: 'Swing', power: 'Power', strike: 'Strike' }[play.phase] || 'Swing';
       $('#hit').disabled = !['aim', 'power', 'strike'].includes(play.phase);
       $('#details').textContent = play.range ? 'Range' : 'Scores';
       if (!d3 && play.phase === 'aim' && !play.stop && !way) $('#ask').textContent = lie === 'green' ? 'Darts run downhill. Red is steep.' : 'Tap or drag to aim, then tap Swing.';
-      else $('#ask').textContent = $('#ask').textContent.replace('Click', 'Tap');
+      else $('#ask').textContent = words($('#ask').textContent).replace('Click', 'Tap');
     }
   }
   function swap(by) { if (!play || play.bot || play.fete || play.phase !== 'aim') return; play.club = Math.max(0, Math.min(G.PUTTER, play.club + by)); play.own = true; choose(); }
@@ -899,7 +930,7 @@
       if (play.phase === 'aim') return b.mode === 'coach' && lieOf() !== 'green' ? desk() : windUp();
       if (play.duel) return nextUp(); if (play.extra) return duel(); if (play.n < play.holes.length - 1) { play.n++; return teeOff(); } return wrap();
     }
-    if (play.phase === 'pull' && pull) play.needle = Math.max(0, pull.now + Math.sin(time * 5.5) * 0.022 * Math.min(1, pull.now * 3)); // nobody can hold a club quite still
+    if (play.phase === 'pull' && pull) play.needle = pull.now;
     const pace = G.CLUBS[play.club].putt ? 0.72 : 0.95;
     if (play.phase === 'power') { play.needle += (play.up ? 1 : -1) * dt * pace; if (play.needle >= 1) { play.needle = 1; play.up = false; } if (play.needle <= 0 && !play.up) { play.phase = 'aim'; play.needle = 0; hud(); } }
     else if (play.phase === 'strike') { play.needle -= dt * pace; if (play.needle <= -0.13) swing(-0.9); }
@@ -936,32 +967,37 @@
   // ---- Pointer and keys
   const world = (e) => G.pickAt(s, (e.clientX - size[0] / 2) / cam.z + cam.x, (e.clientY - size[1] / 2) / cam.z + cam.y);
   const tile = (e) => world(e).map(Math.floor);
+  { let n = 1; pair(view, () => { const p = press; press = null; if (p?.paint && p.began) { if (!p.painted) undo.pop(); buildBar(); save(); } n = Math.round(want.z * ratio()); steps = 0; hover = pinned; tip(); }, (k, x, y, dx, dy) => {
+    if (play) return spread(k); want.x -= dx / want.z; want.y -= dy / want.z; cam.x = want.x; cam.y = want.y; scaleMap(Math.max(1, Math.min(6, Math.round(n * k))) - Math.round(want.z * ratio()), x, y); tip();
+  }); }
   view.addEventListener('pointerdown', (e) => {
     view.setPointerCapture(e.pointerId); view.focus({ preventScroll: true });
-    if (play) { if (e.button === 0) { aim(e); if (!phone.matches || play.phase !== 'aim') tap(); } return; }
-    press = { x: e.clientX, y: e.clientY, cx: want.x, cy: want.y, pan: e.button !== 0 || (['look', 'carry'].includes(tool) && !moving) || (phone.matches && tool === 'hole'), moved: false };
+    if (play) { if (e.button === 0) { aim(e); if (!(phone.matches || touch) || play.phase !== 'aim') tap(); } return; }
+    press = { x: e.clientX, y: e.clientY, cx: want.x, cy: want.y, pan: e.button !== 0 || (['look', 'carry'].includes(tool) && !moving) || (phone.matches && tool === 'hole') || (touch && (tool === 'hole' || choosy())), moved: false };
     if (!press.pan && (tool === 'copy' || ((area || e.shiftKey) && paintable()))) { press.area = tile(e); hover = press.area; tip(); }
-    else if (!press.pan && KINDS[tool]) { remember(); press.paint = true; paintTo(...tile(e)); }
+    else if (!press.pan && KINDS[tool]) { press.paint = true; press.at = tile(e); if (!touch) brush(); } // a finger waits: a second one may be coming
   });
+  function brush() { if (press.began) return; press.began = true; remember(); paintTo(...press.at); }
   function aim(e) { if (play.bot || play.fete || play.phase !== 'aim') return; const p = world(e), d = span(play.from, p); if (d < 0.08) return; play.angle = Math.atan2(p[1] - play.from[1], p[0] - play.from[0]); play.far = Math.min(12, d); choose(); }
   view.addEventListener('pointermove', (e) => {
     mouse = [e.clientX, e.clientY]; if (play) return aim(e);
-    hover = tile(e); if (!press) return tip();
+    hover = touch && (!press || press.pan) ? pinned : tile(e); if (!press) return tip();
     const dx = e.clientX - press.x, dy = e.clientY - press.y; if (Math.hypot(dx, dy) > 5) press.moved = true;
-    if (press.pan && press.moved) { cam.x = want.x = press.cx - dx / cam.z; cam.y = want.y = press.cy - dy / cam.z; } else if (press.paint) paintTo(...hover);
+    if (press.pan && press.moved) { cam.x = want.x = press.cx - dx / cam.z; cam.y = want.y = press.cy - dy / cam.z; } else if (press.paint && (press.began || press.moved)) { brush(); paintTo(...hover); }
     tip();
   });
   view.addEventListener('pointerup', (e) => {
-    const p = press, cells = p?.area && tool !== 'copy' ? boxCells() : null, over = hover; press = null; if (!p || play) return;
+    const p = press, cells = p?.area && tool !== 'copy' ? boxCells() : null, over = hover; if (p?.paint) brush(); press = null; if (!p || play) return;
     if (p.area) {
       if (tool === 'copy') { stamp = G.copyArea(s, p.area, over || p.area); if (!stamp) { grumble('There’s no landscaping to copy there'); return tip(); } tool = 'stamp'; beep('place'); return buildBar(); }
       return lay(cells);
     }
     if (p.paint) { if (!p.painted) undo.pop(); buildBar(); panel(true); return save(); }
     if (!p.moved && e.button === 2 && (indoors() || tool === 'stamp')) return spin();
+    if (!p.moved && choosy()) { const q = tile(e); if (`${q}` === `${pinned}`) return settle(); pinned = hover = q; beep('place'); return tip(); }
     if (!p.moved && e.button === 0) click(tile(e), world(e));
   });
-  view.addEventListener('pointercancel', () => { press = null; }); view.addEventListener('pointerleave', () => { if (!press) hover = null; bubble(); }); view.addEventListener('contextmenu', (e) => e.preventDefault());
+  view.addEventListener('pointercancel', () => { press = null; }); view.addEventListener('pointerleave', () => { if (!press) hover = pinned; bubble(); }); view.addEventListener('contextmenu', (e) => e.preventDefault());
   function scaleMap(by, x = size[0] / 2, y = size[1] / 2) {
     const z = Math.max(1, Math.min(6, Math.round(want.z * ratio()) + by)) / ratio();
     want.x += (x - size[0] / 2) * (1 / want.z - 1 / z);
@@ -1011,11 +1047,11 @@
   addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase())); addEventListener('blur', () => keys.clear());
   function spin() { if (tool === 'stamp') { stamp = G.turned(stamp); beep('place'); return tip(); } turn = turn ? 0 : 1; beep('place'); tip(); }
   /** Walks round to the next side of the course, keeping the same spot in the middle. */
-  function look(by) { const c = unIso(cam.x, cam.y); G.face4(G.facing() + by); [want.x, want.y] = iso(...c); cam.x = want.x; cam.y = want.y; hover = null; beep('place'); tip(); }
+  function look(by) { const c = unIso(cam.x, cam.y); G.face4(G.facing() + by); [want.x, want.y] = iso(...c); cam.x = want.x; cam.y = want.y; hover = pinned; beep('place'); tip(); }
   const LENS = { route: ['Route', 'White: play. Gold: the walk to the next tee.'], walk: ['Traffic', 'Red: busiest. Good for shops and paths.'], joy: ['Mood', 'Green: joy rises here. Red: it falls.'], beauty: ['Scenery', 'Pink: prettiest. Bare land needs work.'], land: ['Landings', 'Green: good. Red: in trouble.'], height: ['Height', 'Each line is one step up.'] };
   function map() {
     const q = $('#map'); q.hidden = !!play; q.classList.toggle('shut', !mapOn); if (play) return; $('#fold').textContent = mapOn ? 'Hide map' : 'Map'; if (!mapOn) { lens = null; return; }
-    for (const b of q.querySelectorAll('[data-lens]')) b.classList.toggle('on', b.dataset.lens === lens); const say = lens ? LENS[lens][1] : 'Click to go there'; if ($('#key').textContent !== say) $('#key').textContent = say;
+    for (const b of q.querySelectorAll('[data-lens]')) b.classList.toggle('on', b.dataset.lens === lens); const say = lens ? LENS[lens][1] : words('Click to go there'); if ($('#key').textContent !== say) $('#key').textContent = say;
     if (!G.settled()) return; toMap = G.chart($('#chart'), w, cam, size, lens); // while the land is still being painted, the last picture stays
   }
   { const c = $('#chart'), go = (e) => { if (!e.buttons || !toMap) return; const r = c.getBoundingClientRect(); [want.x, want.y] = toMap(((e.clientX - r.left) * c.width) / r.width, ((e.clientY - r.top) * c.height) / r.height); map(); }; c.addEventListener('pointerdown', (e) => { c.setPointerCapture(e.pointerId); go(e); }); c.addEventListener('pointermove', go); }
@@ -1032,8 +1068,14 @@
   $('#hit').onpointerdown = (e) => { if (e.isPrimary) { e.preventDefault(); tap(); } };
   $('#hit').onclick = (e) => { if (!e.detail) tap(); };
   addEventListener('pointerdown', () => { held = true; }, true); addEventListener('pointerup', () => { setTimeout(() => { held = false; }); }, true); addEventListener('pointercancel', () => { held = false; }, true);
+  // What a mouse reads by hovering, a finger reads by holding, or by tapping when it isn't a button
+  let hold = 0, read2 = false; const note = (q) => tell(q.textContent.trim().slice(0, 40) || q.getAttribute('aria-label') || '', words(q.title));
+  addEventListener('pointerdown', (e) => { clearTimeout(hold); read2 = false; const q = e.pointerType === 'touch' && e.target.closest?.('button[title]'); if (q) hold = setTimeout(() => { read2 = true; note(q); }, 480); }, true);
+  for (const k of ['pointerup', 'pointercancel', 'scroll']) addEventListener(k, () => clearTimeout(hold), true);
+  addEventListener('click', (e) => { if (read2) { read2 = false; e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+  $('#place').onclick = () => { if (pinned) settle(); };
   document.addEventListener('click', (e) => {
-    const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+    const b = e.target.closest('button'); if (!b) { const q = touch && e.target.closest('[title]:not(canvas)'); if (q) note(q); return; } const d = b.dataset;
     if (d.scale) return scaleMap(+d.scale);
     if (phone.matches && (d.tab || b.id === 'fold' || d.do === 'sketch:start')) {
       tools(false);

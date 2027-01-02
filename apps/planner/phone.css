@@ -7,6 +7,8 @@
   --width: calc(100vw - var(--left) - var(--right));
   --exit: 0px;
 }
+/* In Safari the address bar comes and goes: dvh is what can be seen now. */
+@supports (height: 100dvh) { :root { --room: calc(100dvh - var(--top) - var(--bottom)); } }
 :root.club-app { --exit: 44px; }
 #hud {
   position: fixed; inset: var(--top) var(--right) var(--bottom) var(--left);
@@ -96,7 +98,9 @@ body:has(#buildToggle[aria-expanded=true]) #build {
 #items button { min-width: 84px; flex: none; }
 #items canvas { width: 68px; height: 44px; margin: 0; }
 #tip { left: 5px; right: 90px; bottom: var(--dock); font-size: 17px; text-align: left; }
-#spin { bottom: calc(var(--dock) + 42px); left: auto; right: 5px; }
+#spin { bottom: calc(var(--dock) + 46px); left: auto; right: 5px; }
+#place { bottom: var(--dock); left: auto; right: 5px; font-size: 20px; max-width: 100px; padding-inline: 8px; }
+body:has(#place:not([hidden])) #tip { right: 112px; }
 body:has(#buildToggle[aria-expanded=true]) :is(#sketch, #tip, #spin) { bottom: 205px; }
 body:has(#buildToggle[aria-expanded=true]) #spin { right: 82px; }
 #what { max-width: 90vw; white-space: normal; font-size: 16px; }
@@ -124,7 +128,7 @@ body:has(#buildToggle[aria-expanded=true]) #spin { right: 82px; }
 #shapes { margin-top: 3px; gap: 3px; }
 #shapes button { flex: 1; min-width: 0; }
 #meter { margin: 9px 84px 0 0; height: 26px; }
-body:not(.solid) #hit { display: block; position: absolute; bottom: 9px; right: 10px; width: 78px; height: 46px; font-size: 20px; }
+body:not(.solid) #hit, :root.touch body:not(.solid) #hit { display: block; position: absolute; bottom: 9px; right: 10px; margin: 0; min-width: 0; width: 78px; height: 46px; font-size: 20px; }
 #ask { text-align: left; font-size: 15px; line-height: 1; margin: 4px 82px 0 0; min-height: 30px; }
 #show > b { font-size: 20px; }
 #show .acts { gap: 3px; margin-top: 3px; }
@@ -134,6 +138,8 @@ body:not(.solid) #hit { display: block; position: absolute; bottom: 9px; right: 
 }
 #play:has(#details[aria-expanded=false]) :is(#board, #range, #spread) { display: none; }
 #play:has(#details[aria-expanded=true]):has(#board:not([hidden]), #range:not([hidden])) :is(#swing, #show) { visibility: hidden; }
+/* Open options and scores lie over the game, so what they would half cover steps aside. */
+#play:has(#details[aria-expanded=true]):has(#board:not([hidden]), #range:not([hidden])) :is(#wind, #dim) { visibility: hidden; }
 #board, #range, #spread {
   inset: auto 4px 49px auto; top: auto !important; z-index: 2; width: min(345px, var(--width) - 8px);
   max-height: calc(var(--room) - 54px - var(--exit)); overflow: auto; padding: 14px;
@@ -176,27 +182,38 @@ body:not(.solid) #hit { display: block; position: absolute; bottom: 9px; right: 
 
 /* Keep the 3D pad clear of map-mode controls and the tap-to-aim inset. */
 body:not(.solid) #dim { left: auto; right: 6px; top: 74px; bottom: auto; }
+@media (orientation: landscape) {
+  body:not(.solid) #dim { left: calc(50% + 50px); right: auto; top: auto; bottom: 5px; }
+  body:not(.solid) #play:has(#details[aria-expanded=true]):has(#board:not([hidden]), #range:not([hidden])) #card { visibility: hidden; }
+}
 body.solid #play #zoom { left: 8px; right: auto; }
 body.solid #play #ask { margin: 4px 0 0; min-height: 0; text-align: center; }
 body.solid #play #clubs div { min-width: 0; }
 body.solid #play #shapes button { min-height: 30px; }
 body.solid #play #range, body.solid #play #board { zoom: 1; max-height: calc(var(--room) - 55px - var(--exit)); }
-body.solid #play #details { left: 8px; bottom: 94px; transform: none; padding: 6px 12px; }
+body.solid #play:has(#board:not([hidden]), #range:not([hidden])) #details { left: 8px; bottom: 94px; transform: none; padding: 6px 12px; }
 body.solid #play:has(#details[aria-expanded=true]) :is(#pad, #gauge, #ways, #over) { visibility: hidden; }
 body.solid #play #over { width: 88px; height: 125px; right: calc(8px + var(--exit)); }
 body.solid #play #wind { right: calc(104px + var(--exit)); }
-body.solid #play #swing { width: min(360px, var(--width) - 380px); }
+body.solid #play #swing { left: 50%; right: auto; bottom: 8px; padding: 6px 10px; width: min(360px, var(--width) - 380px); }
 body.solid #play #card { left: 8px; max-height: 32vh; }
+/* The pad sits high enough for a full pull below it, and clear of the overhead map. */
 body.solid #play :is(#pad, #ways) { right: 12px; }
+body.solid #play #pad { bottom: clamp(44px, var(--room) - 270px, 130px); }
+body.solid #play #gauge { bottom: 10px; }
 body.solid #play #ways button { min-height: 32px; padding: 4px 9px; }
 @media (orientation: portrait) {
-  body.solid #play #swing { width: calc(100vw - 16px); bottom: 190px; }
+  /* From the bottom: one row of buttons, the club panel, then the pad. */
+  body.solid #play #swing { width: calc(100vw - 16px); bottom: 50px; }
+  body.solid #play :is(#pad, #gauge) { bottom: 190px; }
+  body.solid #play #ways { bottom: 328px; }
   body.solid #play #card { max-width: 40vw; padding: 8px; }
   body.solid #play #over { top: calc(8px + var(--exit)); right: 8px; }
   body.solid #play #wind { top: calc(138px + var(--exit)); right: 12px; }
-  body.solid #play #dim { bottom: 94px; left: 8px; }
-  body.solid #play #details { bottom: 136px; }
-  body.solid #play #zoom { bottom: 50px; }
+  body.solid #play :is(#zoom, #dim, #quit) { bottom: 6px; }
+  body.solid #play #dim { left: 90px; }
+  body.solid #play #quit { left: 172px; }
+  body.solid #play:has(#board:not([hidden]), #range:not([hidden])) #details { left: auto; right: 8px; bottom: 6px; }
 }
 @media (orientation: landscape) and (max-height: 320px) {
   body.solid #play #over { height: calc(100vh - 194px); width: calc((100vh - 194px) * 0.7); }

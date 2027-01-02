@@ -23,8 +23,25 @@ a shot less certain: it can come out long or short, drift off line, and lose its
 On the green, darts point downhill: pale is gentle, yellow is clear, red is steep.
 
 **Holes are played in 3D**, on the same land you built; running the club stays on the map. Drag to turn, or tap the small map, to
-aim. Then swing one of two ways: *Flick*, where you pull the ball back to the gold mark and flick up straight, or *Timing*, where you
+aim. Then swing one of two ways: *Flick*, where you pull the ball back to the gold mark and flick up straight (the lowest point of the pull sets the power, and a full swing always fits the screen), or *Timing*, where you
 tap three times. Pull past the top of the gauge and the ball can go anywhere. *Map view* goes back to the old way of playing.
+
+**On a phone** the layout comes from `phone.css`. One finger looks around or paints, two fingers move and zoom the map. Tap *Build* for the
+tools and swipe the office tabs sideways. For a hole, a shop or furniture, the first tap shows what it costs and changes, and the second
+tap or the green button pays for it. Hold a button to read what it does.
+
+**The iOS app** runs this folder as it is, so change the game here and not in the app. It relies on `App.save()`, on `bellwickExport` for
+saving a course as a file, and on the `club-app` class, which leaves room for its close button. The club saves itself once a minute,
+after changes, and when you leave the page.
+
+**Anything added here has to work on desktop and iPhone.** Who does what, and how a change reaches the phone, is in the [workflow](../../docs/golf/BELLWICK-WORKFLOW.md). While you build:
+- Start from a phone screen, upright and sideways, and keep clear of the notch, the home indicator and the app’s close button. Controls go inside `#hud`.
+- Everything can be done by touch. Keys, hovering and the right button are only ever shortcuts. Write hints for the mouse and pass them through `words()`.
+- Use only what Safari and WKWebView can do, and expect iOS to take away the 3D view and the sound while the game is in the background.
+- Nothing comes from the network: art is code, and fonts are files in this folder.
+- Saves made by older versions must still open, and what the app relies on (above) keeps its name.
+- Before every push, run `node test.cjs` and `node phone.cjs`. The second one plays with real touches at four iPhone sizes in Edge or Chrome. It can’t
+  replace Safari or a real phone.
 
 **Every April** the club is invited to the Azalea Invitational: 18 holes at Azalea Hollow, a tribute
 to golf’s most famous spring course, at its full 7,565 yards, with
@@ -63,6 +80,7 @@ for a private match, and each year ends with a front page and an awards evening.
 | `draw.js` | Ground textures, seasons, the scene from four sides, the map and heatmaps |
 | `index.html`, `style.css`, `phone.css` | Shared controls, desktop styling and phone layouts in both orientations |
 | `app.js` | Touch, mouse, keys, panels, saving and swing controls |
+| `phone.cjs` | Plays the game by touch at iPhone sizes: `node phone.cjs`. Needs Node 22 and Edge or Chrome |
 | `test.cjs` | Rule checks that need no browser: `node test.cjs`, or `node test.cjs 1/4` for the first quarter |
 
 Guests, contest rivals and you all use the same ball physics. A tile is 30 yards, and a
