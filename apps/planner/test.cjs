@@ -664,6 +664,17 @@ const tests = {
   'every rival has a voice, and five defeats make a friend'() {
     const s = G.fresh(412), said = new Set(); for (const q of G.RIVALS) { s.rivals[q.name] = { played: 1, wins: 0, beat: 0 }; for (const k of ['dare', 'lost', 'won']) { const t = G.speak(s, q.name, k); assert.ok(t, `${q.name} ${k}`); said.add(t); } } assert.equal(said.size, 15); const hearts = s.hearts; s.rivals.Odell.fell = 4; assert.doesNotMatch(G.rivalsMonth(s).map((n) => n.title).join(), /letter/); s.rivals.Odell.fell = 5; assert.match(G.rivalsMonth(s).map((n) => n.title).join(), /A letter from Odell/); assert.equal(s.hearts, hearts + 8); assert.doesNotMatch(G.rivalsMonth(s).map((n) => n.title).join(), /letter/); s.rivals.Odell.fell = 6; assert.match(G.speak(s, 'Odell', 'lost'), /6 times now/);
   },
+  'the smooth golfer never breaks, and the club meets the ball'() {
+    require('./figure.js'); const F = G.figure, m = F.mesh(), whole = (q) => Object.values(q).every((v) => (typeof v === 'number' ? [v] : [...v]).every(Number.isFinite));
+    assert.ok(m.v.every(Number.isFinite)); assert.equal(m.v.length % F.FLOATS, 0); assert.ok(Math.max(...m.idx) < m.v.length / F.FLOATS); assert.ok(Math.max(...m.hose) < m.hoses); assert.equal(m.heads.length, G.CLUBS.length + 1);
+    for (let club = 0; club < G.CLUBS.length; club++) for (const ballY of [-0.3, 0, 0.3]) {
+      const near = (q, text) => { const [f, y, l] = F.pose({ clock: 1, club, ballY, ...q }).tip; assert.ok(Math.abs(f - F.reach(club) / F.SIZE) < 0.12 && Math.abs(y - ballY) < 0.12 && l < 0 && l > -0.2, `club ${club} ${text}: ${[f, y, l]}`); };
+      if (club === G.PUTTER) near({ putt: 0 }, 'putting'); else { near({}, 'to the ball'); near({ swing: { after: 0 } }, 'at the strike'); }
+    }
+    for (let t = 0; t < 12; t += 0.37) { for (const mood of ['cheer', 'sad', 'wait']) assert.ok(whole(F.pose({ clock: t, mood })), mood); assert.ok(whole(F.pose({ clock: t, club: G.PUTTER, putt: Math.sin(t) * 0.65 }))); for (const swing of [{ back: t / 10 }, { back: 0.9, down: t / 12 }, { after: t, power: t / 12 }]) assert.ok(whole(F.pose({ clock: t, swing })), JSON.stringify(swing)); }
+    // No sudden moves: the club head travels smoothly up, down and through
+    for (const power of [0.2, 0.6, 1]) { let was = null; const steps = [...Array.from({ length: 41 }, (_, i) => ({ back: (power * i) / 40 })), ...Array.from({ length: 40 }, (_, i) => ({ back: power, down: (i + 1) / 41 })), ...Array.from({ length: 80 }, (_, i) => ({ after: i / 160, power }))]; for (const swing of steps) { const p = F.pose({ clock: 0, swing }).tip; if (was) assert.ok(Math.hypot(...p.map((n, k) => n - was[k])) < 0.5, `${power} ${JSON.stringify(swing)}`); was = p; } }
+  },
 };
 let failed = 0;
 const [part, parts] = (process.argv[2] || '1/1').split('/').map(Number), mine = Object.entries(tests).filter((_, i) => i % parts === part - 1); // test.cjs 2/4 runs the second quarter

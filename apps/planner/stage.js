@@ -128,7 +128,7 @@
     const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, stencil: true, powerPreference: 'high-performance' }); if (!gl) return null;
     const SLOTS = ['pos', 'dir', 'col', 'put', 'dye'];
     const program = (v, f) => { const p = gl.createProgram(); for (const [t, src] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const q = gl.createShader(t); gl.shaderSource(q, src); gl.compileShader(q); if (!gl.getShaderParameter(q, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(q)); gl.attachShader(p, q); } SLOTS.forEach((n, i) => gl.bindAttribLocation(p, i, n)); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p)); const at = {}; for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const n = gl.getActiveUniform(p, i).name; at[n] = gl.getUniformLocation(p, n); } return { p, at }; };
-    const look3 = G.look(gl), flat = program(FLAT_V, FLAT_F), wipe = program(SKY_V, WIPE_F); let now = null, soft = 0; // now: the program that solids go through, for the picture or for a shadow
+    const look3 = G.look(gl), flat = program(FLAT_V, FLAT_F), wipe = program(SKY_V, WIPE_F); let now = null, soft = 0, pass = null; // now: the program that solids go through, for the picture or for a shadow
     const buffer = (data, kind = gl.ARRAY_BUFFER, use = gl.STATIC_DRAW) => { const b = gl.createBuffer(); gl.bindBuffer(kind, b); gl.bufferData(kind, data, use); return b; }, wire = (slot, n, stride, off, each = 0) => { gl.enableVertexAttribArray(slot); gl.vertexAttribPointer(slot, n, gl.FLOAT, false, stride * 4, off * 4); gl.vertexAttribDivisor(slot, each); };
     const ready = new Map(); // shapes already sent to the graphics card, with room for their copies
     function model(id, make) { if (ready.has(id)) return ready.get(id); const v = new Float32Array(make().v), vao = gl.createVertexArray(); gl.bindVertexArray(vao); buffer(v); wire(0, 3, 10, 0); wire(1, 3, 10, 3); wire(2, 4, 10, 6); const copies = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, copies); wire(3, 4, 8, 0, 1); wire(4, 4, 8, 4, 1); gl.bindVertexArray(null); const m = { vao, copies, n: v.length / 10 }; ready.set(id, m); return m; }
@@ -158,7 +158,7 @@
       const plant = (k, x, y, px, py) => { const v = 0.92 + hash(px, py) * 0.18, leaf = G.lin(coat.leaf[k]).map((c) => c * (0.86 + hash(py, px) * 0.28)); stand(k, x, y, hash(px, py, 2) * TAU, TREES.has(k) ? v * (KINDS[k].tall / 1.4) : 1); put[k].at(-1).leaf = leaf; drop(x + 0.1, y + 0.08, TREES.has(k) ? 0.6 : 0.5, TREES.has(k) ? 1 : 0.55); };
       for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const k = s.grid[G.at(x, y)], id = OF_TILE(k); if (!id) continue; if (TREES.has(k) || k === 'hedge') plant(k, x + 0.5, y + 0.5, x, y); else { const side = k === 'bridge' && s.grid[G.at(x, Math.max(0, y - 1))] === 'bridge' ? Math.PI / 2 : 0; if (k === 'flowers') for (let i = 0; i < 9; i++) { const a = i * 2.4 + hash(x, y, 8) * 6, r = Math.sqrt(i / 9) * 0.38; stand('bloom', x + 0.5 + Math.cos(a) * r, y + 0.5 + Math.sin(a) * r * 0.92, a, 0.85 + hash(x + i, y) * 0.4); put.bloom.at(-1).leaf = G.BLOOMS[(i + Math.floor(hash(x, y, 9) * 5)) % 5].map((c) => c * (coat.snow ? 0.8 : 1)); } stand(id, x + 0.5, y + 0.5, k === 'bridge' ? side : KINDS[k].group === 'Shops' ? 0 : Math.floor(hash(x, y) * 4) * Math.PI / 2, 1); if (coat.tint[id]) put[id].at(-1).dye = coat.tint[id]; if (k === 'heather') put[id].at(-1).leaf = G.lin(coat.leaf.heather); if (KINDS[k].tall) drop(x + 0.58, y + 0.56, 0.5, 0.8); } }
       if (s.away) for (let y = -WILD; y < N + WILD; y++) for (let x = -WILD; x < N + WILD; x++) if ((x < 0 || y < (s.away ? -1 : 0) || x >= N || y >= N) && hash(x, y, 5) < 0.62) plant('pine', x + 0.3 + hash(x, y, 6) * 0.4, y + 0.3 + hash(x, y, 7) * 0.4, x, y);
-      const [hw, hd] = G.hallSize(s); stand('club', hw / 2, -Math.min(hd, 6) / 2 - 0.6, 0, clamp(hw / 3.4, 1, 2.2)); for (const h of s.holes) for (const i of [-1, 1]) { const [x, y] = mid(h.tee), p = G.pointOn(h, 0.06), a = Math.atan2(p[1] - y, p[0] - x); stand('peg', x + Math.cos(a) * 0.06 - Math.sin(a) * 0.17 * i, y + Math.sin(a) * 0.06 + Math.cos(a) * 0.17 * i, 0, 1); }
+      const [hw, hd] = G.hallSize(s); stand('club', hw / 2, -Math.min(hd, 6) / 2 - 0.6, 0, clamp(hw / 3.4, 1, 2.2)); for (const h of s.holes) for (const i of [-1, 1]) { const [x, y] = mid(h.tee), p = G.pointOn(h, 0.06), a = Math.atan2(p[1] - y, p[0] - x); stand('peg', x + Math.cos(a) * 0.06 - Math.sin(a) * 0.31 * i, y + Math.sin(a) * 0.06 + Math.cos(a) * 0.31 * i, 0, 1); }
       const dark = blur(shade, 1); for (let i = 0; i < W * H; i++) { const p = i * 4; A[p] = soft[0][i] * 255; A[p + 1] = soft[1][i] * 255; A[p + 2] = soft[2][i] * 255; A[p + 3] = soft[3][i] * 255; B[p] = soft[4][i] * 255; B[p + 1] = soft[5][i] * 255; B[p + 2] = Math.min(1, dark[i]) * 255; B[p + 3] = soft[6][i] * 255; }
       const deep = new Uint8Array(W * H * 4); for (let i = 0; i < W * H; i++) { deep[i * 4] = Math.min(1, lake[i] / 1.5) * 255; deep[i * 4 + 1] = Math.min(1, pit3[i] / 1.5) * 255; }
       const sheet = (data, old) => { const t = old || gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, data); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE); return t; };
@@ -188,17 +188,25 @@
     const spot = (x, y, z) => { const c = [0, 1, 3].map((r) => sight[r] * x + sight[4 + r] * y + sight[8 + r] * z + sight[12 + r]); return c[2] > 0 ? [(c[0] / c[2] * 0.5 + 0.5) * size[0], (0.5 - c[1] / c[2] * 0.5) * size[1], c[2]] : null; };
     function film(e, dt, ground) {
       const cup0 = e.cup, F = [Math.cos(e.angle), 0, Math.sin(e.angle)], R = [-F[2], 0, F[0]], K = e.scale, near = Math.pow(0.8, e.closer || 0), [bx, by] = e.from, wide = size[0] / size[1], tall = wide < 0.8 ? 1.5 : 1; let eye, at, pace = 5;
+      const field = Math.tan(0.44 * (wide < 0.8 ? 1.15 : 1));
       const behind = () => {
+        // Keep the tail inside a narrow view and the cap below the scorecard on short screens.
+        const room = e.floor && wide >= 0.8 ? clamp((e.floor - e.cardBottom - 6) / size[1], 0.16, 1) : 1;
+        const fit = G.figure.has(e.player) ? Math.max(1.5 / wide, 0.56 / room) / field : 0;
         if (e.putt) {
           // Sight straight down the putter face. Keep the framing steady when only power changes.
-          const zoom = clamp(near, 0.7, 1.5), back = K * (wide < 0.8 ? 3.6 : 2.9) * zoom;
+          const zoom = clamp(near, 0.7, 1.5), back = K * Math.max(wide < 0.8 ? 3.6 : 2.9, fit) * zoom;
           const eye = add([bx, 0, by], F, -back), at = add([bx, 0, by], F, Math.min(G.span(e.from, cup0), K * 3));
           eye[1] = Math.max(ground(bx, by), ground(eye[0], eye[2])) + back * 0.42;
           at[1] = ground(at[0], at[2]) + K * 0.09;
           return [eye, at];
         }
-        const back = K * 4.5 * near * tall, side = K * 0.55, p = [bx - F[0] * back + R[0] * side, 0, by - F[2] * back + R[2] * side];
-        p[1] = Math.max(ground(bx, by), ground(p[0], p[2])) + K * 2.15 * near * tall; const on = Math.min(e.far, K * 9), t = [bx + F[0] * on, 0, by + F[2] * on]; t[1] = lerp(ground(bx, by), ground(t[0], t[2]), 0.75) - K * 0.35; return [p, t]; };
+        const distance = wide < 0.8 ? 3.45 : 3.3, back = K * Math.max(distance * tall, fit) * near;
+        const side = K * (wide < 0.8 ? -0.02 : 0.5), p = [bx - F[0] * back + R[0] * side, 0, by - F[2] * back + R[2] * side];
+        p[1] = Math.max(ground(bx, by), ground(p[0], p[2])) + back * 1.72 / distance;
+        const on = Math.min(e.far, K * 9), t = [bx + F[0] * on, 0, by + F[2] * on]; t[1] = lerp(ground(bx, by), ground(t[0], t[2]), 0.75) - K * 0.35;
+        return [p, t];
+      };
       if (e.fixedPutt) {
         // Keep the entire address view, including its HUD offset, unless the viewport changes.
         if (view.set && view.wide === wide) return;
@@ -221,15 +229,20 @@
         eye = eye.map((v, i) => lerp(v, chase[i], follow));
         at = at.map((v, i) => lerp(v, target[i], follow));
         pace = 7;
-      } else if (e.ball && e.shot) { // the ball is away: hold for a moment, then go after it
+      } else if (e.ball && e.shot && e.at >= 0) { // hold the eye through impact, but follow the launch immediately
         const [x, y, z] = e.ball, g = ground(x, y) + z, p = e.shot.path, a = p[0], b = p.at(-1), d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, U = [(b[0] - a[0]) / d, 0, (b[1] - a[1]) / d];
-        if (e.at < 16) { [eye] = behind(); at = [x + U[0] * 0.8, lerp(g, ground(x, y), 0.2), y + U[2] * 0.8]; pace = 7; }
+        if (e.at < 16) { [eye] = behind(); at = [x + U[0] * 0.45, g, y + U[2] * 0.45]; pace = 9; }
         else { const back = 1.15 * near * tall, end = clamp((e.at - p.length * 0.55) / (p.length * 0.45), 0, 1), q = back * (1 - end * 0.35); eye = [x - U[0] * q + U[2] * 0.12, 0, y - U[2] * q - U[0] * 0.12]; eye[1] = Math.max(ground(eye[0], eye[2]) + 0.16, lerp(g + 0.3, ground(x, y) + 0.55, end)); at = [x + U[0] * 0.5, lerp(g, ground(x, y), 0.4), y + U[2] * 0.5]; pace = 3.2; }
       } else [eye, at] = behind();
       if (!view.set || Math.hypot(...sub(view.eye, eye)) > (e.ball ? 99 : 14)) { view.eye = eye; view.at = at; view.set = true; } const k = 1 - Math.exp(-dt * pace); view.eye = view.eye.map((n, i) => n + (eye[i] - n) * k); view.at = view.at.map((n, i) => n + (at[i] - n) * Math.min(1, k * 1.25)); view.eye[1] = Math.max(view.eye[1], ground(view.eye[0], view.eye[2]) + 0.06);
-      view.lens = lerp(view.lens || 1, e.eyes?.at === 'ball' ? e.eyes.far * 1.15 : 1, k); const t = Math.tan(0.44 * (wide < 0.8 ? 1.15 : 1)) * view.lens, n = 0.02, f = 420; proj = new Float32Array([1 / (t * wide), 0, 0, 0, 0, 1 / t, 0, 0, 0, 0, -(f + n) / (f - n), -1, 0, 0, -2 * f * n / (f - n), 0]); const place = look(view.eye, view.at); sight = times(proj, place);
-      // Slide the picture up when the panel at the bottom would cover the ball, and hold it there until the ball is away
-      const gone = e.ball && e.shot && !e.putt && e.at >= 16, [hx, hy] = e.ball && e.putt ? e.ball : e.from, here = gone ? null : spot(hx, ground(hx, hy), hy), want = here && e.floor && !e.eyes ? clamp((here[1] - e.floor) / size[1] * 2, 0, 0.9) : 0; view.up = (view.up || 0) + (want - (view.up || 0)) * (view.up === undefined ? 1 : 1 - Math.exp(-dt * 4)); proj[9] = -view.up; sight = times(proj, place); view.t = t; view.wide = wide;
+      view.lens = lerp(view.lens || 1, e.eyes?.at === 'ball' ? e.eyes.far * 1.15 : 1, k); const t = field * view.lens, n = 0.02, f = 420; proj = new Float32Array([1 / (t * wide), 0, 0, 0, 0, 1 / t, 0, 0, 0, 0, -(f + n) / (f - n), -1, 0, 0, -2 * f * n / (f - n), 0]); const place = look(view.eye, view.at); sight = times(proj, place);
+      // Release the panel offset at impact. A steep launch can outrun the smoothed camera.
+      const flying = e.ball && e.shot && !e.putt && e.at >= 0, [hx, hy, height = 0] = e.ball || e.from;
+      const here = spot(hx, ground(hx, hy) + (flying ? height : 0), hy);
+      const want = !flying && here && e.floor && !e.eyes ? clamp((here[1] - e.floor) / size[1] * 2, 0, 0.9) : 0;
+      view.up = lerp(view.up ?? want, want, 1 - Math.exp(-dt * 4));
+      if (flying && here) view.up = Math.min(view.up, 2 * (here[1] / size[1] - 0.12));
+      proj[9] = -view.up; sight = times(proj, place); view.t = t; view.wide = wide;
     }
 
     // ---- Flat things lying on the grass or hanging in the air
@@ -283,7 +296,11 @@
     /**
      * A golfer. p: feet. face: the way the body points, in radians. swing: 0 at the ball, above it going back and below it following through.
      */
-    function golfer(name, p, K, face, aimed, swing, putt, mood, time, club = 0) {
+    function golfer(name, p, K, face, aimed, swing, putt, mood, time, club = 0, more = {}) {
+      if (G.figure.has(name)) { // a smooth one
+        const size = K * G.figure.SIZE, pose = G.figure.pose({ clock: time + (aimed ? 0 : p[0] * 3.1 + p[2] * 1.7), club, putt: aimed && putt ? swing : null, swing: more.swing, mood: aimed ? '' : mood || 'wait', ballY: aimed ? clamp((more.ballY || 0) / size, -0.35, 0.35) : 0, r: (more.r || K * 0.042) / size, feet: more.feet?.map((y) => clamp(y / size, -0.3, 0.3)) }), front = aimed ? [-aimed[2], 0, aimed[0]] : [Math.cos(face), 0, Math.sin(face)];
+        const draw = () => look3.figure(name, pass, pose, club, p, front, size); if (aimed && club === G.PUTTER && pass[0] === 'figure') translucentGolfer(draw); else draw(); now = look3.use(pass[0] === 'figure' ? 'solid' : 'solidDark', ...pass.slice(1)); return;
+      }
       const f = figure(name), up = mood === 'cheer' ? Math.abs(Math.sin(time * 9 + p[0] * 5)) * 0.16 : 0, sag = mood === 'sad' ? 0.04 : 0, T = aimed || [Math.cos(face + Math.PI / 2), 0, Math.sin(face + Math.PI / 2)], D = [T[2] * -1, 0, T[0]], base = add(p, [0, 1, 0], up * K), breathe = 1 + Math.sin(time * 2.2 + p[0] * 9) * 0.008, twist = aimed ? clamp(swing, -2.2, 2.2) * (putt ? 0.16 : 0.3) : 0;
       const c = Math.cos(Math.PI / 2 - face + twist), s = Math.sin(Math.PI / 2 - face + twist), lean = aimed ? (putt ? 0.3 : 0.16) : 0; // the figure is drawn facing z
       const own = new Float32Array([K * c, 0, -K * s, 0, K * s * lean, K * breathe * (1 - sag), K * c * lean, 0, K * s, 0, K * c, 0, ...base, 1]);
@@ -313,18 +330,22 @@
 
     // ---- One frame
     /** Keeps the picture smooth: when frames have been slow for a while, it's drawn a little smaller and with less grass. */
-    let slow = 0, seenFor = 0, step = 0; const pace = (dt) => { seenFor += dt; if (seenFor > 3) { slow = dt > 1 / 42 ? slow + dt : Math.max(0, slow - dt * 2); if (slow > 1.5 && step < 3) { step++; slow = 0; look3.slower([1, 0.7, 0.45, 0.25][step]); } } return [1, 0.85, 0.72, 0.6][step]; };
+    let slow = 0, seenFor = 0, step = 0; const glad = new Map(); // when each onlooker last cheered, so that nobody drops their arms between two cheers
+    const pace = (dt) => { seenFor += dt; if (seenFor > 3) { slow = dt > 1 / 42 ? slow + dt : Math.max(0, slow - dt * 2); if (slow > 1.5 && step < 3) { step++; slow = 0; look3.slower([1, 0.7, 0.45, 0.25][step]); } } return [1, 0.85, 0.72, 0.6][step]; };
     /** e: everything about this moment of play. See `solidScene` in app.js. */
     function draw(s, e, dt) {
       const b = fresh(s), dpr = Math.min(devicePixelRatio || 1, 2) * pace(dt); size = [innerWidth, innerHeight]; const w = Math.round(size[0] * dpr), h = Math.round(size[1] * dpr); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
       const { ground, C } = b, time = e.time, K = e.scale; film(e, dt, ground); const [ax, az] = e.mow, S = G.SUN, sun = unit([-az * S[0] - ax * S[2], S[1], ax * S[0] - az * S[2]]), ex = view.eye[0], ez = view.eye[2], F = view.f, flatF = Math.hypot(F[0], F[2]) || 1, site = s.away ? 'azalea' : s.site || 'harbour', skyPic = look3.paintSky(e.cover);
-      const [fx, fy] = e.from, up = K * 0.012 + 0.0015, cup = e.cup, ball = e.ball || [fx, fy, 0], stance = add([fx, ground(fx, fy), fy], [Math.sin(e.angle), 0, -Math.cos(e.angle)], K * 0.66);
+      const [fx, fy] = e.from, up = K * 0.012 + 0.0015, cup = e.cup, ball = e.ball || [fx, fy, 0], smoothly = e.player && G.figure.has(e.player), stance = add([fx, ground(fx, fy), fy], [Math.sin(e.angle), 0, -Math.cos(e.angle)], K * (smoothly ? G.figure.reach(e.club) : 0.66));
+      // Each foot finds its own ground. At the edge of a pond it goes in over the sole
+      let wading = null; const feet = smoothly ? [-1, 1].map((i) => { const q = K * G.figure.SIZE, x = stance[0] + (Math.cos(e.angle) * 0.205 * i - Math.sin(e.angle) * 0.1) * q, y = stance[2] + (Math.sin(e.angle) * 0.205 * i + Math.cos(e.angle) * 0.1) * q, wet = G.lieAt(s, x, y) === 'pond'; if (wet) wading = [x, y]; return ground(x, y) - (wet ? K * 0.07 : 0); }) : [0, 0]; if (smoothly) stance[1] = (feet[0] + feet[1]) / 2;
+      const grip = { swing: e.full, ballY: ground(fx, fy) - stance[1], r: K * CUP.ball, feet: feet.map((y) => y - stance[1]) };
       const hit = e.shot?.events.find(([, what]) => what === 'water'), splash = hit && e.at >= hit[0] ? { f: hit[0], p: e.shot.path[Math.min(hit[0], e.shot.path.length - 1)] } : null, under = !!splash;
-      const light = { ...G.moodOf(e.cover), ...b.coat, leaf: undefined, time, sun, eye: view.eye, cam: sight, ahead: [ax, az], mow: [ax, az], skyPic, grain: look3.grainT, leafPic: look3.leafPic, turf: b.turf, more: b.more, bed: b.bed, rain: e.cover > 0.8 ? 1 : 0, ring: splash ? [splash.p[0], splash.p[1], (e.at - splash.f) / 30, 1] : [0, 0, 0, 0], hill: b.hill, lay: b.lay, area: [b.N, b.N + STRIP, STRIP], shore: s.away ? 0 : 1, wind: 0.5 + Math.min(1.5, Math.hypot(...(e.wind || [0, 0])) * 0.12), ball: [ball[0], ball[1], K * 0.5], right: view.r, top: view.u, sh0: look3.wide.t, sh1: look3.near.t, ways: look3.ways };
-      const people = (own) => { soft = 1; for (const q of e.people) golfer(q.art, [q.x, ground(q.x, q.y), q.y], K, Math.atan2(fy - q.y, fx - q.x), null, 0, false, q.mood, time); if (own && e.player && e.eyes?.at !== 'ball') golfer(e.player, stance, K, e.angle + Math.PI / 2 + (e.mood ? 1.2 : 0.85), e.mood ? null : [Math.cos(e.angle), 0, Math.sin(e.angle)], e.swing, e.putt, e.mood, time, e.club); soft = 0; };
+      const light = { ...G.moodOf(e.cover), ...b.coat, leaf: undefined, time, sun, eye: view.eye, cam: sight, ahead: [ax, az], mow: [ax, az], skyPic, grain: look3.grainT, leafPic: look3.leafPic, turf: b.turf, more: b.more, bed: b.bed, rain: e.cover > 0.8 ? 1 : 0, ring: splash ? [splash.p[0], splash.p[1], (e.at - splash.f) / 30, 1] : wading ? [...wading, 0.15 + (time * 0.55) % 1.3, 1] : [0, 0, 0, 0], hill: b.hill, lay: b.lay, area: [b.N, b.N + STRIP, STRIP], shore: s.away ? 0 : 1, wind: 0.5 + Math.min(1.5, Math.hypot(...(e.wind || [0, 0])) * 0.12), ball: [ball[0], ball[1], K * 0.5], right: view.r, top: view.u, sh0: look3.wide.t, sh1: look3.near.t, ways: look3.ways };
+      const people = (own) => { soft = 1; for (const q of e.people) if (q.mood === 'cheer') glad.set(q.art, time); for (const q of e.people) golfer(q.art, [q.x, ground(q.x, q.y), q.y], K, Math.atan2(fy - q.y, fx - q.x), null, 0, false, q.mood || (G.figure.has(q.art) && Math.abs(time - (glad.get(q.art) ?? -9)) < 0.5 ? 'cheer' : ''), time); if (own && e.player && e.eyes?.at !== 'ball') golfer(e.player, stance, K, e.angle + Math.PI / 2 + (e.mood ? 1.2 : 0.85), e.mood ? null : [Math.cos(e.angle), 0, Math.sin(e.angle)], e.swing, e.putt, e.mood, time, e.club, grip); soft = 0; };
 
       // Shadows. The whole hole's are drawn once; only those round the golfer are drawn again for every frame
-      const casts = (view2, at, r, flat2, then) => { const u = { cam: view2.cam, right: view2.right, top: view2.top }; gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); for (const [id, list] of Object.entries(b.put)) { const close = list.filter((q) => Math.abs(q.x - at[0]) < r && Math.abs(q.z - at[2]) < r); if (!close.length) continue; now = look3.use('solidDark', light, u); copies(model(id, MODELS[id] || ANY), close, EYE4, TREES.has(id) ? 1 : 0); look3.leaves('leafDark', id, close, view.eye, [light, u], flat2); } now = look3.use('solidDark', light, u); then?.(); };
+      const casts = (view2, at, r, flat2, then) => { const u = { cam: view2.cam, right: view2.right, top: view2.top }; gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); for (const [id, list] of Object.entries(b.put)) { const close = list.filter((q) => Math.abs(q.x - at[0]) < r && Math.abs(q.z - at[2]) < r); if (!close.length) continue; now = look3.use('solidDark', light, u); copies(model(id, MODELS[id] || ANY), close, EYE4, TREES.has(id) ? 1 : 0); look3.leaves('leafDark', id, close, view.eye, [light, u], flat2); } now = look3.use('solidDark', light, u); pass = ['figureDark', light, u]; then?.(); };
       const spanned = Math.hypot(cup[0] - e.tee[0], cup[1] - e.tee[1]), darkKey = `${e.hole}|${ax.toFixed(3)}|${e.cup}`; if (b.dark?.key !== darkKey) { const r = clamp(spanned / 2 + 12, 16, 30), x = (cup[0] + e.tee[0]) / 2, y = (cup[1] + e.tee[1]) / 2, at = [x, ground(x, y), y], q = look3.fromSun(sun, at, r, 60, look3.wide.n); look3.shading(look3.wide, () => casts(q, at, r + 3, 1)); b.dark = { key: darkKey, tex: q.tex }; }
       const gaze = e.eyes?.at === 'green' ? [cup[0], cup[1]] : e.eyes ? [ex + F[0] * 1.4, ez + F[2] * 1.4] : e.ball ? ball : [fx + F[0] * 0.7, fy + F[2] * 0.7], reach = e.ball && !e.putt ? 3.2 : 2.3, mid3 = [gaze[0], ground(gaze[0], gaze[1]), gaze[1]], close3 = look3.fromSun(sun, mid3, reach, 20, look3.near.n); light.sv0 = b.dark.tex; light.sv1 = close3.tex;
       look3.shading(look3.near, () => casts(close3, mid3, reach + 2.2, undefined, () => people(true)));
@@ -358,7 +379,7 @@
       const pinDistance = Math.hypot(cup[0] - ex, cup[1] - ez);
       view.pinHeight = Math.max(e.putt ? Math.min(K * 1.45, pinDistance * 0.18) : K * 1.45, pinDistance * 0.062);
       for (const h2 of s.holes) { const [x, y] = mid(h2.cup), mine = h2.id === e.hole; if (mine && e.noFlag) continue; const d = Math.hypot(x - ex, y - ez); if (!mine && d > 26) continue; const k = mine ? view.pinHeight : Math.max(K * 1.45, d * 0.03), g = ground(x, y), blow = Math.atan2(-e.wind[1], e.wind[0]) + Math.sin(time * 4 + x) * 0.16; rod([x, mine ? g - K * CUP.deep * 0.9 : g, y], [x, g + k, y], k * 0.011, WHITE); const c = Math.cos(blow) * k * 0.36, n = Math.sin(blow) * k * 0.36; copies(CLOTH, [{ ...HERE[0], dye: mine ? rgb('#f0402c') : rgb('#ffb3a6') }], new Float32Array([c, 0, -n, 0, 0, k * 0.27, 0, 0, n, 0, c, 0, x, g + k * 0.72, y, 1])); }
-      people(false);
+      pass = ['figure', light]; people(false);
       { let a = 0, way = e.angle; if (e.shot && e.ball) { const q = turning(e.shot, Math.max(K * CUP.ball, 0.008)), k = clamp(e.at, 0, q.length - 1), i = Math.floor(k), p = e.shot.path, v = p[Math.min(p.length - 1, i + 1)], u = p[Math.max(0, i - 1)]; a = lerp(q[i], q[i + 1] ?? q[i], k - i); way = Math.hypot(v[0] - u[0], v[1] - u[1]) > 1e-4 ? Math.atan2(v[1] - u[1], v[0] - u[0]) : e.angle; } if (!under) ballAt([ball[0], by, ball[1]], br, way, a); }
       // Turf, sand and water thrown up where the ball comes down
       if (e.shot) for (const [f, what] of e.shot.events) { const t = (e.at - f) / 30; if (t < 0 || t > 0.6 || !['land', 'hop', 'sand', 'check', 'water'].includes(what)) continue; const p = e.shot.path[Math.min(f, e.shot.path.length - 1)], g = ground(p[0], p[1]), d = Math.hypot(p[0] - view.eye[0], g - view.eye[1], p[1] - view.eye[2]), big = Math.max(K * 0.03, d * 0.0045) * (what === 'hop' ? 0.6 : 1), dye = what === 'sand' ? [0.97, 0.88, 0.66] : what === 'water' ? [0.85, 0.96, 1] : rgb(C.fair).map((n) => n * 0.72); for (let i = 0; i < (what === 'water' || what === 'sand' ? 14 : 8); i++) { const a = hash(i, f) * TAU, v = (0.5 + hash(f, i) * 0.8) * (what === 'check' ? 1.5 : 1), y = v * big * 26 * t - big * 75 * t * t; if (y > -big) blob([p[0] + Math.cos(a) * v * big * 9 * t, g + y, p[1] + Math.sin(a) * v * big * 9 * t], [big * 0.6, big * 0.6, big * 0.6], dye); } }
@@ -378,7 +399,7 @@
       if (e.player && e.eyes?.at !== 'ball') {
         now = look3.use('solid', light); soft = 1;
         const T = [Math.cos(e.angle), 0, Math.sin(e.angle)];
-        golfer(e.player, stance, K, e.angle + Math.PI / 2 + (e.mood ? 1.2 : 0.85), e.mood ? null : T, e.swing, e.putt, e.mood, time, e.club); soft = 0;
+        golfer(e.player, stance, K, e.angle + Math.PI / 2 + (e.mood ? 1.2 : 0.85), e.mood ? null : T, e.swing, e.putt, e.mood, time, e.club, grip); soft = 0;
       }
       gl.bindVertexArray(null);
     }
