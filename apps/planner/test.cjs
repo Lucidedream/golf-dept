@@ -575,6 +575,11 @@ const tests = {
     assert.match(app, /globalThis\.App = \{[^}]*\bsave\b/); assert.match(app, /messageHandlers\?\.bellwickExport/); assert.match(app, /classList\.add\('club-app'\)/);
     assert.match(page, /href="phone\.css"/); assert.match(page, /viewport-fit=cover/); assert.match(read('phone.css'), /:root\.club-app/);
   },
+  'every season and site has colours for what grows in 3D'() {
+    require('./look.js'); const plants = [...G.LEAFY].filter((k) => k !== 'bloom'); assert.ok(plants.length > 5);
+    for (const site of ['harbour', ...Object.keys(G.SITES)]) for (let month = 0; month < 12; month++) { const c = G.coatOf({ site, month }); for (const k of plants) assert.match(c.leaf[k] || '', /^#[0-9a-f]{6}$/, `${k}, ${site}, month ${month}`); for (const k of ['r1', 'r2', 'r3', 'fair', 'green']) assert.ok(c[k]?.every(Number.isFinite), `${k}, ${site}`); }
+    for (const cover of [0, 0.5, 1]) assert.ok(Object.values(G.moodOf(cover)).flat().every(Number.isFinite));
+  },
   'the 3D stage steps aside where the browser cannot draw it'() {
     require('./stage.js'); assert.equal(G.stage({ getContext: () => null }), null);
   },

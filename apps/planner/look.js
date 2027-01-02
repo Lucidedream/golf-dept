@@ -1,0 +1,233 @@
+// How the 3D course looks: afternoon light and shadows, the sky, grass, leaves and the land beyond the course.
+// stage.js decides what stands where; this file decides what colour it comes out. One tile is ten metres here.
+(() => {
+  const G = globalThis.G, TAU = Math.PI * 2, clamp = (n, a = 0, b = 1) => Math.max(a, Math.min(b, n)), lerp = (a, b, t) => a + (b - a) * t, smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+  const mix = (a, b, t) => a.map((n, i) => lerp(n, b[i], t)), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = (a) => { const m = Math.hypot(...a) || 1; return a.map((n) => n / m); };
+  const lin = (hex) => [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2);
+  const dice = (seed) => () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+
+  // ---- Colours, as light sees them: 0 is black and 1 is white paper in the sun
+  const SEASONS = ['spring', 'summer', 'autumn', 'winter'], seasonOf = (s) => SEASONS[Math.floor((s.month % 12) / 3)];
+  const GRASS = { // rough in three shades, then fairway and green
+    spring: { r1: [0.060, 0.205, 0.030], r2: [0.105, 0.300, 0.040], r3: [0.200, 0.345, 0.055], fair: [0.108, 0.345, 0.056], green: [0.180, 0.455, 0.092] },
+    summer: { r1: [0.055, 0.185, 0.028], r2: [0.100, 0.275, 0.038], r3: [0.215, 0.325, 0.060], fair: [0.100, 0.325, 0.052], green: [0.170, 0.435, 0.088] },
+    autumn: { r1: [0.150, 0.175, 0.035], r2: [0.230, 0.235, 0.050], r3: [0.360, 0.275, 0.070], fair: [0.165, 0.330, 0.058], green: [0.215, 0.440, 0.090] },
+    winter: { r1: [0.520, 0.600, 0.680], r2: [0.640, 0.710, 0.780], r3: [0.720, 0.770, 0.820], fair: [0.200, 0.370, 0.190], green: [0.255, 0.500, 0.215] },
+  }, PLACE = { dunes: { r1: [0.270, 0.240, 0.105], r2: [0.380, 0.320, 0.150], r3: [0.470, 0.380, 0.180] }, highland: { r1: [0.075, 0.180, 0.040], r2: [0.135, 0.250, 0.052], r3: [0.245, 0.270, 0.085] } };
+  const LEAVES = {
+    spring: { pine: '#2f7f4a', maple: '#ff9dbd', birch: '#6cb548', ginkgo: '#7db545', hedge: '#43903a', heather: '#a566cc' }, summer: { pine: '#2c7745', maple: '#43923a', birch: '#63ab43', ginkgo: '#6fa93f', hedge: '#3f8a37', heather: '#a15fca' },
+    autumn: { pine: '#3a7a42', maple: '#e25a26', birch: '#a8b040', ginkgo: '#f2b624', hedge: '#4f8a38', heather: '#a8588f' }, winter: { pine: '#3a7454', maple: '#b9b3a6', birch: '#9fae84', ginkgo: '#a8a98a', hedge: '#4a7d55', heather: '#8d6f92' },
+  };
+  const WOODS = { spring: ['#4f9440', '#6aa848', '#2c6b42'], summer: ['#438a3a', '#5a9c42', '#2a6740'], autumn: ['#c9772f', '#a99a3a', '#3a6b3c'], winter: ['#a9b4b6', '#8fa39c', '#5d7f72'] };
+  /** Everything about the colours of a course in its season. */
+  function coatOf(s) { const k = seasonOf(s), snow = k === 'winter' && s.site !== 'dunes' ? 1 : 0, w = WOODS[k].map(lin); return { ...GRASS[k], ...(snow ? {} : PLACE[s.site]), ...(k === 'winter' && !snow ? { fair: GRASS.autumn.fair, green: GRASS.autumn.green } : {}), leaf: LEAVES[k], snow, wood1: w[0], wood2: w[1], wood3: w[2], petals: k === 'spring' || k === 'summer' ? 1 : 0, season: k }; }
+
+  // The sun stands ahead and to the right of every hole, where it flatters it most
+  const SUN = unit([0.74, 0.56, -0.40]), FINE = { sunCol: [2.15, 1.78, 1.24], skyAmb: [0.38, 0.56, 0.90], lowAmb: [0.26, 0.30, 0.20], zenith: [0.06, 0.24, 0.68], horizon: [0.34, 0.62, 0.98], glow: [1.25, 0.92, 0.55], cloudLit: [1.42, 1.32, 1.18], cloudDark: [0.60, 0.72, 0.94], fogCol: [0.33, 0.55, 0.88], fogSun: [0.86, 0.78, 0.62] },
+    DULL = { sunCol: [0.42, 0.42, 0.42], skyAmb: [0.74, 0.82, 0.92], lowAmb: [0.36, 0.39, 0.38], zenith: [0.36, 0.44, 0.55], horizon: [0.62, 0.69, 0.77], glow: [0.10, 0.10, 0.10], cloudLit: [0.82, 0.86, 0.92], cloudDark: [0.40, 0.46, 0.55], fogCol: [0.56, 0.64, 0.72], fogSun: [0.60, 0.66, 0.72] };
+  /** The light for a sky covered by so much cloud. */
+  const moodOf = (cover) => { const t = smooth(0.35, 0.95, cover), o = {}; for (const k in FINE) o[k] = mix(FINE[k], DULL[k], t); return { ...o, fogK: lerp(0.0072, 0.026, t), warm: lerp(0.55, 0, t), expose: lerp(0.80, 0.86, t), amount: lerp(-0.45, 0.98, smooth(0.05, 0.9, cover)), cloudy: 0.42 * (1 - t) }; };
+
+  // ---- What the graphics card runs
+  const head = (q) => `#version 300 es
+    precision highp float; precision highp int; precision highp sampler2D; precision highp sampler2DShadow;
+    #define TAPS ${q.taps}
+    uniform mat4 cam; uniform vec3 eye, sun, sunCol, skyAmb, lowAmb, fogCol, fogSun; uniform float time, fogK, expose, warm;`;
+  const LIGHT = `
+    uniform sampler2DShadow sh0, sh1; uniform mat4 sv0, sv1; uniform sampler2D grain; uniform float cloudy; uniform vec2 ways;
+    float tap(sampler2DShadow s, vec3 q, float r, float a){ float t = 0.; for (int i = 0; i < TAPS; i++) { float k = float(i), g = k * 2.39996 + a; t += texture(s, vec3(q.xy + vec2(cos(g), sin(g)) * sqrt((k + .5) / float(TAPS)) * r, q.z)); } return t / float(TAPS); }
+    float shade(vec3 p, float lift){ float a = fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584)))) * 6.28; vec3 q = (sv0 * vec4(p + sun * max(lift, .022), 1.)).xyz, e = abs(q - .5), w = (sv1 * vec4(p + sun * lift, 1.)).xyz, f = abs(w - .5); float s = 1.;
+      if (max(e.x, e.y) < .495 && q.z < 1.) s = mix(tap(sh0, q, ways.x, a), 1., smoothstep(.42, .49, max(e.x, e.y))); if (max(f.x, f.y) < .495 && w.z < 1.) s = mix(tap(sh1, w, ways.y, a), s, smoothstep(.40, .49, max(f.x, f.y))); return s; }
+    float cover(vec3 p){ return mix(1., smoothstep(.36, .56, texture(grain, p.xz * .011 + time * .0012).r), cloudy); }
+    vec3 amb(vec3 n){ return mix(lowAmb, skyAmb, n.y * .5 + .5); }`;
+  // Haze with distance, then the colours of film: bright things roll off softly instead of burning out
+  const AIR = `
+    vec3 air(vec3 c, vec3 p){ vec3 d = p - eye; float r = length(d); d /= r; float h = exp(-max(p.y, 0.) * .045), f = 1. - exp(-pow(r * fogK, 1.25) * mix(.5, 1., h)); return mix(c, mix(fogCol, fogSun, pow(max(dot(d, sun), 0.), 5.)), min(f, .94)); }
+    vec3 film(vec3 c){ c *= expose; c = clamp((c * (2.51 * c + .03)) / (c * (2.43 * c + .59) + .14), 0., 1.); float l = dot(c, vec3(.2126, .7152, .0722)); c = mix(vec3(l), c, 1.10); c = mix(c, c * c * (3. - 2. * c), .16); c = mix(c, c * vec3(1.03, 1., .955) + vec3(.010, .004, 0.), warm); return pow(max(c, 0.), vec3(1. / 2.2)); }`;
+  const SKYAT = `
+    uniform sampler2D skyPic; uniform vec2 ahead;
+    vec3 skyAt(vec3 d){ float a = atan(dot(d.xz, vec2(-ahead.y, ahead.x)), dot(d.xz, ahead)) / 6.28318 + .5, e = asin(clamp(d.y, 0., 1.)) / 1.5708; return textureLod(skyPic, vec2(a + time * .00035, sqrt(e)), 0.).rgb; }`;
+  const POOL = `
+    vec2 wave(vec2 p, float k){ float e = .012; vec2 q = p * k; float a = texture(grain, q).g; return vec2(texture(grain, q + vec2(e, 0.)).g - a, texture(grain, q + vec2(0., e)).g - a); }
+    vec3 pool(vec3 P, vec3 v, float depth, float s){ vec2 p = P.xz * 10.; float r = length(eye - P) * 10., t = time; vec2 k = wave(p * vec2(.6, 1.) + vec2(t * .25, t * .12), .030) * .55 + wave(p.yx * vec2(1., .7) - vec2(t * .2, -t * .31), .075) * .34 + wave(p + vec2(-t * .3, t * .4), .19) * .15 * exp(-r * .02); vec3 n = normalize(vec3(k.x * 1.25, 1., k.y * 1.25));
+      float calm = 1. / (1. + r * .022), fr = .03 + .97 * pow(1. - max(dot(v, normalize(mix(vec3(0., 1., 0.), n, .6))), 0.), 4.2); vec3 d = reflect(-v, normalize(vec3(n.x * (.2 + calm), 1., n.z * (.2 + calm)))); d.y = abs(d.y) + .02; vec3 m = pow(skyAt(normalize(d)), vec3(2.2)) * 1.05;
+      vec3 deep = mix(vec3(.13,.50,.44), vec3(.012,.135,.20), smoothstep(0., 1., depth)) * (sunCol * .34 * s + skyAmb * .75), c = mix(deep, m, clamp(fr * .95, 0., .92)), h = normalize(v + sun); c += sunCol * s * pow(max(dot(normalize(vec3(n.x * 1.5, 1., n.z * 1.5)), h), 0.), 420.) * 1.6; return c; }`;
+  const ROUGH = `vec3 wild(vec2 q, float near, out vec4 g2){ g2 = texture(grain, q * .047); vec4 g1 = texture(grain, q * .31); vec3 c = mix(r1, r2, smoothstep(.3, .7, g2.r)); c = mix(c, r3, smoothstep(.55, .85, texture(grain, q * .0091).r) * .55); return c * (.72 + .56 * mix(.5, g1.b * .5 + g1.a * .5, .35 + .65 * near)); }`;
+
+  const shaders = (q) => { const HEAD = head(q), S = {};
+    const SOLID_V = `${HEAD} layout(location=0) in vec3 pos; layout(location=1) in vec3 dir; layout(location=2) in vec4 col; layout(location=3) in vec4 put; layout(location=4) in vec4 dye; uniform mat4 own; uniform float sway; out vec3 vN; out vec3 vC; out vec3 vP;
+      void main(){ float a = put.w, c = cos(a), s = sin(a), k = dye.a; vec4 o = own * vec4(pos, 1.); vec3 n = mat3(own) * dir; vec3 p = o.xyz * k; p = vec3(p.x*c + p.z*s, p.y, p.z*c - p.x*s); n = vec3(n.x*c + n.z*s, n.y, n.z*c - n.x*s);
+        p += put.xyz; float b = sway * pos.y * pos.y * .02; p.x += sin(time*1.3 + put.x*2. + put.z) * b; p.z += cos(time*1.1 + put.z*2.) * b; vN = n; vC = mix(col.rgb * dye.rgb, col.rgb, col.a); vP = p; gl_Position = cam * vec4(p, 1.); }`;
+    // Solids. Golfers get a softer light with a bright rim, so that faces stay clear in their own shadow
+    S.solid = { v: SOLID_V, f: `${HEAD}${LIGHT}${AIR} in vec3 vN; in vec3 vC; in vec3 vP; out vec4 o; uniform float soft;
+      void main(){ vec3 n = normalize(vN), v = normalize(eye - vP), c = pow(vC, vec3(2.2)), L; float d = dot(n, sun);
+        if (soft > .5) { float s = shade(vP, .006) * cover(vP), hemi = n.y * .5 + .5; L = c * (sunCol * smoothstep(-.12, .9, d) * mix(.10, 1., s) * .50 + mix(lowAmb * 1.1, skyAmb * .78, hemi)); float rim = pow(1. - max(dot(n, v), 0.), 3.); L += (skyAmb * .55 + sunCol * .30 * max(dot(-v, sun) + .35, 0.)) * rim * (.25 + .75 * hemi) * (.2 + c * .6); }
+        else L = c * (sunCol * max(d, 0.) * shade(vP, .01) * cover(vP) + amb(n)) * (.94 + .12 * texture(grain, vec2(vP.x + vP.z, vP.y) * 5.).a);
+        o = vec4(film(air(L, vP)), 1.); }` };
+    S.solidDark = { v: SOLID_V, f: `${HEAD} void main(){}` };
+
+    const TURF = `uniform sampler2D turf, more; uniform vec3 area; uniform vec3 r1, r2, r3; vec2 onTurf(vec2 p){ return vec2(p.x / area.x, (p.y + area.z) / area.y); }`;
+    S.land = { v: `${HEAD} layout(location=0) in vec3 pos; layout(location=1) in vec3 dir; out vec3 vN; out vec3 vP; void main(){ vN = dir; vP = pos; gl_Position = cam * vec4(pos, 1.); }`,
+      f: `${HEAD}${LIGHT}${AIR}${SKYAT}${POOL} in vec3 vN; in vec3 vP; out vec4 o; ${TURF} uniform vec3 fair, green; uniform vec2 mow; uniform float shore; ${ROUGH}
+      float band(float x){ float k = clamp(fwidth(x) * 1.2, .05, 1.5); return smoothstep(-k, k, sin(x)); } float cut(float v, float w){ return smoothstep(.5 - w, .5 + w, v); }
+      void main(){ vec2 p = vP.xz, q = p * 10., uv = onTurf(p), in2 = step(0., uv) * step(uv, vec2(1.)); float inside = in2.x * in2.y; vec4 a = texture(turf, uv) * inside, b = texture(more, uv) * inside; vec3 N = normalize(vN), v = normalize(eye - vP);
+        float far = length(eye - vP) * 10., near = exp(-far * .05), w = clamp(fwidth(a.r) * .7, .015, .5), we = clamp(fwidth(a.g) * .7, .015, .5); vec4 g2, g1 = texture(grain, q * .31), g4 = texture(grain, q * 1.7); float edge = (g1.g - .5) * .16 * near, gloss = .12, fine = mix(.5, g4.a, near);
+        vec3 c = wild(q, near, g2) * mix(1.06, 1.42, smoothstep(8., 30., far)), first = mix(r2, fair, .55) * .86; c *= mix(1., .84, (1. - b.a) * inside);
+        // fairway, mown up and down the hole
+        c = mix(c, first * (.85 + .3 * g1.a), cut(a.r + .22 + edge, w) * .85); float s1 = band(dot(p, vec2(-mow.y, mow.x)) * 9.5), s2 = band(dot(p, mow) * 9.5), f1 = cut(a.r + edge, w); c = mix(c, fair * (1. + (s1 * 2. - 1.) * .12) * (.90 + .2 * fine) * (.94 + .12 * g2.r), f1); gloss = mix(gloss, .3, f1);
+        float tw = cut(b.r + edge * .4, w); c = mix(c, first, cut(b.r + .2, w)); c = mix(c, fair * 1.10 * (.90 + .17 * s1) * (.9 + .2 * fine), tw);
+        // green, with a collar and a fine diamond cut
+        float gr = cut(a.g + edge * .3, we); c = mix(c, fair * .88 * (.9 + .2 * fine), cut(a.g + .2, we)); vec2 dg = mat2(.766, .643, -.643, .766) * q * 2.1; c = mix(c, green * (.91 + .09 * band(dg.x) + .08 * band(dg.y)) * (.90 + .2 * mix(.5, g4.a * .5 + texture(grain, q * 5.3).b * .5, near)), gr); gloss = mix(gloss, .42, gr);
+        vec3 brick = mix(vec3(.60,.43,.25), vec3(.50,.35,.20), step(.5, fract(p.x * 7. + floor(p.y * 9.) * .5))) * (.85 + .3 * g1.b); c = mix(c, brick, cut(b.g, w));
+        // sand, raked, under a lip of turf
+        float sa = cut(a.b + edge * .5, w), rake = sin(dot(q, vec2(5.2, 3.8)) + g2.r * 9.) * near; c = mix(c, first * .8, cut(a.b + .18, w)); c = mix(c, vec3(.87,.74,.50) * (.93 + .10 * g1.b + .035 * rake) * (1. - .22 * (1. - smoothstep(.5, .75, a.b))), sa); N = normalize(mix(N, normalize(N + vec3(rake * .12, 0., rake * .1)), sa)); gloss = mix(gloss, .05, sa);
+        if (shore > .5) { float e = max(max(-p.x, p.x - area.x), max(-area.z - p.y, p.y - (area.y - area.z))) + (g2.g - .5) * .5; c = mix(c, vec3(.80,.68,.45) * (.9 + .2 * g1.b), smoothstep(-.15, .1, e)); c = mix(c, c * vec3(.50,.48,.44), smoothstep(1.05, 1.5, e)); }
+        float wet = cut(a.a, clamp(fwidth(a.a) * .7, .015, .5)); c = mix(c, vec3(.50,.42,.27) * (.8 + .4 * g1.g), cut(a.a + .22 + edge, w) * (1. - wet));
+        float s = shade(vP, .005) * cover(vP); vec3 L = c * (sunCol * max(dot(N, sun), 0.) * s + amb(N) * (1. - .30 * b.b)); L += (c * .9 + .02) * sunCol * s * pow(1. - max(dot(v, N), 0.), 4.) * gloss * (.35 + .9 * pow(max(dot(-v, sun), 0.), 3.));
+        if (wet > 0.) { vec3 m = pool(vP, v, smoothstep(.5, 1., a.a), s); float line = a.a + (texture(grain, q * .12 + time * .01).g - .5) * .2; m = mix(m, vec3(.85,.93,.92) * (sunCol * .35 * s + skyAmb * .7), (1. - smoothstep(.54, .66, line)) * (.35 + .25 * sin(line * 40. - time * 1.6))); L = mix(L, m, wet); }
+        o = vec4(film(air(L, vP)), 1.); }` };
+
+    // Blades of grass in the rough, close to the camera. A few of them are flowers
+    S.blades = { v: `${HEAD} layout(location=0) in vec3 part; layout(location=1) in vec4 seed; uniform sampler2D grain, hill; ${TURF} uniform vec4 lay; uniform vec3 ball; uniform vec2 centre; uniform float patch_, wind, snow, petals; out vec3 P; out vec3 C; out float T; ${ROUGH}
+      float up(vec2 p){ vec2 q = clamp((p - lay.xy) * lay.z, vec2(0.), vec2(textureSize(hill, 0)) - 1.01); ivec2 i = ivec2(q); vec2 f = fract(q); float a = texelFetch(hill, i, 0).r, b = texelFetch(hill, i + ivec2(1, 0), 0).r, c = texelFetch(hill, i + ivec2(0, 1), 0).r, d = texelFetch(hill, i + ivec2(1, 1), 0).r; return f.x + f.y < 1. ? a + (b - a) * f.x + (c - a) * f.y : d + (c - d) * (1. - f.x) + (b - d) * (1. - f.y); }
+      void main(){ vec2 p = seed.xy * patch_; p += floor((centre - p) / patch_ + .5) * patch_; vec2 uv = onTurf(p), in2 = step(0., uv) * step(uv, vec2(1.)), t; vec4 a = textureLod(turf, uv, 0.), b = textureLod(more, uv, 0.); float busy = max(max(max(a.r, a.g), max(a.b, a.a)), max(b.r, b.g)), tall = (1. - smoothstep(.10, .34, busy)) * in2.x * in2.y; tall *= 1. - smoothstep(patch_ * .16, patch_ * .49, length(p - centre)); float out_ = smoothstep(patch_ * .2, patch_ * .45, length(p - centre));
+        vec2 off = p - ball.xy; tall *= smoothstep(ball.z * .5, ball.z * 1.4, length(off)); float d = length(p - eye.xz); tall *= smoothstep(.10, .30, d); vec4 g = textureLod(grain, p * .47, 0.); float bloom = petals * step(.98, seed.z) * step(.52, g.g) * step(abs(part.z), .5); float h = (.010 + .016 * fract(seed.z * 7.)) * (.55 + .9 * smoothstep(.3, .75, g.r)) * tall * mix(1., .55, snow); h *= 1. + bloom * .35;
+        float an = seed.w * 6.283; vec2 s = vec2(cos(an), sin(an)); float w = (.0018 + d * .0013) * step(.001, tall); w *= 1. + bloom * (part.y < .3 ? -.4 : part.y < .8 ? 1.9 : 0.); vec3 q = vec3(p.x, up(p), p.y); q.xz += s * part.x * w + vec2(s.y, -s.x) * part.z * .007; q.y += part.y * h - .001;
+        float gust = textureLod(grain, p * .12 - vec2(time * .035, time * .02), 0.).r - .42; q.xz += vec2(.75, -.5) * part.y * part.y * (gust * .55 * wind + sin(time * 3. + seed.z * 90.) * .02) * (h * 3.2); q.xz += s.yx * part.y * part.y * h * .28;
+        vec3 c = mix(r1, r2, smoothstep(.3, .7, g.r)); c = mix(c, r3, smoothstep(.55, .85, textureLod(grain, p * .091, 0.).r) * .55); C = c * (.85 + fract(seed.z * 7.) * .4) * mix(1., .86, out_); float k = fract(seed.w * 5.); if (bloom > .5 && part.y > .5) C = k < .4 ? vec3(.80) : k < .7 ? vec3(.80,.52,.05) : k < .85 ? vec3(.75,.18,.38) : vec3(.36,.22,.75);
+        P = q; T = mix(part.y, .62, bloom * step(.5, part.y)); gl_Position = tall > .01 ? cam * vec4(q, 1.) : vec4(2., 2., 2., 1.); }`,
+      f: `${HEAD}${LIGHT}${AIR} in vec3 P; in vec3 C; in float T; out vec4 o; void main(){ float s = shade(P, .012) * cover(P), back = pow(max(dot(normalize(P - eye), sun), 0.), 2.); vec3 L = C * mix(.55, 1.45, T) * (sunCol * s * (.62 + .25 * T + back * T * 1.1) + skyAmb * mix(.5, 1., T)); o = vec4(film(air(L, P)), 1.); }` };
+
+    // Leaves: small pictures of a bunch of leaves, always turned to face you, lit as if the crown were round
+    const LEAF_V = `${HEAD} layout(location=0) in vec3 pos; layout(location=1) in vec3 dir; layout(location=2) in vec4 at; layout(location=5) in vec2 extra; layout(location=3) in vec4 put; layout(location=4) in vec4 dye; uniform vec3 right, top; uniform float wind; out vec2 U; out vec3 N; out vec3 P; out vec3 C; out float A;
+      void main(){ float c = cos(put.w), s = sin(put.w), k = dye.w; vec3 q = vec3(pos.x*c + pos.z*s, pos.y, pos.z*c - pos.x*s) * k; N = vec3(dir.x*c + dir.z*s, dir.y, dir.z*c - dir.x*s); vec3 p = q + put.xyz; float gust = .6 + .4 * sin(time * .7 + put.x * .5 + put.z * .4); p.x += (sin(time * 1.1 + put.x * 3.) * .5 + .6) * q.y * .012 * wind * gust; p += vec3(sin(time * 2.3 + pos.x * 30. + put.z), sin(time * 2.9 + pos.z * 30.) * .6, cos(time * 2.1 + pos.y * 20.)) * .0035 * wind * gust;
+        float tw = sin(time * 1.7 + extra.y * 20. + put.x) * .10 * wind; vec2 a = mat2(cos(tw), sin(tw), -sin(tw), cos(tw)) * at.xy; p += (right * a.x + top * a.y) * k; U = at.zw; P = p; C = dye.rgb * (.9 + .2 * extra.y); A = extra.x; gl_Position = cam * vec4(p, 1.); }`;
+    S.leaf = { v: LEAF_V, f: `${HEAD}${LIGHT}${AIR} in vec2 U; in vec3 N; in vec3 P; in vec3 C; in float A; out vec4 o; uniform sampler2D leafPic; uniform float snow;
+      void main(){ vec4 t = texture(leafPic, U); float a = (t.a - .45) / max(fwidth(t.a), .08) + .5; if (a < .2) discard; vec3 n = normalize(N + (t.rgb - .5) * .5), v = normalize(P - eye); float s = shade(P, .055) * cover(P), w = smoothstep(-.35, .95, dot(n, sun)); vec3 c = mix(C, vec3(.80,.86,.94), snow * smoothstep(-.1, .7, N.y) * .85) * (.72 + .5 * t.r);
+        vec3 L = c * (sunCol * w * mix(.25, 1., s) * (.42 + .5 * A) + amb(n) * A * 1.15); L += c * vec3(1., 1.05, .45) * sunCol * pow(max(dot(v, sun), 0.), 3.) * .55 * s * A * (1. - snow * .7); L += sunCol * s * .05 * pow(1. - max(dot(-v, n), 0.), 3.) * w; o = vec4(film(air(L, P)), clamp(a, 0., 1.)); }` };
+    S.leafDark = { v: LEAF_V, f: `${HEAD} in vec2 U; in vec3 N; in vec3 P; in vec3 C; in float A; uniform sampler2D leafPic; void main(){ if (texture(leafPic, U).a < .5) discard; }` };
+
+    // Beyond the course: the sea, then hills with woods on them, then mountains
+    S.sea = { v: `${HEAD} layout(location=0) in vec2 at; uniform vec3 middle; out vec3 P; void main(){ P = vec3(middle.x + at.x * 420., middle.z, middle.y + at.y * 420.); gl_Position = cam * vec4(P, 1.); }`,
+      f: `${HEAD}${LIGHT}${AIR}${SKYAT}${POOL} in vec3 P; out vec4 o; uniform vec3 area; void main(){ vec2 p = P.xz; float e = max(max(-p.x, p.x - area.x), max(-area.z - p.y, p.y - (area.y - area.z))) - 1.5; vec3 v = normalize(eye - P); float s = cover(P), line = e + (texture(grain, p * 1.2 + time * .01).g - .5) * .5; vec3 c = pool(P, v, clamp(e * .16, 0., 1.), s); float lap = (1. - smoothstep(.05, .5, line)) * (.55 + .45 * sin(line * 12. - time * 1.6)); c = mix(c, vec3(.85,.93,.92) * (sunCol * .35 * s + skyAmb * .7), clamp(lap * .7, 0., .8)); o = vec4(film(air(c, P)), 1.); }` };
+    S.far = { v: `${HEAD} layout(location=0) in vec3 pos; layout(location=1) in vec3 dir; out vec3 P; out vec3 N; void main(){ P = pos; N = dir; gl_Position = cam * vec4(pos, 1.); }`,
+      f: `${HEAD}${LIGHT}${AIR} in vec3 P; in vec3 N; out vec4 o; uniform vec3 wood1, wood3, r1, r2, r3; uniform float snow; ${ROUGH}
+      void main(){ vec3 n = normalize(N); vec2 q = P.xz * 10.; vec4 g2; vec3 meadow = wild(q, 0., g2); vec4 g3 = texture(grain, q * .0091); float y = P.y * 10., tall = y + (g3.r - .5) * 60.; vec3 wood = mix(mix(wood3, wood1, g2.g * .6 + g3.g * .4) * .62, meadow, smoothstep(.52, .66, g3.g) * .6); vec3 rock = mix(vec3(.10,.13,.20), vec3(.25,.25,.30), g3.g) * (.70 + .6 * texture(grain, vec2(q.x + y * .6, y * .5) * .0023).r);
+        vec3 k = mix(wood, rock, smoothstep(62., 118., tall + (1. - n.y) * 60.)); k = mix(k, vec3(.84,.90,1.), smoothstep(128., 168., tall + (n.y - .70) * 150. + snow * 70.)); k = mix(vec3(.62,.53,.36), k, smoothstep(-.3, .9, y + (g2.g - .5) * 1.5)); float s = cover(P); o = vec4(film(air(k * (sunCol * max(dot(n, sun), 0.) * s + amb(n)), P)), 1.); }` };
+    S.woods = { v: `${HEAD} layout(location=0) in vec2 at; layout(location=3) in vec4 put; layout(location=4) in float pick; out vec2 U; out vec3 P; out float K; void main(){ vec3 d = put.xyz - eye; vec2 r = normalize(vec2(-d.z, d.x)); vec3 p = put.xyz + vec3(r.x, 0., r.y) * at.x * put.w * .5 + vec3(0., (at.y * 1.02 - .06) * put.w, 0.); U = vec2(at.x, at.y * 2. - 1.); P = p; K = pick; gl_Position = cam * vec4(p, 1.); }`,
+      f: `${HEAD}${LIGHT}${AIR} in vec2 U; in vec3 P; in float K; out vec4 o; uniform vec3 wood1, wood2, wood3; uniform float snow; void main(){ float pine = step(.45, K), wob = (texture(grain, U * .32 + K * 7.).g - .5) * .55, r = mix(length(U * vec2(1.15, 1.)) - .88, abs(U.x) * 1.55 - (.86 - U.y) * .5, pine) + wob; if (r > 0.) discard; vec3 n = normalize(vec3(U.x, U.y * .7 + .45, .6)), f = normalize(vec3(eye.x - P.x, 0., eye.z - P.z)); n = normalize(vec3(-f.z, 0., f.x) * -n.x + vec3(0., n.y, 0.) + f * n.z);
+        vec3 c = mix(mix(wood1, wood2, fract(K * 13.)), wood3 * (.8 + .4 * fract(K * 17.)), pine) * .9; c = mix(c, vec3(.78,.84,.92), snow * smoothstep(-.2, .9, U.y) * .6); float ao = smoothstep(-1.2, .7, U.y); vec3 L = c * (sunCol * smoothstep(-.3, 1., dot(n, sun) + wob) * cover(P) * ao + amb(n) * ao); o = vec4(film(air(L, P)), 1.); }` };
+
+    // The sky, worked out once by walking through the clouds, into a picture of the whole of it
+    S.sky = { v: `${HEAD} layout(location=0) in vec2 at; out vec2 U; void main(){ U = at * .5 + .5; gl_Position = vec4(at, 0., 1.); }`,
+      f: `${HEAD}${AIR} in vec2 U; out vec4 o; uniform vec3 zenith, horizon, glow, cloudLit, cloudDark; uniform float amount;
+      float h3(vec3 p){ p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+      float n3(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*f*(f*(f*6.-15.)+10.); return mix(mix(mix(h3(i), h3(i+vec3(1,0,0)), f.x), mix(h3(i+vec3(0,1,0)), h3(i+vec3(1,1,0)), f.x), f.y), mix(mix(h3(i+vec3(0,0,1)), h3(i+vec3(1,0,1)), f.x), mix(h3(i+vec3(0,1,1)), h3(i+vec3(1,1,1)), f.x), f.y), f.z); }
+      float body(vec3 p){ float h = (p.y - 1.) / .62; if (h < 0. || h > 1.) return 0.; float big = n3(vec3(p.x * 1.15 + 4., 0., p.z * 1.15 + 1.)) * .65 + n3(vec3(p.x * 2.6, 3., p.z * 2.6)) * .35; vec3 q = p * 5.2; float s = n3(q) * .5 + n3(q * 2.13 + 5.) * .25 + n3(q * 4.54 + 15.) * .125 + n3(q * 9.66 + 37.) * .0625, shape = big - mix(.62, .40, amount) - h * h * .34 - (1. - smoothstep(0., .12, h)) * .12; return clamp((shape + (s - .5) * .46) * 5., 0., 1.); }
+      void main(){ float a = (U.x - .5) * 6.28318, el = U.y * U.y * 1.5708; vec3 d = vec3(sin(a) * cos(el), sin(el), -cos(a) * cos(el)); float mu = max(dot(d, sun), 0.); vec3 c = mix(horizon, zenith, pow(smoothstep(0., .75, d.y), .62)); c = mix(c, glow, pow(mu, 6.) * .32 * (1. - d.y * .6)); c += glow * (pow(mu, 48.) * .35 + pow(mu, 900.) * 6.);
+        vec2 hi = d.xz / (d.y + .18); float ci = n3(vec3(hi * vec2(1.1, 3.4) + 3., 1.)) * .6 + n3(vec3(hi * vec2(2.7, 8.), 4.)) * .4; c = mix(c, cloudLit, smoothstep(.52, .95, ci) * .34 * smoothstep(.03, .3, d.y));
+        if (d.y > .012) { float t0 = 1. / (d.y + .015), t1 = 1.62 / (d.y + .015); const int N = ${q.steps}; float dt = (t1 - t0) / float(N), T = 1., j = h3(vec3(U * 913., 1.)); vec3 L = vec3(0.); for (int i = 0; i < N; i++) { float t = t0 + (float(i) + j) * dt; vec3 p = d * t; p.y = t * (d.y + .015); vec3 w = vec3(p.x * .55, p.y, p.z * .55); float b = body(w); if (b > .01) { float e = body(w + sun * vec3(.10, .13, .10)) * 2.1, li = exp(-e * 1.15), h = (p.y - 1.) / .62; vec3 k = mix(cloudDark, cloudLit, clamp(li * .85 + h * .42, 0., 1.)) + glow * pow(mu, 5.) * li * .5; float z = 1. - exp(-b * dt * 7.5 / max(t * .12, .35) * 1.6); L += T * z * k; T *= 1. - z; if (T < .02) break; } } c = mix(c, c * T + L, smoothstep(.012, .11, d.y)); }
+        o = vec4(film(c) + (h3(vec3(gl_FragCoord.xy, 2.)) - .5) / 255., 1.); }` };
+    S.dome = { v: `${HEAD} layout(location=0) in vec2 at; uniform vec3 fwd, right, top; out vec3 D; void main(){ D = fwd + right * at.x + top * at.y; gl_Position = vec4(at, .99999, 1.); }`,
+      f: `${HEAD}${AIR}${SKYAT} in vec3 D; out vec4 o; void main(){ vec3 d = normalize(D), c = skyAt(d); c = mix(c, film(mix(fogCol, fogSun, pow(max(dot(d, sun), 0.), 5.))), (1. - smoothstep(0., .13, d.y)) * .75); o = vec4(c, 1.); }` };
+    return S; };
+
+  // ---- Crowns: a few hundred bunches of leaves set round clumps. [x, y, z, how big, how flat]
+  const CROWNS = {
+    pine: { size: 0.088, n: 560, clumps: [[0, 1.27, 0, 0.27, 0.6], [0.18, 1.06, 0.07, 0.26, 0.5], [-0.18, 0.99, -0.05, 0.27, 0.5], [0.03, 0.85, 0.19, 0.24, 0.5], [-0.03, 0.81, -0.2, 0.23, 0.5], [0.22, 0.75, -0.08, 0.17, 0.5]] },
+    maple: { size: 0.115, n: 620, clumps: [[0, 0.98, 0, 0.32], [0.23, 0.76, 0.07, 0.25], [-0.23, 0.78, 0.04, 0.26], [0, 0.73, -0.23, 0.25], [0.03, 0.71, 0.23, 0.24], [0.13, 1.1, -0.1, 0.2], [-0.14, 1.06, 0.1, 0.21]] },
+    birch: { size: 0.092, n: 520, clumps: [[0.03, 1.16, 0, 0.2, 1.15], [0.12, 0.96, 0.05, 0.19, 1.1], [-0.1, 0.98, -0.04, 0.19, 1.1], [0.02, 0.78, 0.07, 0.16, 1.1], [0.03, 1.34, 0, 0.12, 1.2]] },
+    ginkgo: { size: 0.092, n: 580, clumps: [[0, 0.6, 0, 0.3, 0.7], [0, 0.84, 0, 0.26, 0.75], [0, 1.06, 0, 0.2, 0.85], [0, 1.25, 0, 0.13, 1.1], [0, 1.38, 0, 0.06, 1.6]] },
+    heather: { size: 0.05, n: 420, clumps: Array.from({ length: 9 }, (_, i) => [-0.32 + (i % 3) * 0.32 + (i * 37 % 11) / 110 - 0.05, 0.03, -0.32 + Math.floor(i / 3) * 0.32 + (i * 53 % 13) / 130 - 0.05, 0.19, 0.5]) },
+    bloom: { size: 0.034, n: 84, clumps: [[0, 0.025, 0, 0.125, 0.55]] },
+    hedge: { size: 0.07, n: 300, clumps: [[-0.24, 0.13, 0, 0.23, 0.85], [0.24, 0.14, 0, 0.23, 0.85], [0, 0.17, 0.11, 0.22, 0.85], [0, 0.16, -0.11, 0.22, 0.85]] },
+  };
+  const BLOOMS = ['#ff5f97', '#fff4f2', '#ffc928', '#f2453c', '#ff8fb8'].map(lin);
+  function crown({ clumps, size, n: count }, share, bigger, rnd) {
+    const out = [], total = clumps.reduce((s, c) => s + c[3] ** 2, 0), low = Math.min(...clumps.map((c) => c[1] - c[3] * (c[4] || 1))), top = Math.max(...clumps.map((c) => c[1] + c[3] * (c[4] || 1))), mid = clumps.reduce((s, c) => s + c[1], 0) / clumps.length;
+    for (const [cx, cy, cz, r, flat = 1] of clumps) { const n = Math.ceil((count * share * r * r) / total); for (let i = 0; i < n; i++) {
+      const y = 1 - ((i + 0.5) / n) * 2, a = i * 2.39996 + cx * 90, s = Math.sqrt(1 - y * y), d = [Math.cos(a) * s, y, Math.sin(a) * s], k = r * (0.8 + rnd() * 0.24), p = [cx + d[0] * k, cy + d[1] * k * flat, cz + d[2] * k];
+      if (clumps.some((c) => (c[0] !== cx || c[1] !== cy) && Math.hypot(p[0] - c[0], (p[1] - c[1]) / (c[4] || 1), p[2] - c[2]) < c[3] * 0.62)) continue;
+      const o = unit([p[0], (p[1] - mid) * 0.9 + 0.03, p[2]]), nn = unit(d.map((v, q) => v * 0.8 + o[q] * 0.2)), ao = 0.42 + 0.58 * smooth(low - 0.02, lerp(low, top, 0.75), p[1]) * (0.5 + 0.5 * smooth(-0.75, 0.55, d[1])), turn = rnd() * TAU, big = size * bigger * (0.75 + rnd() * 0.55);
+      for (const q of [0, 1, 2, 0, 2, 3]) { const t = turn + q * 1.5708; out.push(...p, ...nn, Math.cos(t) * big, Math.sin(t) * big, [0, 1, 1, 0][q], [0, 0, 1, 1][q], ao, (i % 7) / 7); } } }
+    return new Float32Array(out);
+  }
+
+  // ---- The land beyond, worked out from noise
+  function noises(rnd) {
+    const P = new Uint8Array(512), GX = new Float32Array(256), GY = new Float32Array(256); for (let i = 0; i < 256; i++) { P[i] = i; const a = rnd() * TAU; GX[i] = Math.cos(a); GY[i] = Math.sin(a); } for (let i = 255; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [P[i], P[j]] = [P[j], P[i]]; } for (let i = 0; i < 256; i++) P[i + 256] = P[i];
+    const noise = (x, y) => { const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, a = i & 255, b = j & 255, g = (n, m, p, q) => { const h = P[P[(a + n) & 255] + ((b + m) & 255)]; return GX[h] * p + GY[h] * q; }, s = u * u * u * (u * (u * 6 - 15) + 10), t = v * v * v * (v * (v * 6 - 15) + 10); return 1.5 * lerp(lerp(g(0, 0, u, v), g(1, 0, u - 1, v), s), lerp(g(0, 1, u, v - 1), g(1, 1, u - 1, v - 1), s), t); };
+    return { noise, fbm: (x, y, n = 4) => { let s = 0, a = 0.5; for (let i = 0; i < n; i++) { s += a * noise(x, y); x = x * 2.03 + 17; y = y * 2.03 - 9; a *= 0.5; } return s; }, ridge: (x, y, n = 5) => { let s = 0, a = 0.5, w = 1; for (let i = 0; i < n; i++) { let r = 1 - Math.abs(noise(x, y)); r *= r * w; w = clamp(r * 1.6); s += a * r; x = x * 2.07 + 31; y = y * 2.07 + 11; a *= 0.48; } return s; } };
+  }
+  // How far off the land starts, and how high its hills and peaks rise, in tiles
+  const BEYOND = { harbour: { gap: 15, hills: 1, peaks: 1 }, highland: { gap: 9, hills: 1.5, peaks: 1.25 }, dunes: { gap: 20, hills: 0.55, peaks: 0.5 }, azalea: { gap: 0, hills: 0.75, peaks: 0.55 } };
+  /** Hills and mountains in a ring round a course that runs from (x0, y0) to (x1, y1), and where trees stand on them. */
+  function beyond(site, [x0, y0, x1, y1], share) {
+    const rnd = dice(77), { noise, fbm, ridge } = noises(rnd), B = BEYOND[site] || BEYOND.harbour, W = 288, H = 84, cx = (x0 + x1) / 2, cz = (y0 + y1) / 2, hx = (x1 - x0) / 2, hz = (y1 - y0) / 2, v = new Float32Array((W + 1) * (H + 1) * 6), dOf = (j) => (190 * Math.sinh((j / H) * 2.6)) / Math.sinh(2.6);
+    const high = (x, z, d) => { const X = x * 10, Z = z * 10, coast = B.gap ? B.gap + fbm(x * 0.03 + 5, z * 0.03, 3) * B.gap * 1.3 : -1, in_ = d - coast; let h = B.gap ? clamp(in_ * 0.12, -1.2, 0.35) : 0.02 + smooth(0, 6, d) * 0.3; if (in_ > 0) { const hill = smooth(0, 26, in_), peak = smooth(22, 85, in_); h += hill * B.hills * (1.6 + 4.2 * Math.max(-0.2, fbm(X * 0.006 + 3, Z * 0.006, 4) + 0.3)); if (peak > 0) h += peak * B.peaks * Math.max(0, ridge(X * 0.00175 + 1.7, Z * 0.00175 + 0.4, 5) ** 1.5 * 36 - 3.5); } return h; };
+    for (let i = 0; i <= W; i++) { const a = (i / W) * TAU, c = Math.cos(a), s = Math.sin(a), R = Math.min(hx / Math.max(1e-6, Math.abs(c)), hz / Math.max(1e-6, Math.abs(s))) - 0.4; for (let j = 0; j <= H; j++) { const d = dOf(j), x = cx + c * (R + d), z = cz + s * (R + d), n = (j * (W + 1) + i) * 6; v[n] = x; v[n + 1] = j ? high(x, z, d) : B.gap ? -1.2 : -0.1; v[n + 2] = z; } }
+    for (let j = 0; j <= H; j++) for (let i = 0; i <= W; i++) { const P = (a, b) => { const n = (clamp(b, 0, H) * (W + 1) + ((a + W) % W)) * 6; return [v[n], v[n + 1], v[n + 2]]; }, l = P(i - 1, j), r = P(i + 1, j), u = P(i, j - 1), o = P(i, j + 1); let q = unit(cross([o[0] - u[0], o[1] - u[1], o[2] - u[2]], [r[0] - l[0], r[1] - l[1], r[2] - l[2]])); if (q[1] < 0) q = q.map((k) => -k); v.set(q, (j * (W + 1) + i) * 6 + 3); }
+    const idx = new Uint32Array(W * H * 6); for (let j = 0, n = 0; j < H; j++) for (let i = 0; i < W; i++) { const a = j * (W + 1) + i, b = a + W + 1; idx.set([a, b, a + 1, a + 1, b, b + 1], n); n += 6; }
+    const trees = [], most = Math.round(5200 * share) * 5; for (let n = 0; n < 40000 && trees.length < most; n++) { const a = rnd() * TAU, d = B.gap * 0.6 + rnd() ** 1.35 * 62, c = Math.cos(a), s = Math.sin(a), R = Math.min(hx / Math.max(1e-6, Math.abs(c)), hz / Math.max(1e-6, Math.abs(s))), x = cx + c * (R + d), z = cz + s * (R + d), y = high(x, z, d); if (y < 0.16 || y > 9 || noise(x * 0.12, z * 0.12) < -0.35 + (y / 9) * 0.5) continue; trees.push(x, y, z, 0.6 + rnd() * 0.55, rnd()); }
+    return { v, idx, trees: new Float32Array(trees) };
+  }
+  /** Four kinds of repeating noise in one picture: soft, medium, fine grain and streaks like grass. */
+  function grain() {
+    const rnd = dice(7), N = 256, d = new Uint8Array(N * N * 4), lay = (cells, n = cells) => { const g = new Float32Array(cells * n).map(() => rnd()); return (x, y) => { const u = (x / N) * cells, v = (y / N) * n, i = Math.floor(u), j = Math.floor(v), s = u - i, t = v - j, a = s * s * (3 - 2 * s), b = t * t * (3 - 2 * t), at = (p, q) => g[(q % n) * cells + (p % cells)]; return lerp(lerp(at(i, j), at(i + 1, j), a), lerp(at(i, j + 1), at(i + 1, j + 1), a), b); }; }, a = lay(8), b = lay(16), c = lay(32), e = lay(64), f = lay(128), g = lay(128, 24);
+    for (let y = 0, n = 0; y < N; y++) for (let x = 0; x < N; x++) { const k = c(x, y), h = f(x, y); d[n++] = 255 * (a(x, y) * 0.55 + b(x, y) * 0.3 + k * 0.15); d[n++] = 255 * (k * 0.5 + e(x, y) * 0.5); d[n++] = 255 * (h * 0.55 + rnd() * 0.45); d[n++] = 255 * (g(x, y) * 0.75 + h * 0.25); } return { d, N };
+  }
+
+  /** Gets a graphics card ready. Returns what stage.js needs to draw with this look. */
+  function look(gl) {
+    // Phones get fewer blades, smaller shadows and a smaller sky. If the picture still stutters, `slower` takes it down a step
+    const small = Math.min(innerWidth, innerHeight) < 600, Q = small ? { taps: 4, steps: 40, blades: 20000, near: 1024, wide: 1536, sky: [1536, 768], leaves: 0.62, woods: 0.5, patch: 2.8 } : { taps: 8, steps: 56, blades: 80000, near: 2048, wide: 2048, sky: [2048, 1024], leaves: 1, woods: 1, patch: 4.4 };
+    const PR = {}, compile = (t, src) => { const q = gl.createShader(t); gl.shaderSource(q, src); gl.compileShader(q); return q; };
+    for (const [k, { v, f }] of Object.entries(shaders(Q))) { const p = gl.createProgram(), a = compile(gl.VERTEX_SHADER, v), b = compile(gl.FRAGMENT_SHADER, f); gl.attachShader(p, a); gl.attachShader(p, b); gl.linkProgram(p); PR[k] = { p, a, b }; }
+    for (const [k, o] of Object.entries(PR)) { if (!gl.getProgramParameter(o.p, gl.LINK_STATUS)) throw Error(`${k}: ${gl.getProgramInfoLog(o.p) || ''}${gl.getShaderInfoLog(o.a) || ''}${gl.getShaderInfoLog(o.b) || ''}`); o.at = {}; o.u = []; let slot = 0; for (let i = 0, n = gl.getProgramParameter(o.p, gl.ACTIVE_UNIFORMS); i < n; i++) { const a = gl.getActiveUniform(o.p, i), at = gl.getUniformLocation(o.p, a.name); o.at[a.name] = at; o.u.push([a.name, at, a.type, a.type === gl.SAMPLER_2D || a.type === gl.SAMPLER_2D_SHADOW ? slot++ : -1]); } }
+    const SET = { [gl.FLOAT]: (l, v) => gl.uniform1f(l, v), [gl.FLOAT_VEC2]: (l, v) => gl.uniform2fv(l, v), [gl.FLOAT_VEC3]: (l, v) => gl.uniform3fv(l, v), [gl.FLOAT_VEC4]: (l, v) => gl.uniform4fv(l, v), [gl.FLOAT_MAT4]: (l, v) => gl.uniformMatrix4fv(l, false, v) };
+    /** Turns to a program and hands it everything it asks for, from the last set that has it. */
+    const use = (name, ...sets) => { const o = PR[name]; gl.useProgram(o.p); for (const [k, at, type, slot] of o.u) { let v; for (const s of sets) if (s[k] !== undefined) v = s[k]; if (v === undefined) continue; if (slot < 0) SET[type](at, v); else { gl.activeTexture(gl.TEXTURE0 + slot); gl.bindTexture(gl.TEXTURE_2D, v); gl.uniform1i(at, slot); } } return o; };
+    const buf = (data, how = gl.STATIC_DRAW, kind = gl.ARRAY_BUFFER) => { const b = gl.createBuffer(); gl.bindVertexArray(null); gl.bindBuffer(kind, b); gl.bufferData(kind, data, how); return b; }; // with nothing else in hand, or it would take the place of that thing's own corners
+    const vao = (lists, idx) => { const a = gl.createVertexArray(); gl.bindVertexArray(a); for (const [b, stride, at] of lists) { gl.bindBuffer(gl.ARRAY_BUFFER, b); for (const [slot, size, off, each] of at) { gl.enableVertexAttribArray(slot); gl.vertexAttribPointer(slot, size, gl.FLOAT, false, stride * 4, off * 4); gl.vertexAttribDivisor(slot, each ? 1 : 0); } } if (idx) gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idx); gl.bindVertexArray(null); return a; };
+    const tex = (w, h, inner, fmt, type, data, o = {}) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, inner, w, h, 0, fmt, type, data); const f = o.near ? gl.NEAREST : gl.LINEAR; gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, f); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, o.mips ? gl.LINEAR_MIPMAP_LINEAR : f); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, o.wrap ? gl.REPEAT : gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, o.wrap === true ? gl.REPEAT : gl.CLAMP_TO_EDGE); if (o.compare) { gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL); } if (o.mips) gl.generateMipmap(gl.TEXTURE_2D); return t; };
+    const into = (t, where) => { const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, where, gl.TEXTURE_2D, t, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, null); return f; };
+    const shadow = (n) => { const t = tex(n, n, gl.DEPTH_COMPONENT24, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null, { compare: true }), f = into(t, gl.DEPTH_ATTACHMENT); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE); gl.bindFramebuffer(gl.FRAMEBUFFER, null); return { n, t, f }; };
+    const gr = grain(), grainT = tex(gr.N, gr.N, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gr.d, { wrap: true, mips: true }); { const e = gl.getExtension('EXT_texture_filter_anisotropic'); if (e) gl.texParameterf(gl.TEXTURE_2D, e.TEXTURE_MAX_ANISOTROPY_EXT, small ? 4 : 8); }
+    const leafPic = (() => { const rnd = dice(3), c = document.createElement('canvas'); c.width = c.height = 256; const q = c.getContext('2d'); for (let i = 0; i < 46; i++) { const a = i * 2.4, r = Math.sqrt(1 - i / 46) * 92, k = 105 + (i / 46) * 110 + rnd() * 34; q.fillStyle = `rgb(${k},${128 + Math.sin(a) * 90},${128 + Math.cos(a) * 90})`; q.save(); q.translate(128 + Math.cos(a) * r, 128 + Math.sin(a) * r); q.rotate(a + (rnd() - 0.5) * 1.6); q.beginPath(); q.moveTo(-26, 0); q.quadraticCurveTo(-4, -19, 27, 0); q.quadraticCurveTo(-4, 19, -26, 0); q.fill(); q.restore(); } return tex(256, 256, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, q.getImageData(0, 0, 256, 256).data, { mips: true }); })();
+    const quad = vao([[buf(new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1])), 2, [[0, 2, 0]]]]), full = () => { gl.bindVertexArray(quad); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); };
+    const wide = shadow(Q.wide), near = shadow(Q.near), rnd = dice(11), crowns = {};
+    for (const [k, c] of Object.entries(CROWNS)) crowns[k] = [[1, 1], [0.3, 1.75], [0.085, 3.1]].map(([share, bigger]) => { const v = crown(c, share * (share === 1 ? Q.leaves : 1), bigger * (share === 1 && small ? 1.25 : 1), rnd), copies = gl.createBuffer(); return { copies, n: v.length / 12, vao: vao([[buf(v), 12, [[0, 3, 0], [1, 3, 3], [2, 4, 6], [5, 2, 10]]], [copies, 8, [[3, 4, 0, 1], [4, 4, 4, 1]]]]) }; });
+    const bladeV = (() => { const o = []; for (const z of [-1, 0, 1]) { const q = (x, y) => o.push(x, y, z); q(-1, 0); q(1, 0); q(-0.75, 0.55); q(-0.75, 0.55); q(1, 0); q(0.75, 0.55); q(-0.75, 0.55); q(0.75, 0.55); q(0, 1); } return vao([[buf(new Float32Array(o)), 3, [[0, 3, 0]]], [buf(new Float32Array(Q.blades * 4).map(() => rnd())), 4, [[1, 4, 0, 1]]]]); })();
+
+    // ---- The sky: a rough one at once, then a fine one in strips, a strip to a frame, so that nothing stops to wait for it
+    const rough = { w: 512, h: 256 }, fine = { w: Q.sky[0], h: Q.sky[1] }; for (const q of [rough, fine]) { q.t = tex(q.w, q.h, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, null, { wrap: 'across' }); q.f = into(q.t, gl.COLOR_ATTACHMENT0); } let skyKey = null, strip = 99; const STRIPS = 24;
+    function paintSky(cover) {
+      const key = Math.round(cover * 20), paint = (q, a, b) => { gl.bindFramebuffer(gl.FRAMEBUFFER, q.f); gl.viewport(0, 0, q.w, q.h); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, a, q.w, b - a); gl.disable(gl.DEPTH_TEST); use('sky', moodOf(cover), { sun: SUN, time: 0, eye: [0, 0, 0] }); full(); gl.enable(gl.DEPTH_TEST); gl.disable(gl.SCISSOR_TEST); gl.bindFramebuffer(gl.FRAMEBUFFER, null); };
+      if (key !== skyKey) { skyKey = key; strip = 0; paint(rough, 0, rough.h); } else if (strip < STRIPS) { paint(fine, Math.floor((strip / STRIPS) * fine.h), Math.floor(((strip + 1) / STRIPS) * fine.h)); strip++; } return strip < STRIPS ? rough.t : fine.t;
+    }
+
+    /** Looks at a round patch from the sun: cam for drawing it, and the same for finding a place in the picture afterwards. */
+    function fromSun(sun, at, r, deep, n) {
+      const f = sun.map((k) => -k), x = unit(cross(f, [0, 1, 0])), y = cross(x, f), step = (2 * r) / n, a = Math.round(dot(x, at) / step) * step, b = Math.round(dot(y, at) / step) * step, c = dot(f, at); // in whole steps, or the edges of shadows would crawl
+      const m = (k, o) => new Float32Array([x[0] / r * k, y[0] / r * k, f[0] / deep * k, 0, x[1] / r * k, y[1] / r * k, f[1] / deep * k, 0, x[2] / r * k, y[2] / r * k, f[2] / deep * k, 0, -a / r * k + o, -b / r * k + o, -c / deep * k + o, 1]); return { cam: m(1, 0), tex: m(0.5, 0.5), right: x, top: y, r };
+    }
+    /** Runs fn with the picture going into a shadow map. */
+    function shading(map, fn) { gl.bindFramebuffer(gl.FRAMEBUFFER, map.f); gl.viewport(0, 0, map.n, map.n); gl.clear(gl.DEPTH_BUFFER_BIT); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 2); fn(); gl.disable(gl.POLYGON_OFFSET_FILL); gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
+
+    // ---- Things to draw
+    /** Leaves for a list of trees, with fewer and bigger bunches further off. flat: always so few. */
+    function leaves(name, k, list, eye, sets, flat) {
+      if (!crowns[k] || !list.length) return; const by = [[], [], []]; for (const q of list) { const d = Math.hypot(q.x - eye[0], q.z - eye[2]); by[flat ?? (d < (small ? 3.2 : 5) ? 0 : d < (small ? 9 : 15) ? 1 : 2)].push(q); }
+      use(name, ...sets); by.forEach((l, i) => { if (!l.length) return; const m = crowns[k][i], v = new Float32Array(l.length * 8); l.forEach((q, j) => v.set([q.x, q.y, q.z, q.turn, ...q.leaf, q.size], j * 8)); gl.bindVertexArray(m.vao); gl.bindBuffer(gl.ARRAY_BUFFER, m.copies); gl.bufferData(gl.ARRAY_BUFFER, v, gl.DYNAMIC_DRAW); gl.drawArraysInstanced(gl.TRIANGLES, 0, m.n, l.length); });
+    }
+    const rings = new Map(), ringOf = (site, box) => { const key = `${site}|${box}`; if (!rings.has(key)) { const { v, idx, trees } = beyond(site, box, Q.woods); rings.set(key, { land: vao([[buf(v), 6, [[0, 3, 0], [1, 3, 3]]]], buf(idx, gl.STATIC_DRAW, gl.ELEMENT_ARRAY_BUFFER)), n: idx.length, trees: vao([[buf(new Float32Array([-1, 0, 1, 0, -1, 1, 1, 1])), 2, [[0, 2, 0]]], [buf(trees), 5, [[3, 4, 0, 1], [4, 1, 4, 1]]]]), m: trees.length / 5 }); } return rings.get(key); };
+    /** The sea and the far shore, or just the hills where there is no sea. */
+    function distance(site, box, middle, sets) { const q = ringOf(site, box); if (BEYOND[site]?.gap !== 0) { use('sea', ...sets, { middle }); full(); } use('far', ...sets); gl.bindVertexArray(q.land); gl.drawElements(gl.TRIANGLES, q.n, gl.UNSIGNED_INT, 0); use('woods', ...sets); gl.bindVertexArray(q.trees); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, q.m); }
+    let share = 1; const blades = (sets, eye, f) => { const a = unit([f[0], 0, f[2]]), p = Q.patch; use('blades', ...sets, { patch_: p, centre: [eye[0] + a[0] * p * 0.4, eye[2] + a[2] * p * 0.4] }); gl.bindVertexArray(bladeV); gl.drawArraysInstanced(gl.TRIANGLES, 0, 27, Math.round(Q.blades * share)); };
+    const dome = (sets, v) => { gl.depthMask(false); use('dome', ...sets, v); full(); gl.depthMask(true); };
+    /** Heights of the land as a picture, for the grass to stand on. */
+    const hills = (z, w, h, old) => { if (old) gl.deleteTexture(old); return tex(w, h, gl.R32F, gl.RED, gl.FLOAT, z, { near: true }); };
+    return { use, leaves, distance, blades, dome, paintSky, fromSun, shading, hills, wide, near, grainT, leafPic, small, ways: [1.7 / Q.wide, 2.6 / Q.near], slower: (n) => { share = n; } };
+  }
+  Object.assign(G, { look, BLOOMS, LEAFY: new Set(Object.keys(CROWNS)), coatOf, moodOf, lin, SUN });
+})();
