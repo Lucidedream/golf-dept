@@ -286,7 +286,9 @@ const tests = {
   },
   'festivals belong to a season, end with a winner and leave a gift once'() {
     const s = G.fresh(89); s.money = 1e5; s.hearts = 100; assert.match(G.fairOff(s, 5), /of 3 people/); s.guests.forEach((g, i) => { if (G.GUESTS[i].group === 5 || G.GUESTS[i].group === 4) g.known = true; }); assert.match(G.fairOff(s, 4), /autumn/); assert.ok(G.holdFair(s, 5).ok); assert.ok(!G.holdFair(s, 2).ok);
-    const news = G.endMonth(s); assert.ok(news.some((n) => /wins the Junior Championship/.test(n.title))); assert.ok(G.gift(s, 'junior')); assert.equal(s.fair, null); assert.equal(G.fairOff(s, 5), 'Next year'); assert.ok(s.tale.some((q) => /first Junior Championship/.test(q[1])));
+    const news = G.endMonth(s), result = s.fairLog.at(-1), winner = G.GUESTS[result.win].name;
+    assert.ok(news.some((n) => n.title === (result.duel ? 'The Junior Championship ends level' : `${winner} wins the Junior Championship`)));
+    assert.ok(G.gift(s, 'junior')); assert.equal(s.fair, null); assert.equal(G.fairOff(s, 5), 'Next year'); assert.ok(s.tale.some((q) => q[1] === `The first Junior Championship, won by ${winner}`));
   },
   'turf ages after fifteen months until it is relaid'() {
     const s = G.fresh(90), h = s.holes[0]; s.money = 1e5; const fee = G.fee(s, h); s.month = 15; assert.equal(G.fee(s, h), fee); s.month = 39; assert.ok(G.fee(s, h) < fee * 0.9); assert.ok(G.relay(s, h.id).ok); assert.equal(G.fee(s, h), fee); assert.ok(!G.relay(s, h.id).ok);
@@ -312,13 +314,64 @@ const tests = {
     const s = G.fresh(94), h = s.holes[0]; s.sandbox = true; const [x, y] = G.cover(h.fair).find((p) => G.cover(h.fair).filter((q) => Math.abs(q[0] - p[0]) < 2 && Math.abs(q[1] - p[1]) < 2).length === 9); assert.equal(G.lieAt(s, x + 0.5, y + 0.5), 'fairway');
     G.paint(s, x, y, 'bunker'); assert.equal(G.lieAt(s, x + 0.5, y + 0.5), 'bunker'); G.paint(s, x, y, 'rough'); assert.equal(G.lieAt(s, x + 0.5, y + 0.5), 'rough'); G.paint(s, x, y, 'fairway'); assert.equal(G.lieAt(s, x + 0.5, y + 0.5), 'fairway'); G.paint(s, 20, 18, 'fairway'); assert.equal(G.lieAt(s, 20.5, 18.5), 'fairway');
   },
+  'a flick bends the ball off its line, and its speed sets the spin'() {
+    const s = G.fresh(501), h = s.holes[0], from = [3.5, 30.5], soil = G.sky(s).soil; s.plots.fill(1); s.grid.fill('green'); s.rev++; const hit = (club, power, spin, curl = 0) => G.strike(s, h, from, 0, club, power, 0, [0, 0], 0, 1, spin, curl), land = (q) => q.path[G.landing(q)];
+    for (const c of [-1, -0.4, 0.4, 1]) { const q = hit(0, 1, 0, c), side = (q.y - from[1]) * c; assert.ok(side > 0, 'it goes the way of the flick'); assert.ok(Math.abs(q.path[8][1] - from[1]) < 0.12, 'and starts on the line'); const a = G.arc(s, from, 0, G.CLUBS[0], 1, c), l = land(q), p = a[20]; assert.ok(Math.hypot(p[0] - l[0], p[1] - l[1]) < 0.35, 'the line drawn is the line it takes'); }
+    for (const [i, power] of [[2, 1], [3, 1], [3, 0.4]]) { const roll = [-1, -0.5, 0, 0.5, 1].map((n) => { const q = hit(i, power, n); return q.x - land(q)[0]; }); for (let k = 1; k < 5; k++) assert.ok(roll[k] < roll[k - 1], `${i}: a quicker flick stops sooner ${roll}`); }
+    const q = hit(3, 1, 1); assert.ok(q.x < Math.max(...q.path.map((p) => p[0])) - 0.02, 'a full wedge with all the spin comes back'); assert.ok(q.events.some((e) => e[1] === 'check'));
+    const chip = hit(3, 0.35, -1); assert.ok(chip.x - land(chip)[0] > 0.4 * (land(chip)[0] - from[0]), 'a slow chip runs'); assert.ok(Math.max(...chip.path.map((p) => p[2])) < Math.max(...hit(3, 0.35, 0).path.map((p) => p[2])) * 0.6, 'and stays low');
+    for (const c of G.CLUBS.slice(0, 4)) { const on = (k, w = soil) => G.reach(c, 1, 'fairway', k, w) - G.flight(c, 1, 'fairway'); assert.ok(on('green') > on('fairway') && on('fairway') > on('rough') * 1.5 && on('rough') > on('bunker'), `${c.name}: the ground matters`); assert.ok(on('fairway', G.SKIES.heat.soil) > on('fairway', 1) && on('fairway', 1) > on('fairway', G.SKIES.rain.soil), 'and so does the weather'); }
+    const runs = G.CLUBS.slice(0, 4).map((c) => G.reach(c, 1, 'fairway', 'green') - G.flight(c, 1, 'fairway')); for (let i = 1; i < 4; i++) assert.ok(runs[i] < runs[i - 1], 'more loft, less roll'); assert.ok(G.reach(G.CLUBS[4], 1, 'green', 'green', G.SKIES.rain.soil) < G.CLUBS[4].putt, 'wet greens are slow');
+    assert.equal(G.flickName(G.CLUBS[0], 0, 0), 'Pure strike'); assert.equal(G.flickName(G.CLUBS[3], 0, -1), 'Chip and run'); assert.equal(G.flickName(G.CLUBS[0], -0.3, 1), 'Draw, high spin'); assert.equal(G.flickName(G.CLUBS[1], 1, 0), 'Big slice');
+  },
+  'a putt must cross the smaller cup and the ball stays inside as it drops'() {
+    require('./stage.js');
+    const s = G.fresh(502), h = s.holes[0], cup = mid(h.cup), [x, y] = cup;
+    s.grid.fill('green'); s.plots.fill(1); s.rev++;
+    h.contour = { at: cup, cos: 1, sin: 0, lean: [0, 0] };
+    const putt = (offset) => G.strike(s, h, [x - 1, y + offset], 0, G.PUTTER, 0.34);
+    for (const offset of [-0.05, 0.05]) assert.equal(putt(offset).end, 'rest');
+    for (const offset of [0, 0.025]) {
+      const shot = putt(offset); assert.equal(shot.end, 'holed');
+      const drop = G.sink(shot, cup, G.PUTT_SCALE);
+      assert.ok(drop.at(-1)[2] < 0 && drop.every((p) => p[2] >= 0 || G.span(p, cup) < G.CUP));
+    }
+  },
+  'arrival speed and the part of the rim struck decide a putt'() {
+    const s = G.fresh(502), h = s.holes[0], cup = mid(h.cup), [x, y] = cup;
+    s.grid.fill('green'); s.plots.fill(1); s.rev++;
+    h.contour = { at: cup, cos: 1, sin: 0, lean: [0, 0] };
+    const putt = (power, offset = 0) => G.strike(s, h, [x - 1, y + offset], 0, G.PUTTER, power);
+    assert.ok(putt(0.23).x < x - G.CUP);
+    assert.equal(putt(0.4).end, 'holed');
+    const fast = putt(0.8), [rim, event] = fast.events[0];
+    assert.equal(event, 'skip'); assert.equal(fast.end, 'rest'); assert.ok(fast.x > x + G.CUP);
+    assert.ok(Math.abs(fast.path[rim][0] - x - G.CUP) < 1e-6 && fast.path.slice(rim).some((p) => p[2] > 0));
+    assert.ok(Math.abs(fast.y - y) < 1e-6 && fast.x < putt(0.8, 0.05).x);
+    for (const side of [-1, 1]) {
+      const firm = putt(0.4, side * 0.025);
+      assert.equal(putt(0.3, side * 0.025).end, 'holed');
+      assert.equal(firm.end, 'rest'); assert.deepEqual(firm.events.map((e) => e[1]), ['lip']);
+      assert.ok((firm.y - y) * side < 0, 'the lip turns the ball across the original line');
+      assert.deepEqual(putt(0.4, side * 0.04).events, []);
+    }
+    h.contour.lean = [-0.15, 0]; assert.equal(putt(0.45).end, 'holed');
+    h.contour.lean = [0.15, 0]; assert.equal(putt(0.45).events[0][1], 'skip');
+  },
+  'the lie of a green matches the way putts roll'() {
+    const s = G.fresh(502), h = s.holes[0], [cx, cy] = mid(h.cup), [a, b] = G.slope(h, s), m = Math.hypot(a, b); assert.ok(Math.abs(G.elev(s, h, cx, cy)) < 1e-9); assert.ok(G.elev(s, h, cx - a / m, cy - b / m) > 0 && G.elev(s, h, cx + a / m, cy + b / m) < 0, 'a ball runs from high to low');
+    const q = G.strike(s, h, [cx - b / m, cy + a / m], Math.atan2(-a, b), G.PUTTER, 0.1); assert.ok(q.end === 'holed' || G.elev(s, h, q.x, q.y) < G.elev(s, h, cx - b / m, cy + a / m) + 0.02);
+  },
+  'shots kept with the old eight clubs still play back'() {
+    const q = { s: 0, m: 0, e: 'rest', x: 1, y: 1, ev: [], n: 2, p: [0, 0, 0, 1, 1, 0] }; assert.deepEqual([0, 3, 5, 6, 7].map((c) => G.unpack({ ...q, c }).club), [0, 2, 3, 3, 4]); assert.equal(G.unpack({ ...q, c: 14 }).club, G.PUTTER);
+  },
   'older holes can be given classic shapes'() {
     const s = G.fresh(95); s.sandbox = true; G.addHole(s, [8, 20], [20, 20]); for (const h of s.holes) { delete h.green; delete h.fair; } s.grid[G.at(22, 21)] = 'bunker'; s.rev++; assert.equal(G.unshaped(s).length, 2); s.sandbox = false; s.money = 0; assert.ok(!G.shapeAll(s).ok); s.money = 3000; const r = G.shapeAll(s); assert.ok(r.ok); assert.equal(s.money, 3000 - r.cost); assert.equal(G.unshaped(s).length, 0); assert.ok(s.holes.every((h) => h.green && h.fair)); assert.equal(G.kind(s, 22, 21), 'bunker', 'sand stays');
   },
   'draws and fades bend, and finish where they are aimed'() {
     const s = G.fresh(96); s.plots.fill(1); s.grid = s.grid.map(() => 'fairway'); s.holes[0].tee = [2, 2]; s.holes[0].cup = [33, 33]; delete s.holes[0].green; delete s.holes[0].fair; s.rev++; const h = s.holes[0], from = [6.5, 20.5], soil = G.sky(s).soil;
-    for (const [i, sh] of [[0, -1], [0, 1], [3, -1], [3, 1]]) { const c = G.CLUBS[i], far = G.reach(c, 1, 'fairway', 'fairway', soil, sh), shot = G.strike(s, h, from, 0, i, 1, 0, [0, 0], sh), side = shot.path.map((p) => p[1] - from[1]); assert.ok(Math.abs(shot.x - from[0] - far) < 0.4, 'far'); assert.ok(Math.abs(shot.y - from[1]) < 0.3, 'straight in the end'); assert.ok((sh < 0 ? Math.max(...side) : -Math.min(...side)) > 0.45, 'a draw goes out to the right first'); }
-    const top = (sh) => Math.max(...G.strike(s, h, from, 0, 2, 1, 0, [0, 0], sh).path.map((p) => p[2])); assert.ok(top(-1) < top(0) && top(0) < top(1)); const wedge = (sh) => G.strike(s, h, from, 0, 5, 1, 0, [0, 0], sh).y; assert.equal(wedge(1), wedge(0), 'wedges do not bend');
+    for (const [i, sh] of [[0, -1], [0, 1], [2, -1], [2, 1]]) { const c = G.CLUBS[i], far = G.reach(c, 1, 'fairway', 'fairway', soil, sh), shot = G.strike(s, h, from, 0, i, 1, 0, [0, 0], sh), side = shot.path.map((p) => p[1] - from[1]); assert.ok(Math.abs(shot.x - from[0] - far) < 0.4, 'far'); assert.ok(Math.abs(shot.y - from[1]) < 0.3, 'straight in the end'); assert.ok((sh < 0 ? Math.max(...side) : -Math.min(...side)) > 0.45, 'a draw goes out to the right first'); }
+    const top = (sh) => Math.max(...G.strike(s, h, from, 0, 2, 1, 0, [0, 0], sh).path.map((p) => p[2])); assert.ok(top(-1) < top(0) && top(0) < top(1)); const wedge = (sh) => G.strike(s, h, from, 0, 3, 1, 0, [0, 0], sh).y; assert.equal(wedge(1), wedge(0), 'wedges do not bend');
     assert.equal(G.shotName(0, 0.8), 'Slice'); assert.equal(G.shotName(0, -0.8), 'Hook'); assert.equal(G.shotName(-1, 0), 'Nice draw'); assert.equal(G.shotName(-1, -0.8), 'Hook'); assert.equal(G.shotName(1, 0.8), 'Slice'); assert.match(G.shotName(1, -0.8), /didn’t turn/);
     s.grid[G.at(9, 20)] = 'pine'; s.rev++; const p = G.powerFor(G.CLUBS[0], 7, 'fairway', 'fairway', soil); assert.equal(G.blocked(s, from, 0, G.CLUBS[0], p, 0, soil), 'pine'); assert.ok([-1, 1].some((q) => !G.blocked(s, from, 0, G.CLUBS[0], p, q, soil)));
     h.cup = [14, 20]; s.rev++; const good = G.guestShot(s, h, from, { carry: 90, control: 90, putting: 90, shape: 0 }); assert.ok(good.shape && good.round === 'pine'); assert.equal(G.guestShot(s, h, from, { carry: 60, control: 30, putting: 30, shape: 1 }).shape, 0, 'beginners just swing');
@@ -418,7 +471,7 @@ const tests = {
   },
   'the range coach picks a club, and records only ever get better'() {
     const s = G.fresh(340), t = (G.fit({ wide: 36 }), G.RANGE.field(s)), d = G.DRILLS[0], shot = (club, side, long, more = {}) => ({ club, shape: 0, side, long, total: 200 + long, left: Math.round(Math.hypot(side, long)), end: 'rest', lie: 'fairway', ...more }); G.RANGE.prepare(t, { ...G.RANGE.FREE, ...d.set });
-    const three = (q) => [q, q, q]; assert.equal(G.rangeHint(t, t.set, d, [shot(3, 0, -90)]), null); assert.equal(G.rangeHint(t, t.set, d, three(shot(5, 0, -160))).club, 0); assert.match(G.rangeHint(t, t.set, d, three(shot(0, 30, 0))).text, /30 yards right/); const w = G.DRILLS.find((q) => q.id === 'draw'); G.RANGE.prepare(t, { ...G.RANGE.FREE, ...w.set }); assert.equal(G.rangeHint(t, t.set, w, three(shot(1, 0, -90))).shape, -1);
+    const three = (q) => [q, q, q]; assert.equal(G.rangeHint(t, t.set, d, [shot(2, 0, -90)]), null); assert.equal(G.rangeHint(t, t.set, d, three(shot(3, 0, -160))).club, 0); assert.match(G.rangeHint(t, t.set, d, three(shot(0, 30, 0))).text, /30 yards right/); const w = G.DRILLS.find((q) => q.id === 'draw'); G.RANGE.prepare(t, { ...G.RANGE.FREE, ...w.set }); assert.match(G.rangeHint(t, t.set, w, three(shot(1, 0, -90))).text, /flick up to the left/);
     const set = { ...G.RANGE.FREE }, log = []; const put = (q) => { log.push(q); return G.rangeMark(s, set, q, log); }; assert.equal(put(shot(0, 0, 10)), ''); assert.equal(s.marks.drive, 210); assert.equal(put(shot(0, 20, 5)), ''); assert.equal(s.marks.near[150], 10); assert.match(put(shot(0, 2, 0)), /closest/i); assert.match(put(shot(0, 0, 40)), /longest/i); put(shot(0, 0, 90, { end: 'out' })); assert.equal(s.marks.drive, 240); assert.deepEqual(G.restore(JSON.stringify(s)).marks, s.marks);
     const c = G.spread([shot(0, 10, 0), shot(0, 20, 10), shot(0, 0, 0, { end: 'water' })]); assert.deepEqual([c.list.length, c.side, c.long], [2, 15, 5]); assert.equal(G.spread([shot(0, 1, 1)]), null);
   },
@@ -526,7 +579,7 @@ const tests = {
     require('./stage.js'); assert.equal(G.stage({ getContext: () => null }), null);
   },
   'rough and sand take distance, direction and shape away from a shot'() {
-    const wood = G.CLUBS[1], chip = G.CLUBS[6], putter = G.CLUBS[7]; for (const k of ['tee', 'fairway', 'green']) assert.equal(G.grip(k, wood), null, k); assert.equal(G.grip('bunker', putter), null); const r = G.grip('rough', wood), b = G.grip('bunker', wood); for (const k of ['far', 'side', 'turn']) { assert.ok(b[k] > r[k], k); assert.ok(r[k] > G.grip('rough', chip)[k], 'long clubs suffer most'); }
+    const wood = G.CLUBS[1], chip = G.CLUBS[3], putter = G.CLUBS[4]; for (const k of ['tee', 'fairway', 'green']) assert.equal(G.grip(k, wood), null, k); assert.equal(G.grip('bunker', putter), null); const r = G.grip('rough', wood), b = G.grip('bunker', wood); for (const k of ['far', 'side', 'turn']) { assert.ok(b[k] > r[k], k); assert.ok(r[k] > G.grip('rough', chip)[k], 'long clubs suffer most'); }
     assert.deepEqual(G.scuff('fairway', wood, [1, 1, 1]), { far: 0, side: 0, hold: 1 }); const q = G.scuff('bunker', wood, [-1, 1, 1]); assert.ok(q.far < -0.1 && q.side > 0.4 && q.hold < 0.3);
     const s = G.fresh(414), h = s.holes[0], land = (hold) => G.strike(s, h, [3.5, 20.5], 0, 1, 0.8, 0, [0, 0], 1, hold), full = land(1), lost = land(0.2); assert.ok(Math.abs(full.y - lost.y) > 0.5, 'a fade that does not turn ends up elsewhere');
   },

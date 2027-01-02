@@ -2,8 +2,9 @@
 // One tile is one unit. x runs east, z runs south (the map's y) and y is up.
 (() => {
   const G = globalThis.G, { KINDS, TREES, mid } = G;
-  const STEP = 0.14, CELLS = 12, GRID = 4, STRIP = 10, BEACH = 2, WILD = 14; // STEP: height of one step of land. CELLS: samples of turf to a tile. GRID: corners to a tile
+  const STEP = 0.14, CELLS = 12, GRID = 4, STRIP = 10, BEACH = 2, WILD = 14, TILT = 0.6; // STEP: height of one step of land. CELLS: samples of turf to a tile. GRID: corners to a tile
   const TAU = Math.PI * 2, clamp = (n, a, b) => Math.max(a, Math.min(b, n)), lerp = (a, b, t) => a + (b - a) * t;
+  const ease = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
   const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255), hash = (x, y, n = 0) => { const v = Math.sin(x * 127.1 + y * 311.7 + n * 74.7) * 43758.5453; return v - Math.floor(v); };
   const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], sub = (a, b) => add(a, b, -1), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = (a) => { const m = Math.hypot(...a) || 1; return a.map((n) => n / m); };
   const times = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k]; return o; };
@@ -116,12 +117,47 @@
   const FLAT_F = `#version 300 es
     precision mediump float; in vec4 vC; out vec4 o; void main(){ o = vec4(vC.rgb * vC.a, vC.a); }`;
 
+  const WIPE_F = `#version 300 es
+    precision lowp float; in vec2 v; out vec4 o; void main(){ o = vec4(v, 0., 1.); }`;
+
+  // ---- The hole. At putting scale the opening matches the capture radius, about 2.53 ball widths.
+  const PUTT_SCALE = 0.3, CUP = { wide: G.CUP / PUTT_SCALE, deep: 0.2, ball: 0.042 }, sunk = new WeakMap();
+  /** How a holed ball goes in: over the edge, down, off the far wall and to rest on the bottom. One place for each thirtieth of a second. */
+  function sink(shot, cup, K) {
+    if (sunk.has(shot)) return sunk.get(shot); const R = K * CUP.wide, r = K * CUP.ball, D = K * CUP.deep, p = shot.path, a = p.at(-2) || p.at(-1), b = p.at(-3) || a, out = []; let x = a[0] - cup[0], y = a[1] - cup[1], z = 0, vx = a[0] - b[0], vy = a[1] - b[1], vz = 0, over = false; const pace = clamp(Math.hypot(vx, vy), K * 0.035, R - r);
+    for (let i = 0; i < 46; i++) {
+      const d = Math.hypot(x, y);
+      if (!over && d > R - r) {
+        const m = Math.hypot(vx, vy) || 1;
+        vx = (vx / m) * 0.35 - (x / d) * 0.65; vy = (vy / m) * 0.35 - (y / d) * 0.65;
+        const n = Math.hypot(vx, vy); vx *= pace / n; vy *= pace / n;
+      } else {
+        over = true; vz -= K * 0.013; z += vz;
+        if (z < -D) { z = -D; vz = vz < -K * 0.03 ? -vz * 0.32 : 0; vx *= 0.6; vy *= 0.6; }
+      }
+      x += vx; y += vy;
+      const wall = Math.hypot(x, y);
+      if (over && wall > R - r) {
+        const nx = x / wall, ny = y / wall, speed = vx * nx + vy * ny;
+        x = nx * (R - r); y = ny * (R - r);
+        vx = (vx - 1.6 * speed * nx) * 0.6; vy = (vy - 1.6 * speed * ny) * 0.6;
+      }
+      out.push([cup[0] + x, cup[1] + y, z]);
+    } sunk.set(shot, out); return out;
+  }
+  /** How far a ball has turned by each moment of a shot, so that you can see it spin: backwards in the air, forwards as it rolls. */
+  const turned = new WeakMap(); function turning(shot, size) {
+    if (turned.has(shot)) return turned.get(shot); const c = G.CLUBS[shot.club], down = G.landing(shot), back = c.putt ? 0 : (0.16 + Math.min(1, c.spin / 1.6) * 0.3) * (1 + (shot.spin || 0) * 0.75), o = new Float32Array(shot.path.length); for (let i = 1; i < o.length; i++) { const p = shot.path[i], q = shot.path[i - 1], d = Math.hypot(p[0] - q[0], p[1] - q[1]), roll = Math.min(0.6, (d / size) * 0.22), t = i < down ? 0 : Math.min(1, (i - down) / 14); o[i] = o[i - 1] + lerp(-back, roll, c.putt ? 1 : t); } turned.set(shot, o); return o;
+  }
+  /** Heights on a green as colours: blue is low, red is high. t runs from -1 to 1, and 0 is level with the hole. */
+  const HEAT = [[0.1, 0.3, 0.95], [0.1, 0.72, 0.98], [0.72, 0.95, 0.42], [1, 0.68, 0.12], [0.93, 0.16, 0.12]], heatOf = (t) => { const v = clamp(t, -1, 1) * 2 + 2, i = Math.min(3, Math.floor(v)); return [0, 1, 2].map((n) => lerp(HEAT[i][n], HEAT[i + 1][n], v - i)); };
+
   /** Sets the stage on a canvas. Returns null where the browser can't draw in 3D. */
   function stage(canvas) {
-    const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' }); if (!gl) return null;
+    const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, stencil: true, powerPreference: 'high-performance' }); if (!gl) return null;
     const SLOTS = ['pos', 'dir', 'col', 'put', 'dye'];
     const program = (v, f) => { const p = gl.createProgram(); for (const [t, src] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const q = gl.createShader(t); gl.shaderSource(q, src); gl.compileShader(q); if (!gl.getShaderParameter(q, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(q)); gl.attachShader(p, q); } SLOTS.forEach((n, i) => gl.bindAttribLocation(p, i, n)); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p)); const at = {}; for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const n = gl.getActiveUniform(p, i).name; at[n] = gl.getUniformLocation(p, n); } return { p, at }; };
-    const solid = program(SOLID_V, SOLID_F), landed = program(LAND_V, LAND_F), heaven = program(SKY_V, SKY_F), flat = program(FLAT_V, FLAT_F);
+    const solid = program(SOLID_V, SOLID_F), landed = program(LAND_V, LAND_F), heaven = program(SKY_V, SKY_F), flat = program(FLAT_V, FLAT_F), wipe = program(SKY_V, WIPE_F);
     const buffer = (data, kind = gl.ARRAY_BUFFER, use = gl.STATIC_DRAW) => { const b = gl.createBuffer(); gl.bindBuffer(kind, b); gl.bufferData(kind, data, use); return b; }, wire = (slot, n, stride, off, each = 0) => { gl.enableVertexAttribArray(slot); gl.vertexAttribPointer(slot, n, gl.FLOAT, false, stride * 4, off * 4); gl.vertexAttribDivisor(slot, each); };
     const ready = new Map(); // shapes already sent to the graphics card, with room for their copies
     function model(id, make) { if (ready.has(id)) return ready.get(id); const v = new Float32Array(make().v), vao = gl.createVertexArray(); gl.bindVertexArray(vao); buffer(v); wire(0, 3, 10, 0); wire(1, 3, 10, 3); wire(2, 4, 10, 6); const copies = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, copies); wire(3, 4, 8, 0, 1); wire(4, 4, 8, 4, 1); gl.bindVertexArray(null); const m = { vao, copies, n: v.length / 10 }; ready.set(id, m); return m; }
@@ -136,8 +172,9 @@
       // Under a tree or a flower bed the grass is whatever is round it. Then soften, so edges come out as curves
       const blur = (v, r) => { const t = new Float32Array(W * H), o = new Float32Array(W * H), k = 1 / (2 * r + 1); for (let j = 0; j < H; j++) { let n = 0; for (let i = -r; i < W; i++) { n += i + r < W ? v[j * W + i + r] : 0; if (i - r - 1 >= 0) n -= v[j * W + i - r - 1]; if (i >= 0) t[j * W + i] = n * k; } } for (let i = 0; i < W; i++) { let n = 0; for (let j = -r; j < H; j++) { n += j + r < H ? t[(j + r) * W + i] : 0; if (j - r - 1 >= 0) n -= t[(j - r - 1) * W + i]; if (j >= 0) o[j * W + i] = n * k; } } return o; };
       const soft = raw.map((v, n) => blur(blur(v, n === 4 || n === 5 ? 2 : 1), 1)), shade = new Float32Array(W * H), put = {}, drop = (x, y, r, k) => { const cx = x * CELLS, cy = (y + STRIP) * CELLS, R = Math.ceil(r * CELLS); for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) { const a = Math.floor(cx + i), b = Math.floor(cy + j), d = Math.hypot(i, j) / (r * CELLS); if (a < 0 || b < 0 || a >= W || b >= H || d >= 1) continue; const q = b * W + a; shade[q] = Math.max(shade[q], k * (1 - d * d)); } };
+      const swell = blur(blur(raw[1], 5), 4), tilted = (x, y) => { const m = sample(swell, x, y); if (m < 0.03) return 0; let best = null, near = 5; for (const h of s.holes) { const c = mid(h.cup), d = Math.hypot(c[0] - x, c[1] - y); if (d < near) { near = d; best = h; } } return best ? clamp(G.elev(s, best, x, y), -0.3, 0.3) * TILT * m * m * (3 - 2 * m) : 0; }; // greens lean the way putts roll, only more so, to be seen
       const sample = (v, x, y) => { const i = clamp(Math.floor(x * CELLS), 0, W - 1), j = clamp(Math.floor((y + STRIP) * CELLS), 0, H - 1); return x < 0 || x >= N || y < -STRIP || y >= N ? 0 : v[j * W + i]; };
-      const low = s.away ? 0 : 1, lift = (x, y) => (y < 0 && !s.away ? 0 : G.lift(s, clamp(x, 0, N - 0.01), clamp(y, 0, N - 0.01))) * STEP, height = (x, y) => { const e = Math.max(-x, x - N, y - N, -STRIP - y); return lift(x, y) - clamp(sample(soft[2], x, y) * 1.3 - 0.3, 0, 1) * 0.045 - clamp(sample(soft[3], x, y) * 1.3 - 0.3, 0, 1) * 0.05 - (low && e > 0 ? Math.min(0.5, e * 0.3) : 0); };
+      const low = s.away ? 0 : 1, lift = (x, y) => (y < 0 && !s.away ? 0 : G.lift(s, clamp(x, 0, N - 0.01), clamp(y, 0, N - 0.01))) * STEP, height = (x, y) => { const e = Math.max(-x, x - N, y - N, -STRIP - y); return lift(x, y) + tilted(x, y) - clamp(sample(soft[2], x, y) * 1.3 - 0.3, 0, 1) * 0.045 - clamp(sample(soft[3], x, y) * 1.3 - 0.3, 0, 1) * 0.05 - (low && e > 0 ? Math.min(0.5, e * 0.3) : 0); };
       const stand = (id, x, y, turn, size, dye = [1, 1, 1]) => (put[id] ||= []).push({ x, z: y, y: height(x, y), turn, size, dye }), C = paletteOf(s), warm = rgb(C.leaf), bloom = rgb(C.blossom), gold = Math.floor((s.month % 12) / 3) === 2 ? rgb('#ffc933') : rgb('#8fd062'), pale = rgb('#86cf6e');
       const plant = (k, x, y, px, py) => { const v = 0.92 + hash(px, py) * 0.18, dye = (k === 'maple' ? bloom : k === 'ginkgo' ? gold : k === 'birch' ? pale : warm).map((c) => Math.min(1, c * (0.92 + hash(py, px) * 0.16))); stand(k, x, y, hash(px, py, 2) * TAU, TREES.has(k) ? v * (KINDS[k].tall / 1.4) : 1, dye); drop(x + 0.1, y + 0.08, TREES.has(k) ? 0.6 : 0.5, TREES.has(k) ? 1 : 0.55); };
       for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const k = s.grid[G.at(x, y)], id = OF_TILE(k); if (!id) continue; if (TREES.has(k) || k === 'hedge') plant(k, x + 0.5, y + 0.5, x, y); else { const side = k === 'bridge' && s.grid[G.at(x, Math.max(0, y - 1))] === 'bridge' ? Math.PI / 2 : 0; stand(id, x + 0.5, y + 0.5, k === 'bridge' ? side : KINDS[k].group === 'Shops' ? 0 : Math.floor(hash(x, y) * 4) * Math.PI / 2, 1); if (KINDS[k].tall) drop(x + 0.58, y + 0.56, 0.5, 0.8); } }
@@ -150,9 +187,19 @@
       for (let j = 0, p = 0; j < h - 1; j++) for (let i = 0; i < w - 1; i++) { const q = j * w + i; ix.set([q, q + w, q + 1, q + 1, q + w, q + w + 1], p); p += 6; }
       const old = built, vao = old?.vao || gl.createVertexArray(); gl.bindVertexArray(vao); if (old) { gl.deleteBuffer(old.vb); gl.deleteBuffer(old.ib); } const vb = buffer(v); wire(0, 3, 6, 0); wire(1, 3, 6, 3); const ib = buffer(ix, gl.ELEMENT_ARRAY_BUFFER); gl.bindVertexArray(null);
       const ground = (x, y) => { const a = clamp((x - x0) * GRID, 0, w - 1.001), b = clamp((y - y0) * GRID, 0, h - 1.001), i = Math.floor(a), j = Math.floor(b), f = a - i, g = b - j, q = j * w + i; return f + g < 1 ? z[q] + (z[q + 1] - z[q]) * f + (z[q + w] - z[q]) * g : z[q + w + 1] + (z[q + w] - z[q + w + 1]) * (1 - f) + (z[q + 1] - z[q + w + 1]) * (1 - g); };
-      built = { s, rev: s.rev, month: s.month, N, W, H, turf: sheet(A, old?.turf), more: sheet(B, old?.more), A, B, vao, vb, ib, n: ix.length, put, ground, C, plan: null };
+      if (old?.sheet) { gl.deleteBuffer(old.sheet.vb); gl.deleteVertexArray(old.sheet.vao); } built = { s, rev: s.rev, sheet: null, cups: String(s.holes.map((h) => h.cup)), month: s.month, N, W, H, turf: sheet(A, old?.turf), more: sheet(B, old?.more), A, B, vao, vb, ib, n: ix.length, put, ground, C, plan: null };
     }
-    const fresh = (s) => { if (!built || built.s !== s || built.rev !== s.rev || Math.floor(built.month / 3) !== Math.floor(s.month / 3) || built.N !== G.N) build(s); return built; };
+    const fresh = (s) => { if (!built || built.s !== s || built.rev !== s.rev || Math.floor(built.month / 3) !== Math.floor(s.month / 3) || built.N !== G.N || built.cups !== String(s.holes.map((h) => h.cup))) build(s); return built; };
+    /** The green you're on, coloured by height with a grid laid over it. Kept until the course changes. */
+    function sheetOf(b, e) {
+      if (b.sheet?.id === e.hole) return b.sheet; if (b.sheet) { gl.deleteBuffer(b.sheet.vb); gl.deleteVertexArray(b.sheet.vao); } const C2 = 0.1, M = 90, x0 = Math.round(e.cup[0] / 0.3) * 0.3 - (M * C2) / 2, y0 = Math.round(e.cup[1] / 0.3) * 0.3 - (M * C2) / 2, on = (x, y) => { const a = x * CELLS - 0.5, c = (y + STRIP) * CELLS - 0.5, i = Math.floor(a), j = Math.floor(c), f = a - i, g = c - j, A = (p, q) => (p < 0 || q < 0 || p >= b.W || q >= b.H ? 0 : b.A[(q * b.W + p) * 4 + 1]); const v = (lerp(lerp(A(i, j), A(i + 1, j), f), lerp(A(i, j + 1), A(i + 1, j + 1), f), g) / 255 - 0.42) / 0.2; return clamp(v, 0, 1); };
+      const grid = [], v = []; let most = 0.03; for (let j = 0; j <= M; j++) for (let i = 0; i <= M; i++) { const x = x0 + i * C2, y = y0 + j * C2, a = on(x, y), z = a > 0 ? e.elev(x, y) : 0; if (a > 0.5) most = Math.max(most, Math.abs(z)); grid.push([x, y, a, z]); } { const mine = new Uint8Array(grid.length), mid2 = (M / 2) * (M + 2), todo = [mid2]; mine[mid2] = 1; while (todo.length) { const i = todo.pop(), x = i % (M + 1); for (const [n, ok] of [[i - 1, x > 0], [i + 1, x < M], [i - M - 1, i > M], [i + M + 1, i < grid.length - M - 1]]) if (ok && !mine[n] && grid[n][2] > 0) { mine[n] = 1; todo.push(n); } } most = 0.03; grid.forEach((q, i) => { if (!mine[i]) q[2] = 0; else if (q[2] > 0.5) most = Math.max(most, Math.abs(q[3])); }); } // only the green round this hole, not the one next door
+      const im = document.createElement('canvas'); im.width = im.height = M + 1; const q = im.getContext('2d'), d = q.createImageData(M + 1, M + 1);
+      const points = grid.map(([x, y, a, z], i) => { const c = heatOf(z / most); d.data.set([c[0] * 255, c[1] * 255, c[2] * 255, a * 205], i * 4); return [x, b.ground(x, y) + 0.003, y, ...c, a * 0.66]; }); q.putImageData(d, 0, 0);
+      for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const p = [0, 1, M + 1, M + 2].map((n) => points[j * (M + 1) + i + n]); if (!p.some((n) => n[6] > 0)) continue; v.push(...p[0], ...p[1], ...p[2], ...p[1], ...p[3], ...p[2]); }
+      const thin = 0.007; for (let j = 0; j <= M; j += 3) for (let i = 0; i < M; i++) for (const k of [0, 1]) { const at = (n) => (k ? points[n * (M + 1) + j] : points[j * (M + 1) + n]), a = at(i), c = at(i + 1); if (a[6] + c[6] < 0.2) continue; const w = (p, o) => [p[0] + (k ? o : 0), p[1] + 0.002, p[2] + (k ? 0 : o), 1, 1, 1, p[6] * 0.75]; v.push(...w(a, thin), ...w(a, -thin), ...w(c, -thin), ...w(a, thin), ...w(c, -thin), ...w(c, thin)); }
+      const vao = gl.createVertexArray(); gl.bindVertexArray(vao); const vb = buffer(new Float32Array(v)); wire(0, 3, 7, 0); wire(2, 4, 7, 3); gl.bindVertexArray(null); return (b.sheet = { id: e.hole, vao, vb, n: v.length / 7, im, x0: x0 - C2 / 2, y0: y0 - C2 / 2, wide: (M + 1) * C2 });
+    }
 
     // ---- The camera
     const view = { eye: [0, 1, 0], at: [1, 0, 0], set: false, held: 0 }; let proj, sight = EYE4, size = [1, 1], flatList = [];
@@ -160,92 +207,215 @@
     /** Where a point in the world falls on the screen, or null when it's behind us. */
     const spot = (x, y, z) => { const c = [0, 1, 3].map((r) => sight[r] * x + sight[4 + r] * y + sight[8 + r] * z + sight[12 + r]); return c[2] > 0 ? [(c[0] / c[2] * 0.5 + 0.5) * size[0], (0.5 - c[1] / c[2] * 0.5) * size[1], c[2]] : null; };
     function film(e, dt, ground) {
-      const F = [Math.cos(e.angle), 0, Math.sin(e.angle)], R = [-F[2], 0, F[0]], K = e.scale, near = Math.pow(0.8, e.closer || 0), [bx, by] = e.from, wide = size[0] / size[1], tall = wide < 0.8 ? 1.5 : 1; let eye, at, pace = 5;
-      const behind = () => { const back = K * 4.5 * near * tall, side = K * (e.putt && wide < 0.8 ? 0.15 : 0.55), p = [bx - F[0] * back + R[0] * side, 0, by - F[2] * back + R[2] * side]; // an upright phone has no room to stand aside on the green
+      const cup0 = e.cup, F = [Math.cos(e.angle), 0, Math.sin(e.angle)], R = [-F[2], 0, F[0]], K = e.scale, near = Math.pow(0.8, e.closer || 0), [bx, by] = e.from, wide = size[0] / size[1], tall = wide < 0.8 ? 1.5 : 1; let eye, at, pace = 5;
+      const behind = () => {
+        if (e.putt) {
+          // Sight straight down the putter face. Keep the framing steady when only power changes.
+          const zoom = clamp(near, 0.7, 1.5), back = K * (wide < 0.8 ? 3.6 : 2.9) * zoom;
+          const eye = add([bx, 0, by], F, -back), at = add([bx, 0, by], F, Math.min(G.span(e.from, cup0), K * 3));
+          eye[1] = Math.max(ground(bx, by), ground(eye[0], eye[2])) + back * 0.42;
+          at[1] = ground(at[0], at[2]) + K * 0.09;
+          return [eye, at];
+        }
+        const back = K * 4.5 * near * tall, side = K * 0.55, p = [bx - F[0] * back + R[0] * side, 0, by - F[2] * back + R[2] * side];
         p[1] = Math.max(ground(bx, by), ground(p[0], p[2])) + K * 2.15 * near * tall; const on = Math.min(e.far, K * 9), t = [bx + F[0] * on, 0, by + F[2] * on]; t[1] = lerp(ground(bx, by), ground(t[0], t[2]), 0.75) - K * 0.35; return [p, t]; };
-      if (e.ball && e.shot) { // the ball is away: hold for a moment, then go after it
-        const [x, y, z] = e.ball, g = ground(x, y) + z * 1, p = e.shot.path, a = p[0], b = p.at(-1), d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, U = [(b[0] - a[0]) / d, 0, (b[1] - a[1]) / d];
-        if (e.putt) { [eye, at] = behind(); const k = clamp(Math.hypot(x - a[0], y - a[1]) / d, 0, 1) * Math.max(0, d - K * 3.5); eye = [eye[0] + U[0] * k, 0, eye[2] + U[2] * k]; eye[1] = ground(eye[0], eye[2]) + K * 1.9 * near * tall; at = [x + U[0] * K, g + K * 0.2, y + U[2] * K]; pace = 3.5; }
-        else if (e.at < 16) { [eye] = behind(); at = [x + U[0] * 0.8, lerp(g, ground(x, y), 0.2), y + U[2] * 0.8]; pace = 7; }
+      if (e.fixedPutt) {
+        // Keep the entire address view, including its HUD offset, unless the viewport changes.
+        if (view.set && view.wide === wide) return;
+        view.set = false;
+        [eye, at] = behind();
+      } else if (e.eyes) { // looking about: from where you stand, or round the flag
+        const { yaw, pitch, far } = e.eyes, D = [Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch), Math.sin(yaw) * Math.cos(pitch)]; pace = 9;
+        if (e.eyes.at === 'green') { const d = 2.1 * far * (wide < 0.8 ? 1.4 : 1); eye = [cup0[0] - D[0] * d, ground(...cup0) + D[1] * d, cup0[1] - D[2] * d]; at = [cup0[0], ground(...cup0), cup0[1]]; } else { eye = [bx, ground(bx, by) + K * 1.9, by]; at = add(eye, D, 2); }
+      } else if (e.ball && e.putt) {
+        // Hold through impact, then track along the stroke axis so a break or lip-out never spins the camera.
+        [eye, at] = behind();
+        const [x, y] = e.ball, follow = ease((e.strokeAt - 4) / 20);
+        const ahead = (cup0[0] - x) * F[0] + (cup0[1] - y) * F[2];
+        const close = ease(1 - Math.max(0, ahead) / (K * 3.5)), zoom = clamp(near, 0.8, 1.35);
+        const back = K * lerp(2.55 * zoom, 1.8, close);
+        const chase = add([x, 0, y], F, -back);
+        chase[1] = Math.max(ground(x, y), ground(chase[0], chase[2])) + K * lerp(0.95 * zoom, 1.05, close);
+        const target = add([x, 0, y], F, K * lerp(1.65, 0.1, close));
+        target[1] = ground(target[0], target[2]) + K * lerp(0.08, 0, close);
+        eye = eye.map((v, i) => lerp(v, chase[i], follow));
+        at = at.map((v, i) => lerp(v, target[i], follow));
+        pace = 7;
+      } else if (e.ball && e.shot) { // the ball is away: hold for a moment, then go after it
+        const [x, y, z] = e.ball, g = ground(x, y) + z, p = e.shot.path, a = p[0], b = p.at(-1), d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, U = [(b[0] - a[0]) / d, 0, (b[1] - a[1]) / d];
+        if (e.at < 16) { [eye] = behind(); at = [x + U[0] * 0.8, lerp(g, ground(x, y), 0.2), y + U[2] * 0.8]; pace = 7; }
         else { const back = 1.15 * near * tall, end = clamp((e.at - p.length * 0.55) / (p.length * 0.45), 0, 1), q = back * (1 - end * 0.35); eye = [x - U[0] * q + U[2] * 0.12, 0, y - U[2] * q - U[0] * 0.12]; eye[1] = Math.max(ground(eye[0], eye[2]) + 0.16, lerp(g + 0.3, ground(x, y) + 0.55, end)); at = [x + U[0] * 0.5, lerp(g, ground(x, y), 0.4), y + U[2] * 0.5]; pace = 3.2; }
       } else [eye, at] = behind();
       if (!view.set || Math.hypot(...sub(view.eye, eye)) > (e.ball ? 99 : 14)) { view.eye = eye; view.at = at; view.set = true; } const k = 1 - Math.exp(-dt * pace); view.eye = view.eye.map((n, i) => n + (eye[i] - n) * k); view.at = view.at.map((n, i) => n + (at[i] - n) * Math.min(1, k * 1.25)); view.eye[1] = Math.max(view.eye[1], ground(view.eye[0], view.eye[2]) + 0.06);
-      const t = Math.tan(0.44 * (wide < 0.8 ? 1.15 : 1)), n = 0.02, f = 140; proj = new Float32Array([1 / (t * wide), 0, 0, 0, 0, 1 / t, 0, 0, 0, 0, -(f + n) / (f - n), -1, 0, 0, -2 * f * n / (f - n), 0]); const place = look(view.eye, view.at); sight = times(proj, place);
+      view.lens = lerp(view.lens || 1, e.eyes?.at === 'ball' ? e.eyes.far * 1.15 : 1, k); const t = Math.tan(0.44 * (wide < 0.8 ? 1.15 : 1)) * view.lens, n = 0.02, f = 140; proj = new Float32Array([1 / (t * wide), 0, 0, 0, 0, 1 / t, 0, 0, 0, 0, -(f + n) / (f - n), -1, 0, 0, -2 * f * n / (f - n), 0]); const place = look(view.eye, view.at); sight = times(proj, place);
       // Slide the picture up when the panel at the bottom would cover the ball, and hold it there until the ball is away
-      const gone = e.ball && e.shot && !e.putt && e.at >= 16, [hx, hy] = e.ball && e.putt ? e.ball : e.from, here = gone ? null : spot(hx, ground(hx, hy), hy), want = here && e.floor ? clamp((here[1] - e.floor) / size[1] * 2, 0, 0.9) : 0; view.up = (view.up || 0) + (want - (view.up || 0)) * (view.up === undefined ? 1 : 1 - Math.exp(-dt * 4)); proj[9] = -view.up; sight = times(proj, place); view.t = t; view.wide = wide;
+      const gone = e.ball && e.shot && !e.putt && e.at >= 16, [hx, hy] = e.ball && e.putt ? e.ball : e.from, here = gone ? null : spot(hx, ground(hx, hy), hy), want = here && e.floor && !e.eyes ? clamp((here[1] - e.floor) / size[1] * 2, 0, 0.9) : 0; view.up = (view.up || 0) + (want - (view.up || 0)) * (view.up === undefined ? 1 : 1 - Math.exp(-dt * 4)); proj[9] = -view.up; sight = times(proj, place); view.t = t; view.wide = wide;
     }
 
     // ---- Flat things lying on the grass or hanging in the air
     const tri = (a, b, c, k) => { for (const p of [a, b, c]) flatList.push(...p, ...k); };
-    function band(pts, width, k, { dash = 0, close = false, fade = 0 } = {}) { let run = 0; const n = pts.length; for (let i = 0; i < n - (close ? 0 : 1); i++) { const a = pts[i], b = pts[(i + 1) % n], len = Math.hypot(...sub(b, a)); run += len; if (dash && Math.floor(run / dash) % 2) continue; const mid2 = add(a, sub(b, a), 0.5), out = unit(cross(sub(b, a), close || !fade ? [0, 1, 0] : sub(view.eye, mid2))), w = (fade ? width * (0.25 + 0.75 * (i / n)) : width) / 2, c = fade ? [k[0], k[1], k[2], k[3] * (i / n)] : k; tri(add(a, out, w), add(a, out, -w), add(b, out, -w), c); tri(add(a, out, w), add(b, out, -w), add(b, out, w), c); } }
-    const laid = (pts, ground, up) => { const o = []; for (let i = 1; i < pts.length; i++) { const [a, b] = [pts[i - 1], pts[i]], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.06)); for (let j = i > 1 ? 1 : 0; j <= n; j++) { const x = lerp(a[0], b[0], j / n), y = lerp(a[1], b[1], j / n); o.push([x, ground(x, y) + up, y]); } } return o; };
+    function ribbon(points, width, colour) {
+      for (let i = 1; i < points.length; i++) {
+        const a = points[i - 1], b = points[i], t = i / points.length;
+        const side = unit(cross(sub(b, a), sub(view.eye, a))), w = width * (0.25 + 0.75 * t) / 2;
+        const k = [colour[0], colour[1], colour[2], colour[3] * t];
+        tri(add(a, side, w), add(a, side, -w), add(b, side, -w), k);
+        tri(add(a, side, w), add(b, side, -w), add(b, side, w), k);
+      }
+    }
     const ring = (x, y, r, ground, up, n = 40) => Array.from({ length: n }, (_, i) => { const a = i / n * TAU, p = x + Math.cos(a) * r, q = y + Math.sin(a) * r; return [p, ground(p, q) + up, q]; });
     function disc(x, y, r, k, ground, up, n = 20, soft = false) { const e = ring(x, y, r, ground, up, n), c = [x, ground(x, y) + up, y]; e.forEach((p, i) => { const q = e[(i + 1) % n]; if (!soft) return tri(c, q, p, k); flatList.push(...c, ...k, ...q, k[0], k[1], k[2], 0, ...p, k[0], k[1], k[2], 0); }); }
     function flush(p) { if (!flatList.length) return; const v = new Float32Array(flatList); gl.useProgram(flat.p); gl.uniformMatrix4fv(flat.at.cam, false, sight); gl.bindVertexArray(flatVao); gl.bindBuffer(gl.ARRAY_BUFFER, flatBuf); gl.bufferData(gl.ARRAY_BUFFER, v, gl.DYNAMIC_DRAW); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.drawArrays(gl.TRIANGLES, 0, v.length / 7); gl.depthMask(true); gl.disable(gl.BLEND); flatList = []; }
 
+    /** Cuts the hole into the green: a way through the grass, then the walls and the floor below it. */
+    function pit([x, y], R, D, ground, up) {
+      gl.enable(gl.STENCIL_TEST); gl.stencilFunc(gl.ALWAYS, 1, 255); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE); gl.colorMask(false, false, false, false); disc(x, y, R, [0, 0, 0, 1], ground, up, 36); flush();
+      gl.stencilFunc(gl.EQUAL, 1, 255); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP); gl.depthFunc(gl.ALWAYS); gl.useProgram(wipe.p); gl.bindVertexArray(skyVao); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.depthFunc(gl.LESS); gl.colorMask(true, true, true, true);
+      const n = 36, g = ground(x, y), floor2 = g - D, lip = 0.2, P = (i, h) => { const a = (i / n) * TAU, u = x + Math.cos(a) * R, v = y + Math.sin(a) * R; return [u, h > 0 ? ground(u, v) + up : lerp(g, floor2, -h), v]; }, paint = (a, b, c, d, k, m) => { for (const [p, q] of [[a, k], [b, k], [c, m], [b, k], [d, m], [c, m]]) flatList.push(...p, ...q); };
+      for (let i = 0; i < n; i++) flatList.push(x, floor2, y, 0.16, 0.19, 0.2, 1, ...P(i, -1), 0.07, 0.09, 0.1, 1, ...P(i + 1, -1), 0.07, 0.09, 0.1, 1);
+      for (let i = 0; i < n; i++) { const a = ((i + 0.5) / n) * TAU, cos = Math.cos(a), sin = Math.sin(a); if ((view.eye[0] - x - cos * R) * cos + (view.eye[2] - y - sin * R) * sin > 0) continue; const s = 0.62 + 0.38 * clamp(cos * 0.7 + sin * 0.7, -0.6, 1), E = [0.36 * s, 0.25 * s, 0.14 * s, 1], W = [0.97 * s, 0.97 * s, 0.94 * s, 1], B = [0.34 * s, 0.37 * s, 0.38 * s, 1]; paint(P(i, 1), P(i + 1, 1), P(i, -lip), P(i + 1, -lip), E, E); paint(P(i, -lip), P(i + 1, -lip), P(i, -1), P(i + 1, -1), W, B); }
+      flush(); gl.disable(gl.STENCIL_TEST);
+      const rim = ring(x, y, R * 1.08, ground, up, n), white = [1, 1, 1, 0.95];
+      for (let i = 0; i < n; i++) paint(P(i, 1), P(i + 1, 1), rim[i], rim[(i + 1) % n], white, white);
+      flush();
+    }
+
     // ---- Drawing solids
     function copies(m, list, own = EYE4, sway = 0) { if (!list.length) return; const v = new Float32Array(list.length * 8); list.forEach((q, i) => v.set([q.x, q.y, q.z, q.turn || 0, q.dye[0], q.dye[1], q.dye[2], q.size], i * 8)); gl.bindVertexArray(m.vao); gl.bindBuffer(gl.ARRAY_BUFFER, m.copies); gl.bufferData(gl.ARRAY_BUFFER, v, gl.DYNAMIC_DRAW); gl.uniformMatrix4fv(solid.at.own, false, own); gl.uniform1f(solid.at.sway, sway); gl.drawArraysInstanced(gl.TRIANGLES, 0, m.n, list.length); }
-    const ROD = model('rod', () => new Shape().tube([0, 0, 0], [0, 1, 0], 1, 1, LEAF, 9)), BALL = model('ball', () => new Shape().ball([0, 0, 0], [1, 1, 1], LEAF, 14)), CLOTH = model('cloth', () => { const q = new Shape(); for (let i = 0; i < 8; i++) for (const s of [1, -1]) { const a = i / 8, b = (i + 1) / 8, P = (t, v) => [t, v ? 1 - t * 0.28 : t * 0.28, 0]; const v = s > 0 ? [P(a, 0), P(b, 0), P(b, 1), P(a, 0), P(b, 1), P(a, 1)] : [P(a, 0), P(b, 1), P(b, 0), P(a, 0), P(a, 1), P(b, 1)]; for (const p of v) q.corner(p, [0, 0.2, s], LEAF); } return q; });
+    const ROD = model('rod', () => new Shape().tube([0, 0, 0], [0, 1, 0], 1, 1, LEAF, 9)), BALL = model('ball', () => new Shape().ball([0, 0, 0], [1, 1, 1], LEAF, 14)), MARKED = model('marked', () => { const q = new Shape().ball([0, 0, 0], [1, 1, 1], LEAF, 20); for (let i = 0; i < q.v.length; i += 10) { const [a, b, c] = q.v.slice(i + 3, i + 6); if (Math.abs(b) < 0.17) q.v.splice(i + 6, 4, 0.93, 0.22, 0.18, 1); else if (b > 0.9 || Math.hypot(a - 0.7, c) < 0.35) q.v.splice(i + 6, 4, 0.13, 0.42, 0.85, 1); } return q; }), CLOTH = model('cloth', () => { const q = new Shape(); for (let i = 0; i < 8; i++) for (const s of [1, -1]) { const a = i / 8, b = (i + 1) / 8, P = (t, v) => [t, v ? 1 - t * 0.28 : t * 0.28, 0]; const v = s > 0 ? [P(a, 0), P(b, 0), P(b, 1), P(a, 0), P(b, 1), P(a, 1)] : [P(a, 0), P(b, 1), P(b, 0), P(a, 0), P(a, 1), P(b, 1)]; for (const p of v) q.corner(p, [0, 0.2, s], LEAF); } return q; });
     const HERE = [{ x: 0, y: 0, z: 0, turn: 0, size: 1, dye: [1, 1, 1] }];
     /** A rod between two points, and a ball at one. */
     function rod(a, b, r, dye, r2 = r) { const d = sub(b, a), len = Math.hypot(...d) || 1e-5, u = d.map((n) => n / len), s = unit(cross(u, Math.abs(u[1]) > 0.95 ? [1, 0, 0] : [0, 1, 0])), t = cross(s, u); copies(ROD, [{ ...HERE[0], dye }], new Float32Array([s[0] * r, s[1] * r, s[2] * r, 0, ...d, 0, t[0] * r2, t[1] * r2, t[2] * r2, 0, ...a, 1])); }
     const blob = (p, [rx, ry, rz], dye, turn = 0) => { const c = Math.cos(turn), s = Math.sin(turn); copies(BALL, [{ ...HERE[0], dye }], new Float32Array([rx * c, 0, -rx * s, 0, 0, ry, 0, 0, rz * s, 0, rz * c, 0, ...p, 1])); };
-    const SHOE = rgb('#fffaf0'), LEGS = rgb('#2f4a58'), STEEL = rgb('#cfd8dd'), HEAD = rgb('#59666e');
+    /** The ball, turned by an angle about the way it's going, with a stripe round it that shows the spin. */
+    const ballAt = (p, r, way, a) => { const X = [-Math.sin(way), 0, Math.cos(way)], c = Math.cos(a), s = Math.sin(a), Y = [Math.cos(way) * s, c, Math.sin(way) * s], Z = cross(X, Y), o = (q) => q.map((n) => n * r); copies(MARKED, HERE, new Float32Array([...o(Y), 0, ...o(X), 0, ...o(Z), 0, ...p, 1])); };
+    // What's on the end of each club: how big, as long, high and deep, and what colour
+    const HEADS = [[[0.088, 0.052, 0.072], rgb('#27333c')], [[0.07, 0.042, 0.056], rgb('#7c3a2a')], [[0.056, 0.046, 0.015], rgb('#c3ced5')], [[0.052, 0.06, 0.018], rgb('#e4cf9a')], [[0.07, 0.024, 0.032], rgb('#3a4a54')]], GRIP = rgb('#222c33'), SHAFT = [1.06, 1.03, 1, 0.97, 1];
+    const SHOE = rgb('#fffaf0'), LEGS = rgb('#2f4a58'), STEEL = rgb('#cfd8dd');
+    function translucentGolfer(draw) {
+      // Blend only the nearest surface so overlapping limbs and the back of the cap don't darken the figure.
+      gl.colorMask(false, false, false, false); draw();
+      gl.colorMask(true, true, true, true); gl.depthFunc(gl.EQUAL);
+      gl.enable(gl.BLEND); gl.blendColor(0, 0, 0, 0.45); gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA);
+      draw();
+      gl.disable(gl.BLEND); gl.depthFunc(gl.LESS);
+    }
     /**
      * A golfer. p: feet. face: the way the body points, in radians. swing: 0 at the ball, above it going back and below it following through.
      */
-    function golfer(name, p, K, face, aimed, swing, putt, mood, time) {
-      const f = figure(name), up = mood === 'cheer' ? Math.abs(Math.sin(time * 9 + p[0] * 5)) * 0.16 : 0, sag = mood === 'sad' ? 0.04 : 0, T = aimed || [Math.cos(face + Math.PI / 2), 0, Math.sin(face + Math.PI / 2)], D = [T[2] * -1, 0, T[0]], base = add(p, [0, 1, 0], up * K), breathe = 1 + Math.sin(time * 2.2 + p[0] * 9) * 0.008, twist = aimed ? clamp(swing, -2.2, 2.2) * (putt ? 0.06 : 0.3) : 0;
-      const c = Math.cos(Math.PI / 2 - face + twist), s = Math.sin(Math.PI / 2 - face + twist), lean = aimed ? 0.16 : 0; // the figure is drawn facing z
-      const own = new Float32Array([K * c, 0, -K * s, 0, K * s * lean, K * breathe * (1 - sag), K * c * lean, 0, K * s, 0, K * c, 0, ...base, 1]); copies(model(f.id, () => f.shape), HERE, own);
-      const side = aimed ? T : [Math.cos(face + Math.PI / 2), 0, Math.sin(face + Math.PI / 2)], front = aimed ? D : [Math.cos(face), 0, Math.sin(face)]; for (const i of [-1, 1]) { const foot = add(add(base, side, i * 0.12 * K), [0, 1, 0], 0.03 * K); rod(add(foot, [0, 1, 0], 0.2 * K), foot, 0.035 * K, LEGS); blob(add(foot, front, 0.03 * K), [0.075 * K, 0.04 * K, 0.055 * K], SHOE, -Math.atan2(front[2], front[0])); }
-      const chest = add(base, [0, 1, 0], 0.46 * K);
+    function golfer(name, p, K, face, aimed, swing, putt, mood, time, club = 0) {
+      const f = figure(name), up = mood === 'cheer' ? Math.abs(Math.sin(time * 9 + p[0] * 5)) * 0.16 : 0, sag = mood === 'sad' ? 0.04 : 0, T = aimed || [Math.cos(face + Math.PI / 2), 0, Math.sin(face + Math.PI / 2)], D = [T[2] * -1, 0, T[0]], base = add(p, [0, 1, 0], up * K), breathe = 1 + Math.sin(time * 2.2 + p[0] * 9) * 0.008, twist = aimed ? clamp(swing, -2.2, 2.2) * (putt ? 0.16 : 0.3) : 0;
+      const c = Math.cos(Math.PI / 2 - face + twist), s = Math.sin(Math.PI / 2 - face + twist), lean = aimed ? (putt ? 0.3 : 0.16) : 0; // the figure is drawn facing z
+      const own = new Float32Array([K * c, 0, -K * s, 0, K * s * lean, K * breathe * (1 - sag), K * c * lean, 0, K * s, 0, K * c, 0, ...base, 1]);
+      const side = T, front = aimed ? D : [Math.cos(face), 0, Math.sin(face)], chest = add(base, [0, 1, 0], 0.46 * K);
+      let hands;
       if (aimed) { // both hands on the club, swung in a tilted circle about the shoulders
-        const V0 = unit(add(D.map((n) => n * 0.95), [0, -1, 0])), arc = (a) => [0, 1, 2].map((i) => V0[i] * Math.cos(a) - T[i] * Math.sin(a)), a = putt ? swing : clamp(swing, -2.5, 2.2), hinge = putt ? 0 : clamp(a * 0.55, -1.1, 1.15), hub = add(chest, D, 0.12 * K), hands = add(hub, arc(a * (putt ? 1 : 0.9)), 0.3 * K), u = arc(a + hinge), reach = Math.max(0.2, (hub[1] - p[1]) / K / 0.725 - 0.3), head = add(hands, u, reach * K);
-        for (const i of [-1, 1]) rod(add(add(chest, T, i * 0.2 * K), D, 0.05 * K), hands, 0.042 * K, f.sleeve); blob(hands, [0.055 * K, 0.055 * K, 0.055 * K], SHOE); rod(hands, head, 0.011 * K, STEEL); blob(head, putt ? [0.055 * K, 0.022 * K, 0.025 * K] : [0.05 * K, 0.035 * K, 0.04 * K], HEAD, -Math.atan2(T[2], T[0])); return head;
+        const V0 = unit(add(D.map((n) => n * 0.95), [0, -1, 0])), arc = (a) => [0, 1, 2].map((i) => V0[i] * Math.cos(a) - T[i] * Math.sin(a)), a = putt ? swing : clamp(swing, -2.5, 2.2), hinge = putt ? 0 : clamp(a * 0.55, -1.1, 1.15);
+        const hub = putt ? add(add(chest, D, 0.25 * K), T, -0.074 * K) : add(chest, D, 0.12 * K);
+        hands = add(hub, arc(a * (putt ? 1 : 0.9)), 0.3 * K);
+        const u = arc(a + hinge), long = SHAFT[club] || 1, reach = long * Math.max(0.2, (hub[1] - p[1] - (putt ? 0.03 * K : 0)) / K / 0.725 - 0.3), head = add(hands, u, reach * K);
+        rod(hands, head, 0.011 * K, STEEL); rod(add(hands, u, -0.07 * K), add(hands, u, 0.13 * K), 0.019 * K, GRIP); const [big, ink] = HEADS[club] || HEADS[0]; blob(head, [big[club > 1 ? 2 : 0] * K, big[1] * K, big[club > 1 ? 0 : 2] * K], ink, -Math.atan2(T[2], T[0]));
       }
+      function body() {
+        copies(model(f.id, () => f.shape), HERE, own);
+        for (const i of [-1, 1]) {
+          const foot = add(add(base, side, i * 0.12 * K), [0, 1, 0], 0.03 * K);
+          rod(add(foot, [0, 1, 0], 0.2 * K), foot, 0.035 * K, LEGS);
+          blob(add(foot, front, 0.03 * K), [0.075 * K, 0.04 * K, 0.055 * K], SHOE, -Math.atan2(front[2], front[0]));
+          if (hands) rod(add(add(chest, T, i * 0.2 * K), D, 0.05 * K), hands, 0.042 * K, f.sleeve);
+        }
+        if (hands) blob(hands, [0.055 * K, 0.055 * K, 0.055 * K], SHOE);
+      }
+      if (aimed && club === G.PUTTER) translucentGolfer(body); else body();
+      if (aimed) return;
       const lift = mood === 'cheer' ? 0.34 : mood === 'sad' ? -0.2 : -0.14 + Math.sin(time * 2 + p[2] * 7) * 0.02; for (const i of [-1, 1]) { const sh = add(chest, side, i * 0.24 * K), h = add(add(add(chest, side, i * (mood === 'cheer' ? 0.36 : 0.32) * K), [0, 1, 0], lift * K), front, 0.08 * K); rod(sh, h, 0.04 * K, f.sleeve); blob(h, [0.05 * K, 0.05 * K, 0.05 * K], SHOE); }
     }
 
     // ---- One frame
-    let trail = [], was = null;
     /** e: everything about this moment of play. See `solidScene` in app.js. */
     function draw(s, e, dt) {
       const b = fresh(s), dpr = Math.min(devicePixelRatio || 1, 2); size = [innerWidth, innerHeight]; const w = Math.round(size[0] * dpr), h = Math.round(size[1] * dpr); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
       const { ground, C } = b, time = e.time, K = e.scale; film(e, dt, ground); const sun = unit([-0.45, 0.78, -0.42]), low = rgb(C.low).map((n) => lerp(n, 0.72, e.cover * 0.6)), mist = e.cover > 0.7 ? 0.0016 : 0.0005;
-      gl.viewport(0, 0, w, h); gl.clearColor(...low, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); const common = (p) => { gl.useProgram(p.p); gl.uniformMatrix4fv(p.at.cam, false, sight); gl.uniform3fv(p.at.sun, sun); gl.uniform3fv(p.at.low, low); gl.uniform3fv(p.at.eye, view.eye); gl.uniform1f(p.at.mist, mist); if (p.at.time) gl.uniform1f(p.at.time, time); };
+      gl.viewport(0, 0, w, h); gl.clearColor(...low, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); const common = (p) => { gl.useProgram(p.p); gl.uniformMatrix4fv(p.at.cam, false, sight); gl.uniform3fv(p.at.sun, sun); gl.uniform3fv(p.at.low, low); gl.uniform3fv(p.at.eye, view.eye); gl.uniform1f(p.at.mist, mist); if (p.at.time) gl.uniform1f(p.at.time, time); };
       gl.useProgram(heaven.p); { const q = heaven.at; gl.uniform3fv(q.fwd, add(view.f, view.u, -view.t * view.up)); gl.uniform3fv(q.right, view.r.map((n) => n * view.t * view.wide)); gl.uniform3fv(q.top, view.u.map((n) => n * view.t)); gl.uniform3fv(q.sky, rgb(C.sky)); gl.uniform3fv(q.low, low); gl.uniform3fv(q.sea, s.away ? rgb(C.deep) : rgb('#2f9be0')); gl.uniform3fv(q.sun, sun); gl.uniform3fv(q.eye, view.eye); gl.uniform1f(q.time, time); gl.uniform1f(q.cover, e.cover); gl.uniform1f(q.hide, s.away ? 1 : 0); gl.uniform1f(q.height, 0.11); } gl.depthMask(false); gl.bindVertexArray(skyVao); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.depthMask(true);
       common(landed); { const q = landed.at; gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, b.turf); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, b.more); gl.uniform1i(q.turf, 0); gl.uniform1i(q.more, 1); gl.uniform2f(q.size, b.N, b.N + STRIP); for (const k of ['rough', 'deep', 'fair', 'green']) gl.uniform3fv(q[k], rgb(C[k])); gl.uniform2f(q.mow, ...e.mow); gl.uniform1f(q.shore, s.away ? 0 : 1); } gl.bindVertexArray(b.vao); gl.drawElements(gl.TRIANGLES, b.n, gl.UNSIGNED_INT, 0);
 
       // Marks on the grass
-      const [fx, fy] = e.from, up = K * 0.012 + 0.0015, cup = e.cup; disc(...cup, K * 0.16, [0.09, 0.13, 0.13, 1], ground, up, 18); band(ring(...cup, K * 0.165, ground, up, 24), K * 0.03, [1, 1, 1, 0.9], { close: true });
-      if (e.slope) for (let j = -7; j <= 7; j++) for (let i = -7; i <= 7; i++) { const g = 0.36, x = (Math.floor(cup[0] / g) + i + 0.5) * g, y = (Math.floor(cup[1] / g) + j + 0.5) * g; if (![[0.1, 0], [-0.1, 0], [0, 0.1], [0, -0.1]].every(([p, q]) => G.lieAt(s, x + p, y + q) === 'green')) continue; const t = e.slope(x, y), m = Math.hypot(...t); if (m < 0.015) continue; const u = [t[0] / m, t[1] / m], f = (time * (0.4 + m * 3) + hash(i, j)) % 1, px = x + u[0] * (f - 0.5) * 0.2, py = y + u[1] * (f - 0.5) * 0.2, r = Math.max(0.045, K * 0.2), a = Math.min(1, Math.sin(f * Math.PI) * 1.6) * 0.95, k = m < 0.07 ? [1, 1, 1, a * 0.85] : m < 0.14 ? [1, 0.82, 0.2, a] : [1, 0.38, 0.16, a], P = (q, o) => { const X = px + u[0] * q * r - u[1] * o * r, Y = py + u[1] * q * r + u[0] * o * r; return [X, ground(X, Y) + up, Y]; }; tri(P(1, 0), P(-0.7, 0.62), P(-0.25, 0), k); tri(P(1, 0), P(-0.25, 0), P(-0.7, -0.62), k.map((n, z) => (z < 3 ? n * 0.86 : n))); }
-      for (const l of e.lines) band(laid(l.points, ground, up * 1.4), l.wide * K, l.colour, { dash: l.dash * K }); for (const r of e.rings) { disc(r.x, r.y, r.r, [1, 0.9, 0.3, 0.28], ground, up, 36); band(ring(r.x, r.y, r.r, ground, up * 1.5), K * 0.06, [1, 0.35, 0.2, 1], { close: true }); }
-      const ball = e.ball || [fx, fy, 0], bg = ground(ball[0], ball[1]), far = Math.hypot(ball[0] - view.eye[0], bg + ball[2] - view.eye[1], ball[1] - view.eye[2]), br = Math.max(K * 0.042, far * 0.0052), by = bg + ball[2] + br; disc(ball[0], ball[1], br * 1.5, [0, 0.08, 0.04, clamp(0.55 - ball[2] * 0.3, 0.22, 0.55)], ground, up * 1.2, 16, true);
-      for (const q of e.people) disc(q.x, q.y, K * 0.42, [0, 0.08, 0.04, 0.42], ground, up * 1.1, 18, true); const stance = add([fx, ground(fx, fy), fy], [Math.sin(e.angle), 0, -Math.cos(e.angle)], K * 0.66); if (e.player) disc(stance[0], stance[2], K * 0.44, [0, 0.08, 0.04, 0.42], ground, up * 1.1, 18, true); flush();
+      const [fx, fy] = e.from, up = K * 0.012 + 0.0015, cup = e.cup;
+      if (e.heat) { const q = sheetOf(b, e); gl.useProgram(flat.p); gl.uniformMatrix4fv(flat.at.cam, false, sight); gl.bindVertexArray(q.vao); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.drawArrays(gl.TRIANGLES, 0, q.n); gl.depthMask(true); gl.disable(gl.BLEND); }
+      if (e.slope) for (let j = -7; j <= 7; j++) for (let i = -7; i <= 7; i++) { const g = 0.36, x = (Math.floor(cup[0] / g) + i + 0.5) * g, y = (Math.floor(cup[1] / g) + j + 0.5) * g; if (![[0.1, 0], [-0.1, 0], [0, 0.1], [0, -0.1]].every(([p, q]) => G.lieAt(s, x + p, y + q) === 'green')) continue; const t = e.slope(x, y), m = Math.hypot(...t); if (m < 0.015 || Math.hypot(x - view.eye[0], y - view.eye[2]) < 0.75) continue; const u = [t[0] / m, t[1] / m], f = (time * (0.4 + m * 3) + hash(i, j)) % 1, px = x + u[0] * (f - 0.5) * 0.2, py = y + u[1] * (f - 0.5) * 0.2, r = Math.max(0.045, K * 0.2) * (e.heat ? 0.62 : 1), a = Math.min(1, Math.sin(f * Math.PI) * 1.6) * 0.95, k = e.heat ? [1, 1, 1, a * 0.9] : m < 0.07 ? [1, 1, 1, a * 0.85] : m < 0.14 ? [1, 0.82, 0.2, a] : [1, 0.38, 0.16, a], P = (q, o) => { const X = px + u[0] * q * r - u[1] * o * r, Y = py + u[1] * q * r + u[0] * o * r; return [X, ground(X, Y) + up, Y]; }; tri(P(1, 0), P(-0.7, 0.62), P(-0.25, 0), k); tri(P(1, 0), P(-0.25, 0), P(-0.7, -0.62), k.map((n, z) => (z < 3 ? n * 0.86 : n))); }
+      if (e.puttAim) {
+        const dx = Math.cos(e.angle), dy = Math.sin(e.angle), dash = K * 0.16, half = K * 0.035, colour = [1, 1, 1, 0.9];
+        const point = (d, side) => {
+          const x = fx + dx * d - dy * side, y = fy + dy * d + dx * side;
+          return [x, ground(x, y) + up * 1.4, y];
+        };
+        for (let d = 0; d < e.puttAim; d += 2 * dash) {
+          const end = Math.min(d + dash, e.puttAim), a = point(d, -half), b = point(d, half), c = point(end, -half), f = point(end, half);
+          tri(a, b, c, colour); tri(b, c, f, colour);
+        }
+      }
+      const ball = e.ball || [fx, fy, 0], bg = ground(ball[0], ball[1]), far = Math.hypot(ball[0] - view.eye[0], bg + ball[2] - view.eye[1], ball[1] - view.eye[2]), R0 = K * CUP.wide, br = Math.min(Math.max(K * CUP.ball, far * 0.0052), e.sunk ? R0 * 0.6 : 9), by = bg + ball[2] + br; if (!e.sunk) disc(ball[0], ball[1], br * 1.5, [0, 0.08, 0.04, clamp(0.55 - ball[2] * 0.3, 0.22, 0.55)], ground, up * 1.2, 16, true);
+      for (const q of e.people) disc(q.x, q.y, K * 0.42, [0, 0.08, 0.04, 0.42], ground, up * 1.1, 18, true); const stance = add([fx, ground(fx, fy), fy], [Math.sin(e.angle), 0, -Math.cos(e.angle)], K * 0.66); if (e.player && e.eyes?.at !== 'ball') disc(stance[0], stance[2], K * 0.44, [0, 0.08, 0.04, 0.42], ground, up * 1.1, 18, true); flush(); pit(cup, R0, K * CUP.deep, ground, up * 2);
 
       // Everything standing
       common(solid); const ex = view.eye[0], ez = view.eye[2], bx = ball[0] - ex, bz = ball[1] - ez, bl = bx * bx + bz * bz || 1, F = view.f, flatF = Math.hypot(F[0], F[2]) || 1, hides = (q) => { const x = q.x - ex, z = q.z - ez, t = clamp((x * bx + z * bz) / bl, 0, 1); return Math.hypot(x - bx * t, z - bz * t) < 0.42; };
       for (const [id, list] of Object.entries(b.put)) { const tree = TREES.has(id), seen = list.filter((q) => { const x = q.x - ex, z = q.z - ez, d = (x * F[0] + z * F[2]) / flatF; if (d < -1.5 || x * x + z * z > (tree ? 900 : id === 'club' ? 9999 : 300)) return false; const o = Math.abs(x * F[2] - z * F[0]) / flatF; return o < (d + 1.5) * view.t * view.wide * 1.25 + 1.5 && !(KINDS[id]?.tall > 0.4 && hides(q)); }); if (seen.length) copies(model(id, MODELS[id] || ANY), seen, EYE4, tree ? 1 : 0); }
-      for (const h2 of s.holes) { const [x, y] = mid(h2.cup), mine = h2.id === e.hole; if (mine && e.noFlag) continue; const d = Math.hypot(x - ex, y - ez); if (!mine && d > 26) continue; const k = Math.max(K * 1.45, d * (mine ? 0.062 : 0.03)), g = ground(x, y), blow = Math.atan2(-e.wind[1], e.wind[0]) + Math.sin(time * 4 + x) * 0.16; rod([x, g, y], [x, g + k, y], k * 0.011, WHITE); const c = Math.cos(blow) * k * 0.36, n = Math.sin(blow) * k * 0.36; copies(CLOTH, [{ ...HERE[0], dye: mine ? rgb('#f0402c') : rgb('#ffb3a6') }], new Float32Array([c, 0, -n, 0, 0, k * 0.27, 0, 0, n, 0, c, 0, x, g + k * 0.72, y, 1])); }
+      const pinDistance = Math.hypot(cup[0] - ex, cup[1] - ez);
+      view.pinHeight = Math.max(e.putt ? Math.min(K * 1.45, pinDistance * 0.18) : K * 1.45, pinDistance * 0.062);
+      for (const h2 of s.holes) { const [x, y] = mid(h2.cup), mine = h2.id === e.hole; if (mine && e.noFlag) continue; const d = Math.hypot(x - ex, y - ez); if (!mine && d > 26) continue; const k = mine ? view.pinHeight : Math.max(K * 1.45, d * 0.03), g = ground(x, y), blow = Math.atan2(-e.wind[1], e.wind[0]) + Math.sin(time * 4 + x) * 0.16; rod([x, mine ? g - K * CUP.deep * 0.9 : g, y], [x, g + k, y], k * 0.011, WHITE); const c = Math.cos(blow) * k * 0.36, n = Math.sin(blow) * k * 0.36; copies(CLOTH, [{ ...HERE[0], dye: mine ? rgb('#f0402c') : rgb('#ffb3a6') }], new Float32Array([c, 0, -n, 0, 0, k * 0.27, 0, 0, n, 0, c, 0, x, g + k * 0.72, y, 1])); }
       for (const q of e.people) golfer(q.art, [q.x, ground(q.x, q.y), q.y], K, Math.atan2(fy - q.y, fx - q.x), null, 0, false, q.mood, time);
-      if (e.player) { const T = [Math.cos(e.angle), 0, Math.sin(e.angle)]; golfer(e.player, stance, K, e.angle + Math.PI / 2 + (e.mood ? 1.2 : 0.85), e.mood ? null : T, e.swing, e.putt, e.mood, time); }
-      blob([ball[0], e.sunk ? bg - br * 0.4 : by, ball[1]], [br, br, br], [1, 1, 1]);
+      { let a = 0, way = e.angle; if (e.shot && e.ball) { const q = turning(e.shot, Math.max(K * CUP.ball, 0.008)), k = clamp(e.at, 0, q.length - 1), i = Math.floor(k), p = e.shot.path, v = p[Math.min(p.length - 1, i + 1)], u = p[Math.max(0, i - 1)]; a = lerp(q[i], q[i + 1] ?? q[i], k - i); way = Math.hypot(v[0] - u[0], v[1] - u[1]) > 1e-4 ? Math.atan2(v[1] - u[1], v[0] - u[0]) : e.angle; } ballAt([ball[0], by, ball[1]], br, way, a); }
+      // Turf, sand and water thrown up where the ball comes down
+      if (e.shot) for (const [f, what] of e.shot.events) { const t = (e.at - f) / 30; if (t < 0 || t > 0.6 || !['land', 'hop', 'sand', 'check', 'water'].includes(what)) continue; const p = e.shot.path[Math.min(f, e.shot.path.length - 1)], g = ground(p[0], p[1]), d = Math.hypot(p[0] - view.eye[0], g - view.eye[1], p[1] - view.eye[2]), big = Math.max(K * 0.03, d * 0.0045) * (what === 'hop' ? 0.6 : 1), dye = what === 'sand' ? [0.97, 0.88, 0.66] : what === 'water' ? [0.85, 0.96, 1] : rgb(C.fair).map((n) => n * 0.72); for (let i = 0; i < (what === 'water' || what === 'sand' ? 14 : 8); i++) { const a = hash(i, f) * TAU, v = (0.5 + hash(f, i) * 0.8) * (what === 'check' ? 1.5 : 1), y = v * big * 26 * t - big * 75 * t * t; if (y > -big) blob([p[0] + Math.cos(a) * v * big * 9 * t, g + y, p[1] + Math.sin(a) * v * big * 9 * t], [big * 0.6, big * 0.6, big * 0.6], dye); } }
 
-      // The line the ball leaves in the air
-      if (e.shot !== was) { was = e.shot; trail = []; } if (e.ball && !e.sunk) { trail = e.shot.path.slice(0, Math.floor(e.at) + 1).slice(-70).filter((_, i) => i % 2 === 0).map((p) => [p[0], ground(p[0], p[1]) + p[2] + br, p[1]]); trail.push([ball[0], by, ball[1]]); if (trail.length > 2) band(trail, br * 1.15, e.over ? [1, 0.45, 0.2, 0.85] : [1, 1, 0.75, 0.85], { fade: 1 }); } flush(); gl.bindVertexArray(null);
+      if (e.trail) {
+        const trail = e.trail.map(([x, y, z]) => [x, ground(x, y) + z + br, y]);
+        const spin = e.shot.spin || 0, hue = e.over ? [1, 0.45, 0.2, 0.85] : spin > 0.2 ? [0.55, 0.88, 1, 0.9] : spin < -0.2 ? [1, 0.8, 0.35, 0.85] : [1, 1, 0.75, 0.85];
+        ribbon(trail, br * 1.15, hue);
+        if (spin > 0.3 && ball[2] > 0.02 && trail.length > 4) for (const offset of [0, Math.PI]) {
+          ribbon(trail.map(([x, y, z], i) => {
+            const a = i * 0.75 + offset - time * 9, w = br * 2.1;
+            return [x - Math.sin(e.angle) * Math.cos(a) * w, y + Math.sin(a) * w, z + Math.cos(e.angle) * Math.cos(a) * w];
+          }), br * 0.5, [1, 1, 1, 0.8]);
+        }
+        flush();
+      }
+      if (e.player && e.eyes?.at !== 'ball') {
+        gl.useProgram(solid.p);
+        const T = [Math.cos(e.angle), 0, Math.sin(e.angle)];
+        golfer(e.player, stance, K, e.angle + Math.PI / 2 + (e.mood ? 1.2 : 0.85), e.mood ? null : T, e.swing, e.putt, e.mood, time, e.club);
+      }
+      gl.bindVertexArray(null);
     }
 
     /** The hole from above, turned so that play runs up the picture. Returns how to read a point on it. */
     function plan(c, s, e) {
       const b = fresh(s), q = c.getContext('2d'), M = 12; if (!b.plan) { const im = document.createElement('canvas'), W = b.N * M, n = CELLS / M; im.width = im.height = W; const x = im.getContext('2d'), d = x.createImageData(W, W), K2 = { r: rgb(b.C.deep), f: rgb(b.C.fair), g: rgb(b.C.green), s: [0.98, 0.9, 0.7], w: [0.2, 0.6, 0.9], t: rgb(b.C.leaf).map((v) => v * 0.8) }; for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) { const p = ((j * n + STRIP * CELLS) * b.W + i * n) * 4, A = b.A, k = A[p + 3] > 127 ? K2.w : A[p + 2] > 127 ? K2.s : A[p + 1] > 127 ? K2.g : A[p] > 127 || b.B[p] > 127 ? K2.f : b.B[p + 2] > 110 ? K2.t : K2.r; d.data.set([k[0] * 255, k[1] * 255, k[2] * 255, 255], (j * W + i) * 4); } x.putImageData(d, 0, 0); b.plan = im; }
-      const [tx, ty] = e.tee, [cx, cy] = e.cup, W = c.width, H = c.height, dx = cx - tx, dy = cy - ty, L = Math.hypot(dx, dy) || 1, turn = -Math.PI / 2 - Math.atan2(dy, dx), z = Math.min((H - 46) / Math.max(L, 2), e.wide ? (W / 2 - 16) / Math.max(e.wide, 0.8) : 99, 60), mx = (tx + cx) / 2, my = (ty + cy) / 2;
-      q.setTransform(1, 0, 0, 1, 0, 0); q.fillStyle = b.s.away ? '#2c6e32' : '#2f9be0'; q.fillRect(0, 0, W, H); q.translate(W / 2, H / 2 + 6); q.rotate(turn); q.scale(z, z); q.translate(-mx, -my); q.imageSmoothingEnabled = true; q.drawImage(b.plan, 0, 0, b.N, b.N); const cos = Math.cos(turn), sin = Math.sin(turn), to = (x, y) => [W / 2 + ((x - mx) * cos - (y - my) * sin) * z, H / 2 + 6 + ((x - mx) * sin + (y - my) * cos) * z]; q.setTransform(1, 0, 0, 1, 0, 0);
-      const path = (pts) => { q.beginPath(); pts.forEach((p, i) => q[i ? 'lineTo' : 'moveTo'](...to(...p))); }; q.lineCap = 'round'; if (e.line) { path(e.line); q.lineWidth = 3; q.strokeStyle = '#ffffff'; q.setLineDash([2, 6]); q.stroke(); q.setLineDash([]); } for (const r of e.rings) { q.beginPath(); q.arc(...to(r.x, r.y), Math.max(5, r.r * z), 0, TAU); q.lineWidth = 2.5; q.strokeStyle = '#ff5a33'; q.fillStyle = '#ffe36a66'; q.fill(); q.stroke(); }
+      const [tx, ty] = e.near ? e.from : e.tee, [cx, cy] = e.cup, W = c.width, H = c.height, dx = cx - tx, dy = cy - ty, L = Math.hypot(dx, dy) || 1, turn = -Math.PI / 2 - Math.atan2(dy, dx), cos = Math.cos(turn), sin = Math.sin(turn), mx = (tx + cx) / 2, my = (ty + cy) / 2;
+      let z = e.near ? Math.min((H - 96) / Math.max(L, 0.8), 105) : Math.min((H - 46) / Math.max(L, 2), e.wide ? (W / 2 - 16) / Math.max(e.wide, 0.8) : 99, 60);
+      // Fit the current stroke, not the last five practice shots or the part still to come.
+      const fit = ([x, y]) => {
+        const across = Math.abs((x - mx) * cos - (y - my) * sin), along = Math.abs((x - mx) * sin + (y - my) * cos);
+        z = Math.min(z, (W / 2 - 16) / across, (H / 2 - 22) / along);
+      };
+      e.lines[0]?.points.forEach(fit); if (e.ball) fit(e.ball);
+      const to = (x, y) => [W / 2 + ((x - mx) * cos - (y - my) * sin) * z, H / 2 + 6 + ((x - mx) * sin + (y - my) * cos) * z];
+      q.setTransform(1, 0, 0, 1, 0, 0); q.fillStyle = b.s.away ? '#2c6e32' : '#2f9be0'; q.fillRect(0, 0, W, H); q.translate(W / 2, H / 2 + 6); q.rotate(turn); q.scale(z, z); q.translate(-mx, -my); q.imageSmoothingEnabled = true; q.drawImage(b.plan, 0, 0, b.N, b.N); if (e.heat && b.sheet) q.drawImage(b.sheet.im, b.sheet.x0, b.sheet.y0, b.sheet.wide, b.sheet.wide); q.setTransform(1, 0, 0, 1, 0, 0);
+      q.lineCap = 'round';
+      // Paint older practice shots underneath the current preview or the ball's actual path.
+      for (let i = e.lines.length - 1; i >= 0; i--) {
+        const line = e.lines[i], live = e.ball && i === 0;
+        q.beginPath(); line.points.forEach(([x, y], j) => q[j ? 'lineTo' : 'moveTo'](...to(x, y)));
+        if (live) q.lineTo(...to(...e.ball));
+        q.lineWidth = live ? 4 : 3; q.strokeStyle = line.colour; q.setLineDash(live ? [] : [2, 6]); q.stroke();
+      }
+      q.setLineDash([]);
+      for (const p of e.dots || []) { q.beginPath(); q.arc(...to(...p), 3.5, 0, TAU); q.fillStyle = '#ffffff'; q.strokeStyle = '#26343a'; q.lineWidth = 1.5; q.fill(); q.stroke(); } for (const r of e.rings) { q.beginPath(); q.arc(...to(r.x, r.y), Math.max(5, r.r * z), 0, TAU); q.lineWidth = 2.5; q.strokeStyle = '#ff5a33'; q.fillStyle = '#ffe36a66'; q.fill(); q.stroke(); }
       const [a, d] = to(cx, cy); q.fillStyle = '#ffffff'; q.fillRect(a - 1, d - 17, 2.5, 17); q.fillStyle = '#f0402c'; q.beginPath(); q.moveTo(a + 1, d - 18); q.lineTo(a + 13, d - 13); q.lineTo(a + 1, d - 8); q.fill(); const [u, v] = to(...(e.ball || e.from)); q.beginPath(); q.arc(u, v, 5, 0, TAU); q.fillStyle = '#ffffff'; q.strokeStyle = '#26343a'; q.lineWidth = 2; q.fill(); q.stroke();
       return (x, y) => { const X = (x - W / 2) / z, Y = (y - H / 2 - 6) / z; return [mx + X * cos + Y * sin, my - X * sin + Y * cos]; };
     }
     return { draw, plan, spot, ground: (x, y) => (built ? built.ground(x, y) : 0), cut: () => { view.set = false; }, view, get size() { return { models: ready.size, land: built?.n || 0 }; } };
   }
-  Object.assign(G, { stage });
+  Object.assign(G, { stage, sink, PUTT_SCALE });
 })();

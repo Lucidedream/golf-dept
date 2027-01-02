@@ -60,7 +60,9 @@
   <div id="tags" aria-hidden="true"></div>
   <div id="cheer" role="status"></div>
   <canvas id="over" width="190" height="270" title="Tap the map to aim"></canvas>
-  <div id="gauge" aria-hidden="true"><i id="gsweet"></i><i id="gfill"></i><i id="gwant"></i><i id="gneedle"></i></div>
+  <div id="gauge" aria-hidden="true"><i id="gsweet"></i><i id="gfill"></i><i id="gwant"></i><i id="gneedle"></i><span id="gticks"></span></div>
+  <div id="eyes"><button id="look" title="Look around before you swing (V)">Look around</button><button id="heat" title="Show or hide the slope map, arrows and putting advice (H)">Slopes</button></div>
+  <div id="gaze" hidden><button data-gaze="ball">From the ball</button><button data-gaze="green">See the green</button><button data-gaze="back" class="go">Back to the shot</button></div>
   <div id="pad"><svg viewBox="-50 -50 100 100" aria-hidden="true"><circle r="15"/><path d="M0 21V38M-8 31L0 39L8 31"/></svg><span>Pull back,<br>flick up</span></div>
   <div id="ways"><button data-way="flick">Flick</button><button data-way="tap">Timing</button></div>
   <div id="card"></div>
@@ -71,8 +73,8 @@
   <button id="details" aria-expanded="false">Scores</button>
   <div id="wind"><small>Wind</small><svg viewBox="-20 -20 40 40" aria-hidden="true"><path d="M-13 0H11M4 -7L12 0L4 7"/></svg><b></b></div>
   <div id="swing">
-    <div id="clubs"><button id="less" title="Longer club (A)">◀</button><div><b id="club"></b><small id="reach"></small><small id="flight"></small></div><button id="more" title="Shorter club (D)">▶</button></div>
-    <div id="shapes"><button data-shape="-1">Draw</button><button data-shape="0">Straight</button><button data-shape="1">Fade</button></div>
+    <div id="bag"></div>
+    <div id="clubs"><b id="club"></b><div><small id="reach"></small><small id="flight"></small></div></div>
     <div id="meter"><div id="sweet"></div><div id="want"></div><div id="fill"></div><div id="needle"></div></div>
     <button id="hit" class="go">Swing</button>
     <p id="ask"></p>
