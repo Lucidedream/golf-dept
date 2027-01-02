@@ -29,9 +29,6 @@ body.drafting #map.shut #turns { grid-template-columns: 40px 40px; }
   body.drafting #draft { width: min(440px, var(--width) - 200px); }
 }
 #hud > :not(#play, #news, #tip, #what), #play > :not(#tags, #cheer) { pointer-events: auto; }
-body.solid #play #tags {
-  inset: calc(-1 * var(--top)) calc(-1 * var(--right)) calc(-1 * var(--bottom)) calc(-1 * var(--left));
-}
 body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 input { -webkit-user-select: text; user-select: text; }
 small { font-size: 16px; }
@@ -214,37 +211,3 @@ body:not(.solid) #dim { left: auto; right: 6px; top: 74px; bottom: auto; }
   body:not(.solid) #dim { left: calc(50% + 50px); right: auto; top: auto; bottom: 5px; }
   body:not(.solid) #play:has(#details[aria-expanded=true]):has(#board:not([hidden]), #range:not([hidden])) #card { visibility: hidden; }
 }
-body.solid #play #zoom { left: 8px; right: auto; }
-body.solid #play #ask { min-height: 0; }
-body.solid #play {
-  --map-height: min(164px, var(--room) - 176px);
-  --map-width: calc(var(--map-height) * 19 / 27);
-  --map-right: calc(8px + var(--exit));
-}
-body.solid #play #cheer { font-size: clamp(16px, 2.4vw + 8px, 22px); padding: 6px 15px 7px; }
-body.solid.playing #news { width: min(220px, 55vw); }
-body.solid #play #eyes { right: calc(var(--map-width) + 16px + var(--exit)); top: 78px; }
-body.solid #play #gaze { bottom: 10px; }
-body.solid #play #eyes button { min-height: 32px; }
-body.solid #play #gaze button { min-height: 44px; }
-body.solid #play #range, body.solid #play #board { zoom: 1; max-height: calc(var(--room) - 55px - var(--exit)); }
-body.solid #play:has(#board:not([hidden]), #range:not([hidden])) #details { bottom: 6px; padding: 6px 12px; }
-body.solid #play:has(#details[aria-expanded=true]) :is(#gauge, #over, #eyes) { visibility: hidden; }
-body.solid #play #wind { right: calc(var(--map-width) + 16px + var(--exit)); }
-body.solid #play #card { left: 8px; max-height: 32vh; font-size: 14px; }
-body.solid #play #gauge { left: 12%; right: auto; bottom: 62px; height: min(45vh, var(--room) - 32vh - 78px); }
-body.solid #play #pad { top: 44%; right: calc(168px + var(--exit)); width: 76px; height: 76px; }
-body.solid #play :is(#zoom, #dim, #quit) { bottom: 6px; }
-body.solid #play #dim { left: 90px; }
-body.solid #play #quit { left: 172px; }
-@media (orientation: portrait) {
-  body.solid #play { --map-height: clamp(120px, var(--room) - 510px, 180px); --map-right: 14px; --map-top: 80px; }
-  body.solid #play #pad { top: 64%; right: 20px; width: 86px; height: 86px; }
-  body.solid #play #gauge { right: 125px; left: auto; height: 166px; bottom: 17%; }
-  body.solid #play #card { max-width: 40vw; padding: 8px; }
-  body.solid #play #wind { top: 8px; right: calc(12px + var(--exit)); }
-  body.solid #play #eyes { left: 8px; right: auto; top: auto; bottom: 56px; flex-direction: row; align-items: center; }
-
-  body.solid #play:has(#board:not([hidden]), #range:not([hidden])) #details { left: auto; right: 8px; transform: none; }
-}
-@media (orientation: landscape) { body.solid #play #eyes { flex-direction: row-reverse; } }

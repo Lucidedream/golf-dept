@@ -7,6 +7,7 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
 <link id="phone" rel="stylesheet" href="phone.css" media="(max-width: 640px), (pointer: coarse) and (max-width: 980px)">
+<link rel="stylesheet" href="play.css">
 </head>
 <body>
 <canvas id="view" tabindex="0" aria-label="The golf course"></canvas>
@@ -84,17 +85,24 @@
   <div id="tags" aria-hidden="true"></div>
   <div id="cheer" role="status"></div>
   <canvas id="over" width="190" height="270" title="Tap the map to aim"></canvas>
-  <div id="gauge" aria-hidden="true"><i id="gsweet"></i><i id="gfill"></i><i id="gwant"></i><i id="gneedle"></i><span id="gticks"></span></div>
-  <div id="eyes"><button id="look" title="Look around before you swing (V)">Look around</button><button id="heat" title="Show or hide the slope map, arrows and putting advice (H)">Slopes</button></div>
+  <div id="head"><div id="strip"><span></span><span></span></div><div id="who"><canvas width="120" height="120"></canvas><b></b></div><div id="stand"><div class="pill"></div><div class="pill"></div></div></div>
+  <button id="rank" title="See the scores" hidden><span></span><b></b></button>
+  <p id="talk" hidden></p>
+  <button id="grow" title="Make the map bigger"><svg class="line" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L21 21M10.5 8v5M8 10.5h5"/></svg><span>Zoom</span></button>
+  <button id="more" title="Map view, save or leave"><svg class="line" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>Menu</button>
+  <div id="hint" hidden><p></p><svg viewBox="0 0 54 60" aria-hidden="true"><path d="M38 12v30M32 36l6 7 6-7" fill="none" stroke="#12c9a8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="18" cy="12" r="8" fill="#fff" stroke="#4b5356" stroke-width="2"/><path d="M14 54c-5-5-8-10-7-13 2-2 5 0 7 3V25c0-5 7-5 7 0v11l8 3c3 1 4 4 3 8l-2 9" fill="#fff" stroke="#4b5356" stroke-width="2.4" stroke-linejoin="round"/></svg></div>
+  <div id="count" class="pill" hidden></div>
+  <div id="gauge" aria-hidden="true"><svg></svg></div>
+  <div id="eyes"><button id="look" title="Look around before you swing (V)"><svg class="line" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg>Look around</button><button id="heat" title="Show or hide the slope map, arrows and putting advice (H)"><svg class="line" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19h18L3 8zM9 5l8 5M17 6v4.4h-4.4"/></svg>Terrain</button></div>
   <div id="gaze" hidden><button data-gaze="ball">From the ball</button><button data-gaze="green">See the green</button><button data-gaze="back" class="go">Back to the shot</button></div>
-  <div id="pad" role="img" aria-label="Pull back and flick up to swing"><svg viewBox="-32 -32 64 64" aria-hidden="true"><circle r="15"/><path d="M-7 21L0 27L7 21"/></svg></div>
+  <div id="pad" role="img" aria-label="Pull back and flick up to swing"><svg class="old" viewBox="-32 -32 64 64" aria-hidden="true"><circle r="15"/><path d="M-7 21L0 27L7 21"/></svg><svg id="track" aria-hidden="true"></svg><i id="orb"></i></div>
   <div id="card"></div>
   <div id="board" hidden></div>
   <div id="show" hidden></div>
   <div id="range" hidden></div>
   <div id="spread" hidden></div>
-  <button id="details" aria-expanded="false">Scores</button>
-  <div id="wind"><small>Wind</small><svg viewBox="-20 -20 40 40" aria-hidden="true"><path d="M-13 0H11M4 -7L12 0L4 7"/></svg><b></b></div>
+  <button id="details" aria-expanded="false"><svg class="line" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h3M11 12h9M4 18h8M16 18h4M16 4v4M9 10v4M14 16v4"/></svg><span>Scores</span></button>
+  <div id="wind"><small>Wind</small><svg viewBox="-20 -20 40 40" aria-hidden="true"><path d="M-13 0H11M4 -7L12 0L4 7"/></svg><b></b><div id="vane" aria-hidden="true"><i class="soil"></i><i class="turf"></i><div id="blow"><svg viewBox="0 0 40 40" style="transform: translateZ(calc(3 * var(--u)))"><path d="M20 1L35 17H26V39H14V17H5z"/></svg><svg viewBox="0 0 40 40" style="transform: translateZ(calc(4.3 * var(--u)))"><path d="M20 1L35 17H26V39H14V17H5z"/></svg><svg viewBox="0 0 40 40" style="transform: translateZ(calc(5.6 * var(--u)))"><path d="M20 1L35 17H26V39H14V17H5z"/></svg><svg viewBox="0 0 40 40" style="transform: translateZ(calc(6.9 * var(--u)))"><path d="M20 1L35 17H26V39H14V17H5z"/></svg><svg viewBox="0 0 40 40" style="transform: translateZ(calc(8.2 * var(--u)))"><path d="M20 1L35 17H26V39H14V17H5z"/></svg><svg viewBox="0 0 40 40" style="transform: translateZ(calc(9.5 * var(--u)))"><path d="M20 1L35 17H26V39H14V17H5z"/></svg></div></div></div>
   <div id="swing">
     <div id="bag" role="group" aria-label="Choose a club"></div>
     <div id="clubs"><span id="clubName"></span><b id="club"></b><div><small id="reach"></small><small id="flight"></small></div></div>
@@ -145,6 +153,7 @@
 <script src="buildings.js"></script>
 <script src="cameras.js"></script>
 <script src="stage.js"></script>
+<script src="controls.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

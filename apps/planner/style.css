@@ -7,7 +7,7 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-#tools, #hit, #details { display: none; }
+#tools, #hit, #details, #details .line { display: none; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #2b8fd0; }
 canvas { image-rendering: pixelated; }
 #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
@@ -83,7 +83,6 @@ body.drafting #map.shut #turns { grid-template-columns: 44px 44px; }
 table { width: 100%; border-collapse: collapse; } td, th { padding: 4px 5px; text-align: right; border-top: 2px dashed #dcbf90; } td:first-child, th:first-child { text-align: left; } tr:first-child > * { border-top: 0; } tr.ours { background: #ffe08a; color: #2f49c9; }
 #news { position: fixed; left: 12px; top: 78px; display: flex; flex-direction: column; gap: 6px; width: 300px; pointer-events: none; }
 #news div { padding: 12px 16px; animation: pop .2s steps(3); } #news b { display: block; color: #2f49c9; } #news .big { background: #ffe08a; } #news .bad { background: #ffd3c4; } #news .bad b { color: #a92d22; }
-@keyframes pop { from { transform: translateX(-24px); } }
 #build { position: fixed; left: 12px; right: 12px; bottom: 10px; margin: auto; width: fit-content; max-width: calc(100vw - 24px); padding: 14px 16px; display: flex; gap: 12px; }
 #groups { display: grid; grid-template-columns: repeat(4, auto); gap: 4px; flex: none; } #groups button { padding: 2px 12px 5px; text-align: left; }
 #groups .in:not(.on) { background: #b9a4f0; box-shadow: inset 0 0 0 2px var(--brown), inset 0 4px 0 2px #ddd0ff, inset 0 -4px 0 2px #8a70cf; }
@@ -152,95 +151,21 @@ body:has(#range:not([hidden])) #card { max-width: 318px; padding: 10px 18px; } b
 
 /* The five clubs, and how far the one in hand goes */
 #bag { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; } #bag button { min-width: 0; display: flex; flex-direction: column; align-items: center; padding: 3px 2px 6px; line-height: 1; } #bag button.on { background: #1f7a4d; color: #ffe08a; } #bag button:disabled:not(.on) { opacity: 0.45; }
-#bag svg { height: 22px; } #bag path { fill: currentColor; } #bag .rod { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+#bag svg { height: 22px; } body:not(.solid) #bag path { fill: currentColor; } body:not(.solid) #bag .rod { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 #swing #clubs { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 7px; text-align: left; } #swing #clubs b { white-space: nowrap; font-size: 27px; } #swing #clubs div { min-width: 0; flex: 0 1 auto; }
 
-/* Playing in 3D: smooth, bright and rounded, where the map is all pixels */
+/* Playing in 3D. What lies over the picture is in play.css */
 #stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; image-rendering: auto; }
-#tags, #cheer, #over, #gauge, #clubName, #eyes, #gaze, #ask:empty { display: none; }
+#tags, #cheer, #over, #gauge, #clubName, #eyes, #gaze, #head, #rank, #talk, #grow, #more, #hint, #count, #track, #orb, #ask:empty { display: none; }
 #dim { position: fixed; left: 112px; bottom: 62px; }
-body.solid #play { font-family: ui-rounded, "SF Pro Rounded", "Nunito", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; font-weight: 600; font-size: 16px; line-height: 1.25; color: #24404f; }
-body.solid #play :is(#card, #wind, #swing, #board, #show, #range, #spread) { clip-path: none; background: #ffffffe8; border-radius: 20px; box-shadow: 0 4px 0 #1b4a6a2b; }
-body.solid #play button { clip-path: none; border-radius: 999px; padding: 8px 16px; background: #fff; color: #1f6fb2; font-weight: 800; box-shadow: 0 3px 0 #1b4a6a33; text-shadow: none; }
-body.solid #play button:hover:not(:disabled) { background: #eaf6ff; } body.solid #play button:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 #1b4a6a33; } body.solid #play button:focus-visible { outline: 3px solid #ffc928; }
-body.solid #play button.on { background: #1e9bf0; color: #fff; } body.solid #play button:disabled { opacity: 0.35; }
-body.solid #card { padding: 12px 20px; min-width: 200px; max-width: 300px; } body.solid #card small { font-size: 13px; color: #6a8796; } body.solid #card b { font-size: 21px; color: #1478c8; } body.solid #card i { font-size: 14px; }
-body.solid #wind { right: 222px; top: 14px; width: 92px; height: 92px; border-radius: 50%; padding: 10px 6px; } body.solid #wind small { font-size: 12px; color: #6a8796; display: block; line-height: 1; } body.solid #wind svg { width: 40px; stroke: #1e9bf0; shape-rendering: auto; stroke-linecap: round; stroke-linejoin: round; } body.solid #wind b { font-size: 15px; }
-body.solid #play { --map-height: 270px; --map-width: 190px; --map-top: 14px; --map-right: 14px; }
-body.solid #over { display: block; position: fixed; right: var(--map-right); top: var(--map-top); width: var(--map-width); height: var(--map-height); border-radius: 20px; border: 5px solid #fff; box-shadow: 0 4px 0 #1b4a6a2b; image-rendering: auto; cursor: crosshair; touch-action: none; }
-body.solid #play #swing {
-  --bag-width: 164px;
-  inset: calc(var(--map-top) + var(--map-height) + 9px) max(8px, var(--map-right) + (var(--map-width) - var(--bag-width)) / 2) auto auto;
-  width: var(--bag-width); margin: 0; padding: 0; transform: none; overflow: visible;
-  background: none; box-shadow: none; text-align: center; color: white;
-}
-body.solid #play #bag { display: flex; justify-content: space-between; align-items: center; gap: 0; }
-body.solid #play #bag button {
-  width: 46px; height: 46px; padding: 0; border-radius: 50%; border: 2px solid #ffffffb8;
-  color: #fff; background: #123a37c9; box-shadow: 0 2px 5px #082f3840; justify-content: center;
-}
-body.solid #play #bag button.on { width: 56px; height: 56px; border: 3px solid #fff; background: #087ccd; }
-body.solid #bag button:not(.on) { position: relative; }
-body.solid #bag button:not(.on)::after { content: ""; position: absolute; bottom: 3px; width: 7px; height: 7px; border: solid white; border-width: 0 2px 2px 0; filter: drop-shadow(0 1px 1px #113e38); }
-body.solid #bag button:first-child::after { left: 0; transform: rotate(135deg); }
-body.solid #bag button:last-child::after { right: 0; transform: rotate(-45deg); }
-body.solid #play #bag button:hover:not(:disabled) { background: #0869aa; }
-body.solid #bag svg { height: 29px; }
-body.solid #bag .on svg { height: 38px; }
-body.solid #bag span, body.solid #meter, body.solid #reach, body.solid #clubs:not(.putt) div { display: none; }
-body.solid #play #clubs, body.solid #play #ask:not(:empty) {
-  margin: 5px 0 0; border-radius: 16px; padding: 4px 6px; background: #103535da; font-size: 14px; text-align: center; line-height: 1.2;
-}
-body.solid #play #clubs { display: block; }
-body.solid #clubName, body.solid #play #clubs b { display: inline; font-size: inherit; font-weight: 800; color: #fff; }
-body.solid #play #clubs b { margin-left: 6px; color: #ffdf66; }
-body.solid #flight { color: #fff; font-size: 12px; }
-body.solid #gauge { display: block; position: fixed; right: 236px; bottom: 26px; width: 34px; height: min(330px, 46vh); background: #173447d9; border: 4px solid #fff; border-radius: 20px; box-shadow: 0 4px 0 #1b4a6a2b; } body.solid #gauge i { position: absolute; left: 0; right: 0; }
-body.solid #gfill { bottom: 11%; background: linear-gradient(0deg, #37c4ff, #7df0b2); } body.solid #gauge.over #gfill { background: linear-gradient(0deg, #ffb52e, #ff4a30); } body.solid #gwant { height: 8px; margin: 0 -9px -4px; background: #ffc928; border: 2px solid #fff; border-radius: 6px; } body.solid #gneedle { height: 4px; margin: 0 -4px -2px; background: #fff; border-radius: 3px; } body.solid #gsweet { bottom: 8.7%; height: 4.6%; background: #ff4a30; }
 #pad {
   display: grid; place-items: center; position: fixed; right: 28px; top: 46%;
   width: 84px; height: 84px; border-radius: 50%; border: 2px solid #fff; background: #16484680;
   box-shadow: 0 2px 7px #103a4a40; touch-action: none; cursor: grab; user-select: none;
 }
 #pad.held { cursor: grabbing; background: #ffffff38; }
-#pad svg { width: 90%; pointer-events: none; overflow: visible; transform: translateY(var(--pull, 0)); filter: drop-shadow(0 2px 2px #143f4566); }
-#pad.held path { transform: rotate(180deg); }
-#pad circle { fill: #fff; stroke: #c6efff; stroke-width: 2; }
-#pad path { fill: none; stroke: #ffda49; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
-body.solid #pad { right: calc(var(--map-right) + var(--map-width) + 88px); top: 50%; }
-@media (min-width: 981px) {
-  body.solid #spread { right: calc(var(--map-width) + 112px); top: 12px; max-height: 44vh; overflow: auto; }
-}
-body.solid :is(#swing, #gauge) { transition: opacity 0.15s; }
-body.solid :is(#swing, #gauge).away { opacity: 0; pointer-events: none; }
-body.solid #play #tags { display: block; position: fixed; inset: 0; pointer-events: none; overflow: hidden; } #tags b { position: absolute; transform: translate(-50%, -100%); padding: 2px 9px; border-radius: 12px; background: #ffffffd9; color: #24404f; font-size: 14px; white-space: nowrap; } #tags .pin { background: #f0402c; color: #fff; font-size: 16px; }
-body.solid #cheer { display: block; position: fixed; z-index: 2; left: 8px; top: 14px; width: max-content; box-sizing: border-box; padding: 7px 20px 8px; border-radius: 22px; background: #1478c8ee; color: #fff; text-align: center; text-wrap: balance; font-size: 26px; line-height: 1.15; font-weight: 900; opacity: 0; pointer-events: none; box-shadow: 0 4px 0 #0f5b9a; } body.solid #cheer.on { opacity: 1; animation: pop 0.35s; } body.solid #cheer.bad { background: #c9402cee; box-shadow: 0 4px 0 #8f2a1c; }
-body.solid.playing #news { left: var(--news-left, 12px); right: auto; top: var(--under, 120px); }
-body.solid.playing #news div { animation: none; }
-body.solid.playing #news:has(.saved:only-child) { width: max-content; }
-body.solid.playing #news .saved {
-  padding: 5px 10px; border-radius: 12px; clip-path: none; background: #103535ed; box-shadow: 0 2px 0 #10353555;
-  color: #fff; font: 600 12px/1.2 ui-rounded, system-ui, sans-serif;
-}
-body.solid.playing #news .saved b { color: #a1fbd5; font-weight: 800; }
+#pad .old { width: 90%; pointer-events: none; overflow: visible; transform: translateY(var(--pull, 0)); filter: drop-shadow(0 2px 2px #143f4566); }
+#pad.held .old path { transform: rotate(180deg); }
+#pad .old circle { fill: #fff; stroke: #c6efff; stroke-width: 2; }
+#pad .old path { fill: none; stroke: #ffda49; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
 @keyframes pop { from { transform: scale(0.5); } 60% { transform: scale(1.12); } }
-body.solid #eyes:not([hidden]) { display: flex; flex-direction: column; align-items: flex-end; gap: 7px; position: fixed; right: 222px; top: 120px; } body.solid #gaze:not([hidden]) { display: flex; gap: 8px; position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); white-space: nowrap; } body.solid #play #gaze .go { background: #ffc928; color: #4a3300; }
-body.looking #play :is(#swing, #pad, #gauge, #card, #look, #dim, #quit, #details, #range, #board, #spread, #wind, #zoom) { visibility: hidden; }
-#gticks { position: absolute; inset: 11% 0; background: linear-gradient(#ffffff8c 2px, transparent 2px) 0 0 / 100% 25%; }
-body.solid #dim { left: 128px; bottom: 62px; } body.solid #zoom { bottom: 62px; gap: 6px; } body.solid #play #zoom button { width: 50px; padding: 8px 0; }
-body.solid dialog { clip-path: none; border-radius: 26px; background: #fff; box-shadow: 0 8px 0 #1b4a6a33; color: #24404f; font: 600 17px/1.35 ui-rounded, "SF Pro Rounded", "Nunito", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; } body.solid dialog h2 { clip-path: none; background: none; color: #1478c8; font-size: 34px; font-weight: 900; text-shadow: none; box-shadow: none; } body.solid dialog button { clip-path: none; border-radius: 999px; padding: 10px 20px; background: #e6f3fd; color: #1f6fb2; font-weight: 800; box-shadow: 0 3px 0 #1b4a6a33; text-shadow: none; } body.solid dialog button.go { background: #1e9bf0; color: #fff; } body.solid dialog button:active:not(:disabled) { padding: 10px 20px; transform: translateY(2px); box-shadow: 0 1px 0 #1b4a6a33; } body.solid #board { color: #24404f; }
-@media (min-width: 1101px) and (min-height: 690px) {
-  body.solid #play { --map-width: 228px; --map-height: 324px; }
-  body.solid #wind, body.solid #eyes:not([hidden]) { right: 260px; }
-}
-@media (max-width: 1100px), (max-height: 560px) {
-  body.solid #play { font-size: 13px; } body.solid #eyes:not([hidden]) { right: 124px; top: 80px; gap: 5px; } body.solid #play :is(#eyes, #gaze) button { font-size: 12px; padding: 7px 11px; } body.solid #card { padding: 7px 13px; min-width: 0; max-width: 240px; left: max(8px, env(safe-area-inset-left)); top: 8px; } body.solid #card b { font-size: 15px; } body.solid #card i { display: none; }
-  body.solid #play { --map-height: 150px; --map-width: 106px; --map-right: 8px; --map-top: 8px; }
-  body.solid #over { border-width: 3px; } body.solid #wind { right: 124px; top: 8px; width: 64px; height: 64px; padding: 6px 2px; } body.solid #wind small { display: none; } body.solid #wind svg { width: 32px; } body.solid #wind b { font-size: 12px; }
-  body.solid #play #swing { --bag-width: 148px; }
-  body.solid #play #bag button { width: 44px; height: 44px; }
-  body.solid #play #bag button.on { width: 52px; height: 52px; }
-  body.solid #play #clubs, body.solid #play #ask:not(:empty) { font-size: 13px; }
-  body.solid #gauge { right: 172px; bottom: 14px; width: 24px; }
-  body.solid #quit, body.solid #dim { font-size: 12px; padding: 7px 11px !important; } body.solid #dim { left: 88px; bottom: 50px; } body.solid #zoom { bottom: 50px; gap: 4px; } body.solid #play #zoom button { width: 34px; padding: 5px 0; } body.solid #range { zoom: 0.6; top: 164px; max-height: 58vh; overflow-y: auto; } body.solid:has(#range:not([hidden])) #card { padding: 7px 13px; max-width: 240px; } body.solid:has(#range:not([hidden])) #card b { font-size: 15px; } body.solid #board { zoom: 0.7; } body.solid #cheer { font-size: 30px; }
-}

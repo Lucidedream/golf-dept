@@ -25,16 +25,21 @@ staff, books, story), *People* (customers, promotion, festivals) and *Play* (you
 **Time:** each month has four equal weeks. The hourglass shows how much of the month remains. Pause stops the clock;
 2x runs it twice as fast. *Menu → Settings → Developer speeds* adds 3x and 8x on this device.
 
-**Playing a hole:** there are five clubs: driver, wood, iron, wedge and putter. The right one is picked for the distance. In 3D, tap either side of the
-club row below the small map to change clubs, or tap the centre club for shot details and all five choices. Keys 1 to 5 select directly.
+**Playing a hole:** there are five clubs: driver, wood, iron, wedge and putter. The right one is picked for the distance. In 3D, tap the club on either
+side to change, or the one in the middle for shot details and all five choices. Keys 1 to 5 select directly.
 Each covers a range of yards, and how far you pull sets the distance. Scroll, or press + and −, to zoom. Rough, sand and trees make
 a shot less certain: it can come out long or short, drift off line, and spin or bend less. Long clubs suffer most.
-With *Slopes* on, darts point downhill. In Map view, pale is gentle, yellow is clear, red is steep.
+With *Terrain* on, darts point downhill. In Map view, pale is gentle, yellow is clear, red is steep.
 
 **Holes are played in 3D**, on the same land you built; running the club stays on the map. Drag to turn, or tap the small map, to
-aim. Pull the ball back to the gold mark and flick up straight. The lowest point of the pull sets the power.
+aim. Pull the ball back to the yellow arrows and flick up straight. The lowest point of the pull sets the power.
 Pull past the top of the gauge and the ball can go anywhere. For a three-tap swing instead, turn on *Menu → Settings → Timing swing*.
 The choice applies to both 3D and Map view and is saved on this device.
+
+The bar beside the golfer fills as you pull, and leans over when the shot will bend. Its four dots are the four on the small map: a quarter,
+half, three quarters and a full swing. The wind arrow is blue when light, yellow when stronger and pink when strong, and points where the ball
+will be pushed. While you swing and while the ball flies, everything else steps aside. *Zoom* opens the small map. *Menu* has the scores, the
+pixel map, *Save* and the way out.
 
 **The flick shapes the shot.** Flick straight up for a straight ball, or at a slant to bend it that way. The small map previews
 the aim and traces the shot. In 3D, a fading line follows the ball after contact, except on putts.
@@ -50,8 +55,8 @@ runs: with a wedge that’s a chip and run. In *Timing*, tapping early or late o
 **How far it runs** comes from the spin, the angle it lands at, and the ground: far on a green, less on a fairway, hardly at all in the rough or
 sand, further when it’s hot or frosty, and much less after rain. `bounce` in `ball.js` is where this happens, for you and for every guest.
 
-**Look around** before you swing, from the ball or from above the green (V and G, or hold the right mouse button). On the green, *Slopes* (H) colours it by height:
-blue is low, red is high, and the small map shows the same. Turn *Slopes* off to hide the colours, grid, arrows and putting advice.
+**Look around** before you swing, from the ball or from above the green (V and G, or hold the right mouse button). On the green, *Terrain* (H) colours it by height:
+blue is low, red is high, and the small map shows the same. Turn *Terrain* off to hide the colours, grid, arrows and putting advice.
 The ball still rolls downhill.
 
 **Landscaping:** pick a Course or Nature tool and draw a translucent preview. Add as many strokes as you like, or tap *Brush* to
@@ -65,13 +70,13 @@ In a sketch, *Add* puts the edit into the sketch instead. Unconfirmed previews a
 tools. The places run along the bottom, and step aside while the tools are open. For a hole, a shop or furniture, the first tap shows what it costs and changes, and the second
 tap or the green button pays for it. Hold a button to read what it does.
 
-**Saving:** *Save* writes the current club to its slot without leaving the game. *Menu → Share → Save file* exports a separate JSON backup.
+**Saving:** *Save* writes the current club to its slot without leaving the game. On a hole in 3D it is in *Menu*. *Menu → Share → Save file* exports a separate JSON backup.
 The club also saves once a minute, after changes and when you leave the page. On iPhone, *Menu → Exit* saves and returns to Clubhouse.
 The app runs this same folder offline. It uses `App.save()` for background saves, `App.saveNow()` for the Save button,
 `bellwickExport` for files and `bellwickExit` to dismiss the game.
 
 **Anything added here has to work on desktop and iPhone.** Who does what, and how a change reaches the phone, is in the [workflow](../../docs/golf/BELLWICK-WORKFLOW.md). While you build:
-- Start from a phone screen, upright and sideways, and keep clear of the notch, the home indicator and the app’s Save button. Controls go inside `#hud`.
+- Start from a phone screen, upright and sideways, and keep clear of the notch and the home indicator, and outside 3D holes of the app’s Save button. Controls go inside `#hud`.
 - Everything can be done by touch. Keys, hovering and the right button are only ever shortcuts. Write hints for the mouse and pass them through `words()`.
 - Use only what Safari and WKWebView can do, and expect iOS to take away the 3D view and the sound while the game is in the background.
 - Nothing comes from the network: art is code, and fonts are files in this folder.
@@ -131,6 +136,7 @@ for a private match, and each year ends with a front page and an awards evening.
 | `cameras.js` | Which view to show during a full shot in 3D: the strike, the chase, the landing by the flag and the golfer's face. Putts, the practice range and "Camera cuts" turned off keep the usual view |
 | `stage.js` | The course, golfers and camera in 3D. It only draws: shots come from `ball.js`, colours and light from `look.js` |
 | `draw.js` | Ground textures, seasons, the scene from four sides, the map and heatmaps |
+| `controls.js`, `play.css` | What lies over a 3D hole, on every screen: the power bar, clubs, wind, big calls and menu. `controls.js` works out what to show, `play.css` says where and how |
 | `index.html`, `style.css`, `phone.css` | Shared controls, desktop styling and phone layouts in both orientations |
 | `app.js` | Touch, mouse, keys, panels, saving and swing controls |
 | `phone.cjs` | Plays the game by touch at iPhone sizes: `node phone.cjs`. Needs Node 22 and Edge or Chrome |
@@ -142,4 +148,5 @@ step of height makes a hole play about 7 yards longer or shorter.
 Everything is painted at low resolution and enlarged by whole numbers, so pixels stay
 square. Azalea Hollow’s routing is based on map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, under the ODbL.
 The other layouts are original interpretations using real scorecard lengths. These tributes are not connected with any real club or tournament. All sprites are original, and the characters are redrawn from the iOS art. The
-font is [Jersey 15](https://github.com/scfried/soft-type-jersey), under the licence in `font/OFL.txt`.
+font is [Jersey 15](https://github.com/scfried/soft-type-jersey), under the licence in `font/OFL.txt`. 3D holes use
+[K2D](https://github.com/cadsondemak/k2d), under the licence in `font/K2D-OFL.txt`.

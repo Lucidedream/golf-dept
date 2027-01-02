@@ -305,7 +305,7 @@ portraits and outfits without changing the app icons.
 to test a planner branch in Clubhouse Preview without copying the game into Swift.
 
 Open **Clubhouse → Play Bellwick** to build and run a club or play a hole
-in full screen. Tap the **Save** disk in the top corner to save the current club and keep playing.
+in full screen. Tap the **Save** disk in the top corner to save the current club and keep playing. On a 3D hole, **Save** is in **Menu**.
 Use **Menu → Exit** to save and return to Clubhouse.
 The app bundles `apps/planner` as the `planner` folder and runs it offline in
 WebKit. The game uses its own three local save slots, not the scorecard,
@@ -317,7 +317,7 @@ the selected slot.
 
 Drag to pan, tap **Build** for tools, and swipe the tool and office rows
 sideways. In 3D, drag to aim or tap the overhead map. Pull the ball back
-to the gold mark and flick up, or choose **Timing** for a three-tap swing.
+to the yellow arrows and flick up, or choose **Timing** for a three-tap swing.
 In **Map view**, tap **Swing**, **Power** at the gold mark and **Strike**
 at the red mark.
 
