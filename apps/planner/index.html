@@ -15,11 +15,22 @@
 <div id="hud">
 <header id="bar">
   <canvas id="season"></canvas>
-  <div><b id="date"></b><i id="month"><i></i></i></div>
+  <div id="calendar">
+    <svg id="hourglass" viewBox="0 0 16 20" aria-hidden="true" shape-rendering="crispEdges">
+      <path fill="#fffdf6" d="M3 2h10v4l-4 4 4 4v4H3v-4l4-4-4-4z"/>
+      <path id="sandTop" fill="#e98b1f" d="M4 4h8v2l-4 4-4-4z"/>
+      <path id="sandBottom" fill="#e98b1f" d="M4 17v-2l4-4 4 4v2z"/>
+      <path fill="none" stroke="#6b4326" stroke-width="2" d="M3 2v4l4 4-4 4v4m10-16v4l-4 4 4 4v4"/>
+      <path fill="#4a2d1a" d="M1 0h14v3H1zM1 17h14v3H1z"/>
+    </svg>
+    <b id="date"></b>
+    <span id="week"></span>
+  </div>
   <div id="sky"><canvas></canvas><span><b></b><small></small></span></div>
   <nav id="speed" aria-label="Speed">
-    <button data-speed="0" title="Pause (Space)">II</button><button data-speed="1" title="Normal (1)">1x</button><button data-speed="3" title="Fast (2)">3x</button><button data-speed="8" title="Fastest (3)">8x</button>
+    <button data-speed="0" title="Pause (Space)" aria-label="Pause">II</button><button data-speed="1" title="Normal (1)">1x</button><button data-speed="2" title="Double (2)">2x</button><button data-speed="3" title="Developer (3)" hidden>3x</button><button data-speed="8" title="Developer (8)" hidden>8x</button>
   </nav>
+  <button id="save" class="go" title="Save" aria-label="Save"><canvas data-badge="save" aria-hidden="true"></canvas><span>Save</span></button>
 </header>
 <div id="purse">
   <div class="wide" title="Money"><canvas data-badge="coin"></canvas><b id="money"></b></div>
@@ -29,11 +40,10 @@
 </div>
 
 <nav id="tabs" aria-label="Club office">
-  <button data-tab="goals">Goals</button><button data-tab="club">Clubhouse</button><button data-tab="staff">Staff</button><button data-tab="holes">Holes</button><button data-tab="members">Customers</button>
-  <button data-tab="promote">Promote</button><button data-tab="projects">Projects</button><button data-tab="contests">Contests</button><button data-tab="combos">Combos</button>
-  <button data-tab="books">Books</button><button data-tab="story">Story</button><button data-tab="menu">Menu</button>
+  <button data-area="home"><canvas data-badge="home"></canvas>Home<i id="due" hidden></i></button><button data-area="course"><canvas data-badge="flag"></canvas>Course</button><button data-area="club"><canvas data-badge="hall"></canvas>Club</button>
+  <button data-area="people"><canvas data-badge="folk"></canvas>People</button><button data-area="play"><canvas data-badge="cup"></canvas>Play</button><button data-area="menu"><canvas data-badge="menu"></canvas>Menu</button>
 </nav>
-<aside id="panel" hidden><button id="shut" aria-label="Close panel">×</button><div id="page"></div></aside>
+<aside id="panel" hidden><header><nav id="subs" aria-label="Pages"></nav><button id="shut" aria-label="Close panel">×</button></header><div id="page"></div></aside>
 <div id="news" role="status"></div>
 
 <div id="map" hidden>
@@ -103,6 +113,7 @@
 <script src="range.js"></script>
 <script src="azalea.js"></script>
 <script src="legacy.js"></script>
+<script src="todo.js"></script>
 <script src="golfers.js"></script>
 <script src="pixel.js"></script>
 <script src="hallart.js"></script>

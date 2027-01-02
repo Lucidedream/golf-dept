@@ -1,6 +1,6 @@
 /* Draw to the edges. Only the controls need to avoid the cutout and home indicator. */
 :root {
-  font-size: 18px; -webkit-text-size-adjust: 100%; --status: 76px; --dock: 52px;
+  font-size: 18px; -webkit-text-size-adjust: 100%; --status: 76px;
   --top: env(safe-area-inset-top, 0px); --bottom: env(safe-area-inset-bottom, 0px);
   --left: env(safe-area-inset-left, 0px); --right: env(safe-area-inset-right, 0px);
   --room: calc(100vh - var(--top) - var(--bottom));
@@ -13,7 +13,11 @@
 #hud {
   position: fixed; inset: var(--top) var(--right) var(--bottom) var(--left);
   transform: translateZ(0); pointer-events: none;
+  /* The bar of places along the bottom, and the row of tools above it. Building needs the room, so the bar steps aside. */
+  --nav: 54px; --dock: calc(52px + var(--nav));
 }
+body:has(#buildToggle[aria-expanded=true]) #hud { --nav: 0px; }
+body:has(#buildToggle[aria-expanded=true]) #tabs { display: none; }
 #hud > :not(#play, #news, #tip, #what), #play > :not(#tags, #cheer) { pointer-events: auto; }
 body.solid #play #tags {
   inset: calc(-1 * var(--top)) calc(-1 * var(--right)) calc(-1 * var(--bottom)) calc(-1 * var(--left));
@@ -47,38 +51,50 @@ dialog .acts { margin-top: 10px; }
 td, th { padding: 4px 3px; }
 .leaders { padding: 4px; }
 
-/* Status and the horizontally scrollable club office. */
+/* Status along the top, places along the bottom. */
 #bar { width: 100%; height: 44px; padding: 2px calc(5px + var(--exit)) 2px 5px; gap: 5px; border: none; }
 #season, #sky span, #tip:empty { display: none; }
+#calendar { column-gap: 4px; }
+#hourglass { width: 19px; }
 #date { font-size: 18px; min-width: 0; }
+#week { font-size: 16px; }
 #sky canvas { width: 27px; height: 27px; }
 #speed { margin-left: auto; gap: 2px; }
-#speed button { min-width: 36px; padding-inline: 5px; }
+#speed button, #save { min-width: 36px; padding-inline: 5px; }
+#save span { display: none; }
+#bar:has([data-speed="8"]:not([hidden])) #sky { display: none; }
+@media (max-width: 359px), (orientation: landscape) and (max-width: 740px) {
+  #bar:has([data-speed="8"]:not([hidden])) #speed button { min-width: 30px; padding-inline: 3px; }
+}
 #purse { inset: 44px 0 auto; width: auto; height: 32px; display: flex; align-items: center; gap: 4px; padding: 2px 4px; background: var(--ink); }
 #purse div, #purse .wide { flex: auto; padding: 2px 6px 2px 26px; font-size: 18px; line-height: 23px; white-space: nowrap; }
 #purse canvas, #purse .wide canvas { left: 5px; top: 5px; width: 16px; height: 16px; }
 #stars { font-size: 14px; letter-spacing: 0; }
-#tabs { inset: var(--status) 0 auto; width: auto; display: flex; flex-direction: row; gap: 3px; padding: 3px; overflow-x: auto; }
-#tabs button, #groups button { flex: none; white-space: nowrap; }
-#tabs button { min-width: 68px; }
-#tabs [data-tab="menu"] { order: -1; }
+#tabs { inset: auto 0 0; width: auto; height: 52px; flex-direction: row; gap: 2px; padding: 2px; background: var(--ink); }
+#tabs button, #tabs button:active { flex: 1 1 0; min-width: 0; flex-direction: column; justify-content: center; gap: 1px; padding: 4px 0 6px; font-size: 17px; line-height: 1; }
+#due { right: 1px; top: 3px; min-width: 18px; padding: 0 3px 2px; font-size: 16px; line-height: 16px; }
+#groups button { flex: none; white-space: nowrap; }
 #panel, body:has(#sketch.on) #panel {
-  z-index: 4; top: calc(var(--status) + 44px); right: 4px; bottom: auto;
-  width: min(382px, var(--width) - 8px); max-height: calc(var(--room) - var(--status) - 44px - var(--dock));
-  padding: 14px; overscroll-behavior: contain;
+  z-index: 4; top: calc(var(--status) + 4px); right: 4px; bottom: auto;
+  width: min(420px, var(--width) - 8px); max-height: calc(var(--room) - var(--status) - var(--nav) - 6px);
+  padding: 14px;
 }
-#shut { position: sticky; top: 0; z-index: 1; min-width: 40px; }
-body:has(#sketch.on) #panel { max-height: calc(var(--room) - var(--status) - 152px); }
-#news, body.playing #news { left: 6px; right: auto; top: calc(var(--status) + 47px); width: min(280px, 80vw); }
+#panel > header { padding-bottom: 8px; }
+#page { padding-right: 9px; margin-right: -9px; }
+#shut, #subs button { min-height: 42px; }
+#shut { min-width: 42px; }
+#subs button { font-size: 18px; }
+body:has(#sketch.on) #panel { max-height: calc(var(--room) - var(--status) - var(--nav) - 112px); }
+#news, body.playing #news { left: 6px; right: auto; top: calc(var(--status) + 6px); width: min(280px, 80vw); z-index: 5; }
 #news div { padding: 9px 12px; }
 #news div:nth-last-child(n+3) { display: none; }
 
 /* Keep the canvas clear until a tool is needed. */
-body:not(.playing) #tools { position: fixed; right: 5px; bottom: 5px; display: flex; gap: 3px; }
+body:not(.playing) #tools { position: fixed; right: 5px; bottom: calc(var(--nav) + 5px); display: flex; gap: 3px; }
 #tools button, #turns button { min-width: 40px; min-height: 42px; }
 #buildToggle { width: 64px; }
-#map, #map.shut { left: 5px; bottom: 5px; padding: 0; background: none; box-shadow: none; }
-#map:not(.shut) { bottom: var(--dock); z-index: 3; padding: 10px; width: 208px; max-height: calc(var(--room) - var(--status) - 54px); overflow-y: auto; background: var(--cream); }
+#map, #map.shut { left: 5px; bottom: calc(var(--nav) + 5px); padding: 0; background: none; box-shadow: none; }
+#map:not(.shut) { bottom: var(--dock); z-index: 3; padding: 10px; width: 208px; max-height: calc(var(--room) - var(--status) - var(--dock) - 4px); overflow-y: auto; background: var(--cream); }
 #map canvas { width: 188px; }
 #map.shut #turns { grid-template-columns: 40px 55px 40px; }
 #map #key { display: none; }
@@ -151,6 +167,7 @@ body:not(.solid) #hit, :root.touch body:not(.solid) #hit { display: block; posit
 }
 @media (orientation: landscape) {
   :root { --status: 44px; }
+  #page > .plain { display: none; }
   #bar { width: 52%; padding-right: 5px; }
   #purse { inset: 0 0 auto auto; width: 48%; height: 44px; padding-right: calc(4px + var(--exit)); }
   #purse div, #purse .wide { font-size: 16px; }
@@ -176,7 +193,6 @@ body:not(.solid) #hit, :root.touch body:not(.solid) #hit { display: block; posit
   #hit { height: 40px; }
   #build { max-height: calc(100vh - 96px); }
   body:has(#buildToggle[aria-expanded=true]) :is(#sketch, #tip, #spin) { top: 44px; bottom: auto; }
-  body:has(#buildToggle[aria-expanded=true]) #tabs { display: none; }
 }
 
 /* Keep the 3D pad clear of map-mode controls and the tap-to-aim inset. */

@@ -1,6 +1,6 @@
 // Checks the rules without a browser: node test.cjs
 const assert = require('node:assert/strict');
-for (const f of ['rules', 'land', 'design', 'plan', 'people', 'manage', 'hall', 'ball', 'live', 'crew', 'sky', 'bonds', 'town', 'club', 'career', 'grounds', 'range', 'azalea', 'legacy']) require(`./${f}.js`);
+for (const f of ['rules', 'land', 'design', 'plan', 'people', 'manage', 'hall', 'ball', 'live', 'crew', 'sky', 'bonds', 'town', 'club', 'career', 'grounds', 'range', 'azalea', 'legacy', 'todo']) require(`./${f}.js`);
 const G = globalThis.G, { mid } = G;
 const tests = {
   'the starter course is playable'() {
@@ -365,8 +365,16 @@ const tests = {
   'shots kept with the old eight clubs still play back'() {
     const q = { s: 0, m: 0, e: 'rest', x: 1, y: 1, ev: [], n: 2, p: [0, 0, 0, 1, 1, 0] }; assert.deepEqual([0, 3, 5, 6, 7].map((c) => G.unpack({ ...q, c }).club), [0, 2, 3, 3, 4]); assert.equal(G.unpack({ ...q, c: 14 }).club, G.PUTTER);
   },
-  'older holes can be given classic shapes'() {
-    const s = G.fresh(95); s.sandbox = true; G.addHole(s, [8, 20], [20, 20]); for (const h of s.holes) { delete h.green; delete h.fair; } s.grid[G.at(22, 21)] = 'bunker'; s.rev++; assert.equal(G.unshaped(s).length, 2); s.sandbox = false; s.money = 0; assert.ok(!G.shapeAll(s).ok); s.money = 3000; const r = G.shapeAll(s); assert.ok(r.ok); assert.equal(s.money, 3000 - r.cost); assert.equal(G.unshaped(s).length, 0); assert.ok(s.holes.every((h) => h.green && h.fair)); assert.equal(G.kind(s, 22, 21), 'bunker', 'sand stays');
+  'older holes can be given classic shapes at the quoted price'() {
+    const s = G.fresh(95); s.sandbox = true; G.addHole(s, [8, 20], [20, 20]); for (const h of s.holes) { delete h.green; delete h.fair; } s.grid[G.at(22, 21)] = 'bunker'; s.rev++;
+    s.sandbox = false; s.money = 172;
+    const before = JSON.stringify(s), offer = () => G.todo(s).find((q) => q.id === 'shapes'), list = G.unshaped(s), cost = list.reduce((n, q) => n + q.cost, 0);
+    assert.equal(list.length, 2); assert.equal(offer().act, 'tab:holes'); assert.ok(offer().why.includes(String(cost))); assert.equal(JSON.stringify(s), before);
+    s.money = cost - 1; const short = JSON.stringify(s); assert.ok(!G.shapeAll(s).ok); assert.equal(JSON.stringify(s), short, 'no partial cuts');
+    s.money = cost * 2 - 1; assert.equal(offer().act, 'tab:holes');
+    s.money++; assert.equal(offer().act, 'greens');
+    const building = s.books.building, r = G.shapeAll(s); assert.ok(r.ok); assert.equal(r.cost, cost); assert.equal(s.money, cost); assert.equal(s.books.building, building - cost);
+    assert.equal(G.unshaped(s).length, 0); assert.ok(s.holes.every((h) => h.green && h.fair)); assert.equal(G.kind(s, 22, 21), 'bunker', 'sand stays');
   },
   'draws and fades bend, and finish where they are aimed'() {
     const s = G.fresh(96); s.plots.fill(1); s.grid = s.grid.map(() => 'fairway'); s.holes[0].tee = [2, 2]; s.holes[0].cup = [33, 33]; delete s.holes[0].green; delete s.holes[0].fair; s.rev++; const h = s.holes[0], from = [6.5, 20.5], soil = G.sky(s).soil;
@@ -607,6 +615,19 @@ const tests = {
   'a photograph leads to the card, and the hole that decided it'() {
     assert.equal(G.decider([4, 4, 3], [4, 4, 5]), 2); assert.equal(G.decider([3, 5, 4, 4], [4, 4, 5, 4]), 2, 'ahead for good'); assert.equal(G.decider([4, 4], [4, 4], 1), 1, 'a playoff'); assert.equal(G.decider([4, 3, 4], [4, 5, 4], 0, 3), 1, 'always ahead: where it got away');
     const s = G.fresh(411); s.sandbox = true; G.addHole(s, [19, 19], [9, 19], true); G.addHole(s, [18, 9], [18, 17], true); const c = G.CONTESTS[0], e = G.enterContest(s, c); assert.ok(e.ok, e.why); G.settleContest(s, e, 'You', e.holes.map(() => 1)); const q = G.champions(s)[0], k = G.cardOf(s, q); assert.deepEqual(k.scores, e.holes.map(() => 1)); assert.ok(k.foe.name); assert.deepEqual(k.ids, e.holes.map((h) => h.id)); assert.ok(k.at >= 0 && k.at < k.scores.length); s.cards = []; assert.equal(G.cardOf(s, q), null, 'older wins have no card');
+  },
+  'home lists what is going wrong first, and only while it is'() {
+    const s = G.fresh(501), ids = (...a) => G.todo(s, ...a).map((q) => q.id); assert.equal(ids()[0], 'first', 'a new club is told to build'); for (const [a, b] of [[[7, 20], [14, 20]], [[7, 30], [14, 30]]]) G.addHole(s, a, b, true); assert.ok(!ids().includes('first'));
+    const shop = G.shelves(s)[0]; s.stock[`${shop.x},${shop.y}`] = 0; s.holes.forEach((h) => { h.wear = 40; }); const bad = ids(true); assert.deepEqual(bad, ['stock', 'wear']); assert.deepEqual(G.todo(s).filter((q) => q.level === 0).map((q) => q.id), bad, 'brief is the urgent part of the whole list');
+    assert.ok(G.todo(s).every((q, i, all) => !i || all[i - 1].level <= q.level), 'most pressing first'); const was = JSON.stringify(s); G.todo(s); G.nextStar(s); assert.equal(JSON.stringify(s), was, 'looking changes nothing');
+    G.restock(s, shop); s.holes.forEach((h) => { h.wear = 0; }); assert.deepEqual(ids(true), []); s.money = -5; assert.deepEqual(ids(true), ['debt']);
+  },
+  'home never spends most of the money on one tap'() {
+    const s = G.fresh(502); G.addHole(s, [7, 20], [14, 20], true); s.holes.forEach((h) => { h.wear = 60; }); const mend = () => G.todo(s).find((q) => q.id === 'wear'), cost = s.holes.reduce((n, h) => n + G.mendCost(s, h), 0);
+    s.money = cost * 2; assert.equal(mend().act, 'mendall'); assert.ok(mend().go); s.money = cost * 2 - 1; assert.equal(mend().act, 'tab:staff'); assert.ok(!mend().go);
+  },
+  'every unmet goal leads somewhere, at every star'() {
+    for (let rank = 0; rank <= 5; rank++) { const s = G.fresh(503); s.rank = rank; const q = G.nextStar(s), all = G.goals(s); assert.equal(q.met + q.left.length, all.length); for (const g of q.left) assert.match(g.way[0], /^(tab|build):\w+$/, g.text); }
   },
   'every rival has a voice, and five defeats make a friend'() {
     const s = G.fresh(412), said = new Set(); for (const q of G.RIVALS) { s.rivals[q.name] = { played: 1, wins: 0, beat: 0 }; for (const k of ['dare', 'lost', 'won']) { const t = G.speak(s, q.name, k); assert.ok(t, `${q.name} ${k}`); said.add(t); } } assert.equal(said.size, 15); const hearts = s.hearts; s.rivals.Odell.fell = 4; assert.doesNotMatch(G.rivalsMonth(s).map((n) => n.title).join(), /letter/); s.rivals.Odell.fell = 5; assert.match(G.rivalsMonth(s).map((n) => n.title).join(), /A letter from Odell/); assert.equal(s.hearts, hearts + 8); assert.doesNotMatch(G.rivalsMonth(s).map((n) => n.title).join(), /letter/); s.rivals.Odell.fell = 6; assert.match(G.speak(s, 'Odell', 'lost'), /6 times now/);
