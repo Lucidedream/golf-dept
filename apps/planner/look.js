@@ -38,12 +38,14 @@
   const head = (q) => `#version 300 es
     precision highp float; precision highp int; precision highp sampler2D; precision highp sampler2DShadow;
     #define TAPS ${q.taps}
+    const vec2 SPOT[TAPS] = vec2[](${Array.from({ length: q.taps }, (_, k) => { const r = Math.sqrt((k + 0.5) / q.taps), g = k * 2.39996; return `vec2(${(Math.cos(g) * r).toFixed(6)}, ${(Math.sin(g) * r).toFixed(6)})`; }).join(', ')});
     uniform mat4 cam; uniform vec3 eye, sun, sunCol, skyAmb, lowAmb, fogCol, fogSun; uniform float time, fogK, expose, warm;`;
   const LIGHT = `
     uniform sampler2DShadow sh0, sh1; uniform mat4 sv0, sv1; uniform sampler2D grain; uniform float cloudy; uniform vec2 ways;
-    float tap(sampler2DShadow s, vec3 q, float r, float a){ float t = 0.; for (int i = 0; i < TAPS; i++) { float k = float(i), g = k * 2.39996 + a; t += texture(s, vec3(q.xy + vec2(cos(g), sin(g)) * sqrt((k + .5) / float(TAPS)) * r, q.z)); } return t / float(TAPS); }
-    float shade(vec3 p, float lift){ float a = fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584)))) * 6.28; vec3 q = (sv0 * vec4(p + sun * max(lift, .022), 1.)).xyz, e = abs(q - .5), w = (sv1 * vec4(p + sun * lift, 1.)).xyz, f = abs(w - .5); float s = 1.;
-      if (max(e.x, e.y) < .495 && q.z < 1.) s = mix(tap(sh0, q, ways.x, a), 1., smoothstep(.42, .49, max(e.x, e.y))); if (max(f.x, f.y) < .495 && w.z < 1.) s = mix(tap(sh1, w, ways.y, a), s, smoothstep(.40, .49, max(f.x, f.y))); return s; }
+    float tap(sampler2DShadow s, vec3 q, mat2 turn){ float t = 0.; for (int i = 0; i < TAPS; i++) t += texture(s, vec3(q.xy + turn * SPOT[i], q.z)); return t / float(TAPS); }
+    float shade(vec3 p, float lift){ float a = fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584)))) * 6.28; vec3 q = (sv0 * vec4(p + sun * max(lift, .022), 1.)).xyz, e = abs(q - .5), w = (sv1 * vec4(p + sun * lift, 1.)).xyz, f = abs(w - .5); float s = 1., far = max(e.x, e.y), m = max(f.x, f.y), c = cos(a), n = sin(a); mat2 turn = mat2(c, n, -n, c); bool close = m < .495 && w.z < 1.;
+      // Well inside the near map the far one has no say, so it isn't asked
+      if (far < .495 && q.z < 1. && !(close && m <= .40)) s = mix(tap(sh0, q, turn * ways.x), 1., smoothstep(.42, .49, far)); if (close) s = mix(tap(sh1, w, turn * ways.y), s, smoothstep(.40, .49, m)); return s; }
     float cover(vec3 p){ return mix(1., smoothstep(.36, .56, texture(grain, p.xz * .011 + time * .0012).r), cloudy); }
     vec3 amb(vec3 n){ return mix(lowAmb, skyAmb, n.y * .5 + .5); }`;
   // Haze with distance, then the colours of film: bright things roll off softly instead of burning out
@@ -177,7 +179,7 @@
         vec2 hi = d.xz / (d.y + .18); float ci = n3(vec3(hi * vec2(1.1, 3.4) + 3., 1.)) * .6 + n3(vec3(hi * vec2(2.7, 8.), 4.)) * .4; c = mix(c, cloudLit, smoothstep(.52, .95, ci) * .34 * smoothstep(.03, .3, d.y));
         if (d.y > .012) { float t0 = 1. / (d.y + .015), t1 = 1.62 / (d.y + .015); const int N = ${q.steps}; float dt = (t1 - t0) / float(N), T = 1., j = h3(vec3(U * 913., 1.)); vec3 L = vec3(0.); for (int i = 0; i < N; i++) { float t = t0 + (float(i) + j) * dt; vec3 p = d * t; p.y = t * (d.y + .015); vec3 w = vec3(p.x * .55, p.y, p.z * .55); float b = body(w); if (b > .01) { float e = body(w + sun * vec3(.10, .13, .10)) * 2.1, li = exp(-e * 1.15), h = (p.y - 1.) / .62; vec3 k = mix(cloudDark, cloudLit, clamp(li * .85 + h * .42, 0., 1.)) + glow * pow(mu, 5.) * li * .5; float z = 1. - exp(-b * dt * 7.5 / max(t * .12, .35) * 1.6); L += T * z * k; T *= 1. - z; if (T < .02) break; } } c = mix(c, c * T + L, smoothstep(.012, .11, d.y)); }
         o = vec4(film(c) + (h3(vec3(gl_FragCoord.xy, 2.)) - .5) / 255., 1.); }` };
-    S.dome = { v: `${HEAD} layout(location=0) in vec2 at; uniform vec3 fwd, right, top; out vec3 D; void main(){ D = fwd + right * at.x + top * at.y; gl_Position = vec4(at, .99999, 1.); }`,
+    S.dome = { v: `${HEAD} layout(location=0) in vec2 at; uniform vec3 fwd, right, top; out vec3 D; void main(){ D = fwd + right * at.x + top * at.y; gl_Position = vec4(at, 1., 1.); }`,
       f: `${HEAD}${AIR}${SKYAT} in vec3 D; out vec4 o; void main(){ vec3 d = normalize(D), c = skyAt(d); c = mix(c, film(mix(fogCol, fogSun, pow(max(dot(d, sun), 0.), 5.))), (1. - smoothstep(0., .13, d.y)) * .75); o = vec4(c, 1.); }` };
     return S; };
 
@@ -212,6 +214,22 @@
     for (let y = 0, n = 0; y < N; y++) for (let x = 0; x < N; x++) { const k = c(x, y), h = f(x, y); d[n++] = 255 * (a(x, y) * 0.55 + b(x, y) * 0.3 + k * 0.15); d[n++] = 255 * (k * 0.5 + e(x, y) * 0.5); d[n++] = 255 * (h * 0.55 + rnd() * 0.45); d[n++] = 255 * (g(x, y) * 0.75 + h * 0.25); } return { d, N };
   }
 
+  /**
+   * Could any of this box be in the picture? cam: the camera, box: [x0, y0, z0, x1, y1, z1]. It's only ever wrong by saying yes.
+   */
+  function sees(cam, [x0, y0, z0, x1, y1, z1]) {
+    const most = (a, b, c, d) => a * (a > 0 ? x1 : x0) + b * (b > 0 ? y1 : y0) + c * (c > 0 ? z1 : z0) + d; if (most(cam[3], cam[7], cam[11], cam[15]) <= 0) return false;
+    for (const i of [0, 1]) for (const s of [1, -1]) if (most(cam[3] + s * cam[i], cam[7] + s * cam[4 + i], cam[11] + s * cam[8 + i], cam[15] + s * cam[12 + i]) <= 0) return false; return true;
+  }
+  /** Which pieces of a list are in the picture, as [where it starts, how many], with neighbours taken together. pieces: [{ at, n, box }], in order. */
+  function inView(cam, pieces) { const out = []; for (const q of pieces) { if (!q.n || !sees(cam, q.box)) continue; const last = out.at(-1); if (last && last[0] + last[1] === q.at) last[1] += q.n; else out.push([q.at, q.n]); } return out; }
+  /** Puts the triangles of a net of w by h squares in order of patches, so that only the ones in view need drawing. corner: where a point of it is, in v, six numbers each. */
+  function patches(v, w, h, du, dv, six) {
+    const idx = new Uint32Array(w * h * 6), pieces = []; let p = 0;
+    for (let a = 0; a < w; a += du) for (let b = 0; b < h; b += dv) { const at = p, box = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; for (let j = b; j < Math.min(h, b + dv); j++) for (let i = a; i < Math.min(w, a + du); i++) { const s = six(i, j); idx.set(s, p); p += 6; for (const k of s) for (let m = 0; m < 3; m++) { const q = v[k * 6 + m]; if (q < box[m]) box[m] = q; if (q > box[m + 3]) box[m + 3] = q; } } pieces.push({ at, n: p - at, box }); }
+    return { idx, pieces };
+  }
+
   /** Gets a graphics card ready. Returns what stage.js needs to draw with this look. */
   function look(gl) {
     // Phones get fewer blades, smaller shadows and a smaller sky. If the picture still stutters, `slower` takes it down a step
@@ -232,7 +250,10 @@
     const quad = vao([[buf(new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1])), 2, [[0, 2, 0]]]]), full = () => { gl.bindVertexArray(quad); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); };
     const wide = shadow(Q.wide), near = shadow(Q.near), rnd = dice(11), crowns = {};
     for (const [k, c] of Object.entries(CROWNS)) crowns[k] = [c, c.other && { ...c, clumps: c.other }].filter(Boolean).map((c) => [[1, 1], [0.3, 1.75], [0.085, 3.1]].map(([share, bigger]) => { const v = crown(c, share * (share === 1 ? Q.leaves : 1), bigger * (share === 1 && small ? 1.25 : 1), rnd), copies = gl.createBuffer(); return { copies, n: v.length / 12, vao: vao([[buf(v), 12, [[0, 3, 0], [1, 3, 3], [2, 4, 6], [5, 2, 10]]], [copies, 8, [[3, 4, 0, 1], [4, 4, 4, 1]]]]) }; }));
-    const bladeV = (() => { const o = []; for (const z of [-1, 0, 1]) { const q = (x, y) => o.push(x, y, z); q(-1, 0); q(1, 0); q(-0.75, 0.55); q(-0.75, 0.55); q(1, 0); q(0.75, 0.55); q(-0.75, 0.55); q(0.75, 0.55); q(0, 1); } return vao([[buf(new Float32Array(o)), 3, [[0, 3, 0]]], [buf(new Float32Array(Q.blades * 4).map(() => rnd())), 4, [[1, 4, 0, 1]]]]); })();
+    const CELL = 10, bladeV = (() => { const o = []; for (const z of [-1, 0, 1]) { const q = (x, y) => o.push(x, y, z); q(-1, 0); q(1, 0); q(-0.75, 0.55); q(0.75, 0.55); q(0, 1); }
+      // Kept in order of squares of the patch, CELL by CELL of them
+      const seed = new Float32Array(Q.blades * 4).map(() => rnd()), cell = (i) => Math.floor(seed[i * 4] * CELL) * CELL + Math.floor(seed[i * 4 + 1] * CELL), lots = Array.from({ length: CELL * CELL }, () => []); for (let i = 0; i < Q.blades; i++) lots[cell(i)].push(i); const sorted = new Float32Array(seed.length), cells = []; let at = 0; for (const lot of lots) { cells.push([at, lot.length]); for (const i of lot) sorted.set(seed.subarray(i * 4, i * 4 + 4), at++ * 4); }
+      const seeds = buf(sorted), three = new Uint8Array([0, 1, 2].flatMap((n) => [0, 1, 2, 2, 1, 3, 2, 3, 4].map((k) => k + n * 5))); return { cells, seeds, vao: vao([[buf(new Float32Array(o)), 3, [[0, 3, 0]]], [seeds, 4, [[1, 4, 0, 1]]]], buf(three, gl.STATIC_DRAW, gl.ELEMENT_ARRAY_BUFFER)) }; })();
 
     // ---- The sky: a rough one at once, then a fine one in strips, a strip to a frame, so that nothing stops to wait for it
     const rough = { w: 512, h: 256 }, fine = { w: Q.sky[0], h: Q.sky[1] }; for (const q of [rough, fine]) { q.t = tex(q.w, q.h, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, null, { wrap: 'across' }); q.f = into(q.t, gl.COLOR_ATTACHMENT0); } let skyKey = null, strip = 99; const STRIPS = 24;
@@ -253,24 +274,32 @@
     /** Leaves for a list of trees, with fewer and bigger bunches further off. flat: always so few. */
     function leaves(name, k, list, eye, sets, flat) {
       if (!crowns[k] || !list.length) return; const forms = crowns[k], by = forms.flatMap(() => [[], [], []]); for (const q of list) { const d = Math.hypot(q.x - eye[0], q.z - eye[2]); by[((q.form || 0) % forms.length) * 3 + (flat ?? (d < (small ? 3.2 : 5) ? 0 : d < (small ? 9 : 15) ? 1 : 2))].push(q); }
+      if (flat === undefined) for (const l of by) l.sort((a, b) => Math.hypot(a.x - eye[0], a.z - eye[2]) - Math.hypot(b.x - eye[0], b.z - eye[2]));
       use(name, ...sets); by.forEach((l, i) => { if (!l.length) return; const m = forms[Math.floor(i / 3)][i % 3], v = new Float32Array(l.length * 8); l.forEach((q, j) => v.set([q.x, q.y, q.z, q.turn, ...q.leaf, q.size], j * 8)); gl.bindVertexArray(m.vao); gl.bindBuffer(gl.ARRAY_BUFFER, m.copies); gl.bufferData(gl.ARRAY_BUFFER, v, gl.DYNAMIC_DRAW); gl.drawArraysInstanced(gl.TRIANGLES, 0, m.n, l.length); });
     }
-    const rings = new Map(), ringOf = (site, box, sea) => { const key = `${site}|${box}`; if (!rings.has(key)) { const { v, idx, trees, marks } = G.beyond(site, box, Q.woods, sea); rings.set(key, { land: vao([[buf(v), 6, [[0, 3, 0], [1, 3, 3]]]], buf(idx, gl.STATIC_DRAW, gl.ELEMENT_ARRAY_BUFFER)), n: idx.length, trees: vao([[buf(new Float32Array([-1, 0, 1, 0, -1, 1, 1, 1])), 2, [[0, 2, 0]]], [buf(trees), 5, [[3, 4, 0, 1], [4, 1, 4, 1]]]]), m: trees.length / 5, marks }); } return rings.get(key); };
+    const rings = new Map(), ringOf = (site, box, sea) => { const key = `${site}|${box}`; if (!rings.has(key)) { const { v, idx, trees, marks } = G.beyond(site, box, Q.woods, sea); const W = 288, net = patches(v, W, idx.length / 6 / W, 12, 28, (i, j) => idx.subarray((j * W + i) * 6, (j * W + i) * 6 + 6));
+      const cx = (box[0] + box[2]) / 2, cz = (box[1] + box[3]) / 2, WAYS = 24, lots = Array.from({ length: WAYS }, () => []); for (let i = 0; i < trees.length; i += 5) lots[Math.min(WAYS - 1, Math.floor((Math.atan2(trees[i + 2] - cz, trees[i] - cx) / TAU + 0.5) * WAYS))].push(i); const sorted = new Float32Array(trees.length), groves = []; let at = 0;
+      for (const lot of lots) { const b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9], from = at; for (const i of lot) { const r = trees[i + 3]; sorted.set(trees.subarray(i, i + 5), at++ * 5); for (let m = 0; m < 3; m++) { b[m] = Math.min(b[m], trees[i + m] - r); b[m + 3] = Math.max(b[m + 3], trees[i + m] + r * 1.1); } } groves.push({ at: from, n: lot.length, box: b }); }
+      const where = buf(sorted); rings.set(key, { land: vao([[buf(v), 6, [[0, 3, 0], [1, 3, 3]]]], buf(net.idx, gl.STATIC_DRAW, gl.ELEMENT_ARRAY_BUFFER)), pieces: net.pieces, groves, where, trees: vao([[buf(new Float32Array([-1, 0, 1, 0, -1, 1, 1, 1])), 2, [[0, 2, 0]]], [where, 5, [[3, 4, 0, 1], [4, 1, 4, 1]]]]), marks }); } return rings.get(key); };
     /** The sea and the far shore, or just the hills where there is no sea. Returns the landmarks out there, for stage.js to draw. dry: without the sea. */
-    function distance(site, box, middle, sets, dry) { const place = G.PLACES[site] || G.PLACES.harbour, q = ringOf(site, box, middle[2]); if (!dry && (place.gap || place.open)) { use('sea', ...sets, { middle, inside: place.gap ? [0, 0, 0, 0] : box }); full(); } use('far', ...sets, { bare: place.bare || 0, sandy: place.sandy || 0, beach: middle[2] * 10 + (place.gap ? 1.1 : 0.1) }); gl.bindVertexArray(q.land); gl.drawElements(gl.TRIANGLES, q.n, gl.UNSIGNED_INT, 0); use('woods', ...sets); gl.bindVertexArray(q.trees); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, q.m); return q.marks; }
-    let share = 1; const blades = (sets, eye, f) => { const a = unit([f[0], 0, f[2]]), p = Q.patch; use('blades', ...sets, { patch_: p, centre: [eye[0] + a[0] * p * 0.4, eye[2] + a[2] * p * 0.4] }); gl.bindVertexArray(bladeV); gl.drawArraysInstanced(gl.TRIANGLES, 0, 27, Math.round(Q.blades * share)); };
+    function distance(site, box, middle, sets, dry) { const place = G.PLACES[site] || G.PLACES.harbour, q = ringOf(site, box, middle[2]), cam = sets.findLast((o) => o.cam).cam; use('woods', ...sets); gl.bindVertexArray(q.trees); gl.bindBuffer(gl.ARRAY_BUFFER, q.where); for (const [at, n] of inView(cam, q.groves)) { gl.vertexAttribPointer(3, 4, gl.FLOAT, false, 20, at * 20); gl.vertexAttribPointer(4, 1, gl.FLOAT, false, 20, at * 20 + 16); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n); } use('far', ...sets, { bare: place.bare || 0, sandy: place.sandy || 0, beach: middle[2] * 10 + (place.gap ? 1.1 : 0.1) }); gl.bindVertexArray(q.land); for (const [at, n] of inView(cam, q.pieces)) gl.drawElements(gl.TRIANGLES, n, gl.UNSIGNED_INT, at * 4); if (!dry && (place.gap || place.open)) { use('sea', ...sets, { middle, inside: place.gap ? [0, 0, 0, 0] : box }); full(); } return q.marks; }
+    let share = 1; const blades = (sets, eye, f) => { const a = unit([f[0], 0, f[2]]), p = Q.patch, centre = [eye[0] + a[0] * p * 0.4, eye[2] + a[2] * p * 0.4], cam = sets[0].cam, low = eye[1] - 4, high = eye[1] + 2, step = p / CELL, runs = [];
+      // The patch moves with the eye, a square at a time from one side to the other, so each square can be in one of two places across and two along
+      const spots = (i, c) => { const q = i * step, k = (v) => Math.floor((c - v) / p + 0.5) * p, one = k(q), two = k(q + step * 0.99999); return one === two ? [q + one] : [q + one, q + two]; };
+      for (let i = 0; i < CELL; i++) for (let j = 0; j < CELL; j++) { const [at, n] = bladeV.cells[i * CELL + j]; if (!n || !spots(i, centre[0]).some((x) => spots(j, centre[1]).some((z) => Math.hypot(Math.max(x - centre[0], 0, centre[0] - x - step), Math.max(z - centre[1], 0, centre[1] - z - step)) < p * 0.49 && sees(cam, [x - 0.03, low, z - 0.03, x + step + 0.03, high, z + step + 0.03])))) continue; const last = runs.at(-1); if (share === 1 && last && last[0] + last[1] === at) last[1] += n; else runs.push([at, Math.ceil(n * share)]); }
+      use('blades', ...sets, { patch_: p, centre }); gl.bindVertexArray(bladeV.vao); gl.bindBuffer(gl.ARRAY_BUFFER, bladeV.seeds); for (const [at, n] of runs) { gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 16, at * 16); gl.drawElementsInstanced(gl.TRIANGLES, 27, gl.UNSIGNED_BYTE, 0, n); } };
     // Golfers. Each kind has a net of points and each golfer a picture to wrap round it, made when first seen. Shoes, gloves and clubs are shared, and arms and legs are sent afresh
     const wires = (b) => [b, G.figure.FLOATS, [[0, 3, 0], [1, 3, 3], [2, 3, 6], [3, 3, 9]]], solidOf = (m) => { const points = buf(m.v), order = buf(m.idx, gl.STATIC_DRAW, gl.ELEMENT_ARRAY_BUFFER); return { ...m, v: 0, idx: 0, n: m.idx.length, points, order, vao: vao([wires(points)], order) }; }, shapes = new Map(), skins = new Map(), gear = {}, hoses = {}; let made = 0;
     /** Finds something, or makes it. Only the last few players are kept in full detail; the crowd arrives one piece at a time, so that nothing stutters. */
     function kept(map, id, far, make, drop) { const key = `${id}|${far}`; if (map.has(key)) return map.get(key); if (far && performance.now() - made < 9) return null; const near = [...map.keys()].filter((k) => k.endsWith('false')); if (!far && near.length > 3) { drop(map.get(near[0])); map.delete(near[0]); } const out = make(); map.set(key, out); made = performance.now(); return out; }
-    /** pose: from figure.js. at: the feet, front: which way the body points, size: of one unit. far: the lighter one for the crowd. */
+    /** pose: from figure.js. at: the feet, front: which way the body points, size: of one unit. far: the lighter one for the crowd. Returns whether there was anything to draw yet. */
     function figure(name, far, sets, pose, club, at, front, size) {
       const F = G.figure, limbs = F.HOSE[pose.limbs], g = (gear[far] ||= solidOf(F.gear(far))), shape = kept(shapes, F.kind(name), far, () => solidOf(F.body(name, far)), (q) => { gl.deleteBuffer(q.points); gl.deleteBuffer(q.order); gl.deleteVertexArray(q.vao); }); if (!shape) return;
       const skin = kept(skins, name, far, () => { const c = F.skin(name, far ? 256 : 1024); return tex(c.width, c.height, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, c.getContext('2d').getImageData(0, 0, c.width, c.height).data, { mips: true }); }, (q) => gl.deleteTexture(q)); if (!skin) return;
       const h = (hoses[pose.limbs] ||= (() => { const points = gl.createBuffer(); return { points, vao: vao([wires(points)], buf(limbs.idx, gl.STATIC_DRAW, gl.ELEMENT_ARRAY_BUFFER)) }; })());
       use(sets[0], ...sets.slice(1), pose, { base: at, front, size, skin }); gl.bindVertexArray(shape.vao); gl.drawElements(gl.TRIANGLES, shape.n, gl.UNSIGNED_INT, 0);
       gl.bindVertexArray(g.vao); gl.drawElements(gl.TRIANGLES, g.worn, gl.UNSIGNED_INT, 0); gl.drawElements(gl.TRIANGLES, g.heads[club + 1] - g.heads[club], gl.UNSIGNED_INT, g.heads[club] * 4);
-      gl.bindVertexArray(h.vao); gl.bindBuffer(gl.ARRAY_BUFFER, h.points); gl.bufferData(gl.ARRAY_BUFFER, pose.hoses, gl.DYNAMIC_DRAW); gl.drawElements(gl.TRIANGLES, limbs.idx.length, gl.UNSIGNED_SHORT, 0); gl.bindVertexArray(null);
+      gl.bindVertexArray(h.vao); gl.bindBuffer(gl.ARRAY_BUFFER, h.points); gl.bufferData(gl.ARRAY_BUFFER, pose.hoses, gl.DYNAMIC_DRAW); gl.drawElements(gl.TRIANGLES, limbs.idx.length, gl.UNSIGNED_SHORT, 0); gl.bindVertexArray(null); return true;
     }
     // What's in the air in each season. how many, how big, how fast it falls
     const AIRBORNE = { spring: { kind: 0, many: 300, grow: 0.0078, fall: 0.03, hue1: lin('#ff9cc0'), hue2: lin('#ffdbe8') }, summer: { kind: 1, many: 190, grow: 0.0058, fall: -0.006, hue1: lin('#fffdf2'), hue2: lin('#fff3c9') }, autumn: { kind: 2, many: 190, grow: 0.0105, fall: 0.05, hue1: lin('#e8662a'), hue2: lin('#f2b530') }, winter: { kind: 3, many: 420, grow: 0.0042, fall: 0.07, hue1: lin('#ffffff'), hue2: lin('#eef5ff') } }, BOX = [2.4, 0.95, 2.4];
@@ -281,10 +310,11 @@
       [wind[0] * 0.012 + 0.012, -q.fall, wind[1] * 0.012 - 0.008].forEach((v, i) => { carried[i] = (carried[i] + v * Math.min(dt, 0.1)) % (BOX[i] * 1000); });
       use('motes', ...sets, { drift: carried, box: BOX, scale, grow: q.grow, kind: q.kind, hue1: q.hue1, hue2: q.hue2 }); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.bindVertexArray(moteV); const n = Math.round(q.many * (small ? 0.75 : 1)); gl.drawArrays(gl.POINTS, 0, n); gl.depthMask(true); gl.disable(gl.BLEND); return n;
     }
-    const dome = (sets, v) => { gl.depthMask(false); use('dome', ...sets, v); full(); gl.depthMask(true); };
+    /** The sky, wherever nothing stands yet. */
+    const dome = (sets, v) => { gl.depthMask(false); gl.depthFunc(gl.LEQUAL); use('dome', ...sets, v); full(); gl.depthFunc(gl.LESS); gl.depthMask(true); };
     /** Heights of the land as a picture, for the grass to stand on. */
     const hills = (z, w, h, old) => { if (old) gl.deleteTexture(old); return tex(w, h, gl.R32F, gl.RED, gl.FLOAT, z, { near: true }); };
     return { use, tex, full, leaves, distance, blades, motes, dome, figure, paintSky, fromSun, shading, hills, wide, near, grainT, leafPic, small, ways: [1.7 / Q.wide, 2.6 / Q.near], slower: (n) => { share = n; } };
   }
-  Object.assign(G, { look, BLOOMS, LEAFY: new Set(Object.keys(CROWNS)), coatOf, moodOf, lin, SUN });
+  Object.assign(G, { look, sees, inView, patches, BLOOMS, LEAFY: new Set(Object.keys(CROWNS)), coatOf, moodOf, lin, SUN });
 })();

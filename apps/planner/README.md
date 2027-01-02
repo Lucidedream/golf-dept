@@ -127,16 +127,16 @@ for a private match, and each year ends with a front page and an awards evening.
 | `pixel.js` | Poses, trees, flowers, buildings, signs and icons, all drawn in code |
 | `hallart.js` | Clubhouse stalls, furniture, walls, porch and floors |
 | `groundsart.js` | The grandstand, museum, golf school, guest rooms and building sites |
-| `look.js` | How 3D holes look: sunlight, shadows, sky, grass, leaves, water, sand, and the hills and woods beyond the course, for each season, site and weather. Small screens get a lighter version, and it eases off by itself when frames come slowly |
+| `look.js` | How 3D holes look: sunlight, shadows, sky, grass, leaves, water, sand, and the hills and woods beyond the course, for each season, site and weather. Small screens get a lighter version, and it eases off by itself when frames come slowly. Land, hills, woods and grass are cut into patches, and only those in view are drawn |
 | `figure.js` | How golfers in 3D are built and how they move: the swing, a putt, waiting, happy or sad. Everyone shares the same shoes, gloves and five clubs, and the crowd gets a lighter version |
 | `cast.js` | What each golfer, rival, member of staff and villager looks like in 3D: shape, colours, hat and face |
 | `buildings.js` | The clubhouse and the stalls in 3D |
 | `scenery.js` | What lies beyond each course: its open sea, hills, mountains, woods and landmarks such as lighthouses, villages and boats. `PLACES` describes each site |
 | `finish.js` | Glow, soft backgrounds in close-ups, softer hills while you aim, and water that mirrors what's round it. A device that can't keep up loses the mirror and the soft hills first, then the rest, and starts that way for a week. "Reflections and glow" in Settings turns it all off |
 | `cameras.js` | Which view to show during a full shot in 3D: the strike, the chase, the landing by the flag and the golfer's face. Putts, the practice range and "Camera cuts" turned off keep the usual view |
-| `stage.js` | The course, golfers and camera in 3D. It only draws: shots come from `ball.js`, colours and light from `look.js` |
+| `stage.js` | The course, golfers and camera in 3D. It only draws: shots come from `ball.js`, colours and light from `look.js`. Near things go first and the sky last, so nothing is painted twice |
 | `draw.js` | Ground textures, seasons, the scene from four sides, the map and heatmaps |
-| `controls.js`, `play.css` | What lies over a 3D hole, on every screen: the power bar, clubs, wind, big calls and menu. `controls.js` works out what to show, `play.css` says where and how |
+| `controls.js`, `play.css` | What lies over a 3D hole, on every screen: the power bar, clubs, wind, big calls and menu. `controls.js` works out what to show, `play.css` says where and how. `restOf` decides how often the 3D picture is drawn, to keep phones cool: 30 times a second while only grass and leaves move, 15 behind a window, and as often as the screen allows during touches, camera moves, swings and shots |
 | `index.html`, `style.css`, `phone.css` | Shared controls, desktop styling and phone layouts in both orientations |
 | `app.js` | Touch, mouse, keys, panels, saving and swing controls |
 | `phone.cjs` | Plays the game by touch at iPhone sizes: `node phone.cjs`. Needs Node 22 and Edge or Chrome |

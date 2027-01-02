@@ -59,5 +59,11 @@
   /** Light, stronger and strong wind, for the colour of the arrow. */
   const breeze = (mph) => (mph < 8 ? 'light' : mph < 15 ? 'brisk' : 'strong');
 
-  Object.assign(G, { CLUB_ART, meter, calls, breeze });
+  /**
+   * How long to wait between 3D pictures, in seconds, 0 for as often as the screen allows. Drawing is most of what warms a phone, and
+   * while nothing but grass and leaves moves, half as many look the same. covered: a window lies over the hole. waiting: nothing happens until you swing.
+   * since: seconds since you last touched anything. moving: the camera is still on its way.
+   */
+  const restOf = ({ covered, waiting, since, moving }) => (since < 0.4 || moving ? 0 : covered ? 1 / 15 : waiting ? 1 / 30 : 0);
+  Object.assign(G, { restOf, CLUB_ART, meter, calls, breeze });
 })();

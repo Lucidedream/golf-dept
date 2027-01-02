@@ -134,7 +134,7 @@ async function check([name, w, h, insets, inApp]) {
       };
       const frame = () => new Promise(requestAnimationFrame);
       try {
-        await frame(); await frame(); App.hit(1, 0);
+        App.play.angle += 0.002; for (let i = 0; i < 20 && !preview; i++) await frame(); App.hit(1, 0); // the map is only drawn again when something on it moves
         while (App.play.phase === 'fly' && App.play.at < 42) await frame();
         return { clear, preview, trace, guide, visible, onMap, moved };
       } finally { deck.draw = draw; deck.plan = plan; }
@@ -301,6 +301,8 @@ async function check([name, w, h, insets, inApp]) {
     const extra = await run(`(async () => { const gl = document.querySelector('#stage').getContext('webgl2'), deck = App.deck, draw = deck.draw, out = {}, wait = (n) => new Promise((r) => { const f = () => (n-- ? requestAnimationFrame(f) : r()); f(); }), look = () => { const b = new Uint8Array(4 * 400), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight; let n = 0, sum = 0; for (const y of [0.15, 0.4, 0.7, 0.9]) { gl.readPixels(Math.floor(w / 2) - 50, Math.floor(h * y), 100, 1, gl.RGBA, gl.UNSIGNED_BYTE, b); for (let i = 0; i < 400; i++) { sum += b[i]; n++; } } return sum / n; };
       try { for (const rich of [true, false]) { let seen = 0; deck.draw = (s, e, dt) => { draw(s, { ...e, rich, time: 5 }, 1 / 60); seen = look(); }; await wait(4); out[rich ? 'on' : 'off'] = [Math.round(seen), ...deck.view.extras]; } } finally { deck.draw = draw; } out.error = gl.getError(); return out; })()`);
     ok('reflections and glow can be drawn here, and turning them off keeps the same picture', extra.error === 0 && extra.on[2] === extra.on[1] > 0 && extra.off[2] === false && extra.on[0] > 30 && Math.abs(extra.on[0] - extra.off[0]) < 14, JSON.stringify(extra));
+    const beats = await run(`(async () => { const deck = App.deck, draw = deck.draw, box = document.querySelector('#box'), wait = (ms) => new Promise((r) => setTimeout(r, ms)); let n = 0, frames = 0, on = true; const tick = () => { frames++; if (on) requestAnimationFrame(tick); }; requestAnimationFrame(tick); deck.draw = (...a) => { n++; draw(...a); }; const share = async (ms) => { n = frames = 0; const t = performance.now(); await wait(ms); return { each: n / frames, second: Math.round(n * 1000 / (performance.now() - t)) }; }; try { await wait(700); const aim = await share(900); const k = setInterval(() => dispatchEvent(new PointerEvent('pointermove')), 40), touch = await share(600); clearInterval(k); return { aim, touch, phase: App.play?.phase, moving: deck.view.moving, same: App.deck === deck, open: box.open, cut: deck.view.cut?.id || '' }; } finally { on = false; deck.draw = draw; } })()`);
+    ok('3D is drawn less often while you only look, and fully when you touch', beats.aim.second > 0 && beats.aim.second <= 35 && beats.touch.each > 0.9, JSON.stringify(beats));
     // A real shot with every camera cut, and the result where it covers nothing
     const cutsSeen = await run(`(async () => {
       const deck = App.deck, draw = deck.draw, p = App.play, seen = [], over = []; let lost = 0, litter = 0;

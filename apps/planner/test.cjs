@@ -780,6 +780,19 @@ const tests = {
     const end = next(Object.assign(q, { done: true, say: { text: 'Birdie!', good: true } }), 8); assert.equal(end.kind, 'big'); assert.equal(text({ say: null }, 30), 'Birdie!', 'what you made stays up'); assert.equal(text({ hole: 'b', stroke: 1, done: false, intro: ['Hole 2', 'Par 3'] }, 31), 'Hole 2');
     const quiet = G.calls(); quiet({ hole: 'r', stroke: 1, quiet: true }, 0); assert.equal(quiet({ hole: 'r', stroke: 2, quiet: true }, 1), null, 'nobody counts on the range');
   },
+  'the 3D picture rests while nothing moves and wakes at a touch'() {
+    require('./controls.js'); const rest = (q) => G.restOf({ covered: false, waiting: false, since: 9, moving: false, ...q });
+    assert.equal(rest({}), 0, 'a swing or a ball in the air is drawn as often as the screen allows'); assert.equal(rest({ waiting: true }), 1 / 30); assert.equal(rest({ waiting: true, covered: true }), 1 / 15);
+    assert.equal(rest({ waiting: true, since: 0.1 }), 0, 'a touch wakes it'); assert.equal(rest({ waiting: true, moving: true }), 0, 'so does a camera on its way');
+  },
+  'only what the camera can see is drawn, and nothing is lost on the way'() {
+    require('./look.js'); const t = 0.5, n = 0.02, f = 420, cam = new Float32Array([1 / t, 0, 0, 0, 0, 1 / t, 0, 0, 0, 0, -(f + n) / (f - n), -1, 0, 0, -2 * f * n / (f - n), 0]); // at the middle, looking along -z
+    const box = (x, y, z, r = 1) => [x - r, y - r, z - r, x + r, y + r, z + r]; assert.ok(G.sees(cam, box(0, 0, -10))); assert.ok(!G.sees(cam, box(0, 0, 10)), 'behind'); assert.ok(!G.sees(cam, box(20, 0, -10)), 'off to the side'); assert.ok(G.sees(cam, box(5.5, 0, -10)), 'half in counts'); assert.ok(G.sees(cam, box(0, 0, 0, 5)), 'so does standing inside it');
+    const W = 10, H = 7, v = new Float32Array((W + 1) * (H + 1) * 6); for (let j = 0; j <= H; j++) for (let i = 0; i <= W; i++) v.set([i, (i * j) % 3, j], (j * (W + 1) + i) * 6);
+    const { idx, pieces } = G.patches(v, W, H, 4, 3, (i, j) => { const q = j * (W + 1) + i; return [q, q + W + 1, q + 1, q + 1, q + W + 1, q + W + 2]; }), three = new Set(); for (let i = 0; i < idx.length; i += 3) three.add(idx.slice(i, i + 3).join());
+    assert.equal(three.size, W * H * 2, 'every triangle is there once'); assert.equal(pieces.reduce((s, q) => s + q.n, 0), idx.length); for (const q of pieces) for (let i = q.at; i < q.at + q.n; i++) for (let m = 0; m < 3; m++) { const k = v[idx[i] * 6 + m]; assert.ok(k >= q.box[m] && k <= q.box[m + 3]); }
+    const all = new Float32Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]); assert.deepEqual(G.inView(all, pieces), [[0, idx.length]], 'neighbours are drawn together');
+  },
   'the power bar fills, leans with the shot and shows the red mark only for Timing'() {
     require('./controls.js'); const at = (q) => G.meter({ long: 100, reach: 200, u: 1, want: 0.5, ...q }), rest = at({});
     assert.ok(!rest.gauge.includes('fill') && !rest.gauge.includes('sweet') && !rest.gauge.includes('needle')); assert.deepEqual(rest.ball, [0, 0]); assert.equal((rest.gauge.match(/<circle/g) || []).length, 4); assert.equal((rest.track.match(/<circle/g) || []).length, 4);

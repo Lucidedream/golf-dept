@@ -994,7 +994,9 @@
     const value = pull3 || phase === 'power' ? Math.max(0, play.needle) : phase === 'strike' || fly ? play.power || 0 : 0, m = G.meter({ long: overlay.long, reach: pull ? pull.reach : overlay.reach, u: overlay.u, value, want: fly ? null : Math.min(1, play.need || 0), curl: pull3 ? play.curl : fly ? play.shot.curl || 0 : 0, tap: how === 'tap', needle: phase === 'strike' ? play.needle : null });
     $('#gauge').classList.toggle('over', value > 1.005); $('#pad').classList.toggle('over', value > 1.005); if (m.gauge !== overlay.gauge) $('#gauge svg').innerHTML = overlay.gauge = m.gauge; if (m.track !== overlay.track) $('#track').innerHTML = overlay.track = m.track;
     $('#orb').style.transform = pull3 ? `translate(${m.ball[0]}px, ${m.ball[1]}px)` : '';
-    overAt = deck.plan(over, s, { k: overlay.k, face: $('#who canvas'), near: q.putt || eyes?.at === 'green', heat: q.heat, dots: q.shot || play.bot ? [] : (play.marks || []).map((d) => targetPoint(d)), tee: q.tee, cup: q.cup, from: play.from, ball: q.ball, lines: map.lines, rings: map.rings, wide: play.h.bend ? Math.max(0.8, ...G.line(play.h).pts.map((p) => G.offLine(p[0], p[1], q.tee, q.cup).off)) : 0 });
+    const map2 = { k: overlay.k, face: $('#who canvas'), near: q.putt || eyes?.at === 'green', heat: q.heat, dots: q.shot || play.bot ? [] : (play.marks || []).map((d) => targetPoint(d)), tee: q.tee, cup: q.cup, from: play.from, ball: q.ball, lines: map.lines, rings: map.rings, wide: play.h.bend ? Math.max(0.8, ...G.line(play.h).pts.map((p) => G.offLine(p[0], p[1], q.tee, q.cup).off)) : 0 };
+    // The map from above is only drawn again when something on it has changed
+    const shows = JSON.stringify([over.width, over.height, s.rev, s.month, play.h.id, map2.face.dataset.of, portraits.size, { ...map2, face: 0 }]); if (shows !== overlay.shows || overlay.of !== s) { overlay.shows = shows; overlay.of = s; overAt = deck.plan(over, s, map2); }
   }
   const short = (text) => text.replace(/ yards?\b/g, ' yd');
   /** One thing to read before you swing: today's lesson on the range, or how to swing at all. */
@@ -1513,6 +1515,13 @@
   }
   const AUTOSAVE_MS = 60_000;
   let last = performance.now(), slow = 0, kept = last;
+  // ---- The 3D picture, drawn only as often as it needs to be. The game, touches and sounds keep their own time
+  let drawn = -1e9, stirred = 0; for (const k of ['pointerdown', 'pointermove', 'pointerup', 'keydown', 'wheel', 'resize']) addEventListener(k, () => { stirred = performance.now(); }, { capture: true, passive: true });
+  function picture(now, beat) {
+    const rest = G.restOf({ covered: box.open, waiting: play.phase === 'aim' || (!!play.bot && play.phase === 'wind'), since: (now - stirred) / 1000, moving: deck.view.moving || !!pull || [...keys].some((k) => k.startsWith('arrow')) });
+    if (now - drawn < rest * 1000 - 4) return; const dt = drawn < 0 ? beat : Math.min(0.1, Math.max(beat, (now - drawn) / 1000)); drawn = now;
+    const map = playScene(), q = solidScene(map); q.beat = beat; portrait(q); deck.draw(s, q, dt); overlay(q, map);
+  }
   function loop(now) {
     const dt = Math.min(0.1, (now - last) / 1000); last = now; time += dt;
     const dpr = ratio(); if (size[0] !== innerWidth || size[1] !== innerHeight || size[2] !== dpr) { size = [innerWidth, innerHeight, dpr]; view.width = innerWidth * dpr; view.height = innerHeight * dpr; if (play?.h && play.phase === 'aim') frame(); }
@@ -1525,13 +1534,13 @@
     if (!play) { const m = (dt * 620) / want.z; if (keys.has('a') || keys.has('arrowleft')) want.x -= m; if (keys.has('d') || keys.has('arrowright')) want.x += m; if (keys.has('w') || keys.has('arrowup')) want.y -= m; if (keys.has('s') || keys.has('arrowdown')) want.y += m; }
     if (away?.landing && play?.h) { away.landing = false; cam.x = want.x; cam.y = want.y; } // we arrive at the tee, not by way of the whole map
     const ease = 1 - Math.exp(-dt * (play ? 5 : 12)); for (const k of ['x', 'y']) cam[k] += (want[k] - cam[k]) * ease; cam.z = Math.max(1, Math.round(want.z * ratio())) / ratio(); // whole pixels only
-    const d3 = solid(); if (glass.hidden === d3) { glass.hidden = !d3; document.body.classList.toggle('solid', d3); if (d3) deck.cut(); } if (d3) { const map = playScene(), q = solidScene(map); portrait(q); deck.draw(s, q, dt); overlay(q, map); } else G.scene(ctx, size, cam, w, play ? playScene() : manageScene());
+    const d3 = solid(); if (glass.hidden === d3) { glass.hidden = !d3; document.body.classList.toggle('solid', d3); if (d3) { deck.cut(); drawn = -1e9; } } if (d3) picture(now, dt); else G.scene(ctx, size, cam, w, play ? playScene() : manageScene());
     if (now - slow > 250) { slow = now; bar(); panel(); map(); watchful(); }
     if (now - kept >= AUTOSAVE_MS) { kept = now; save(); }
     requestAnimationFrame(loop);
   }
   addEventListener('pagehide', save);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+  document.addEventListener('visibilitychange', () => { overlay.shows = null; drawn = -1e9; if (document.hidden) save(); }); // a phone may have thrown the pictures away meanwhile
   globalThis.App = { save, saveNow, look, get lens() { return lens; }, get stamp() { return stamp; }, get sketch() { return sketch; }, places, get tool() { return tool; }, get s() { return s; }, get w() { return w; }, get play() { return play; }, cam, want, act, tap, swing, hit, get deck() { return deck; }, tell, start, setTool, toScreen: (x, y, z = 0) => { const [a, b] = iso(x, y, z); return [(a - cam.x) * cam.z + size[0] / 2, (b - G.rise(s, x, y) - cam.y) * cam.z + size[1] / 2]; } };
   if (phone.matches) mapOn = false;
   tab = 'home';
