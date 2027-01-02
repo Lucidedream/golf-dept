@@ -111,7 +111,7 @@ for a private match, and each year ends with a front page and an awards evening.
 | `pixel.js` | Poses, trees, flowers, buildings, signs and icons, all drawn in code |
 | `hallart.js` | Clubhouse stalls, furniture, walls, porch and floors |
 | `groundsart.js` | The grandstand, museum, golf school, guest rooms and building sites |
-| `look.js` | How 3D holes look: sunlight, shadows, sky, grass, leaves, and the hills and woods beyond the course, for each season, site and weather. Small screens get a lighter version, and it eases off by itself when frames come slowly |
+| `look.js` | How 3D holes look: sunlight, shadows, sky, grass, leaves, water, sand, and the hills and woods beyond the course, for each season, site and weather. Small screens get a lighter version, and it eases off by itself when frames come slowly |
 | `stage.js` | The course, golfers and camera in 3D. It only draws: shots come from `ball.js`, colours and light from `look.js` |
 | `draw.js` | Ground textures, seasons, the scene from four sides, the map and heatmaps |
 | `index.html`, `style.css`, `phone.css` | Shared controls, desktop styling and phone layouts in both orientations |
