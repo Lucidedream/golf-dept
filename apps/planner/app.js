@@ -735,25 +735,59 @@
   let lost = false; const regain = (gone) => { lost = gone; if (!gone) deck = null; if (play?.phase === 'pull') { pull = null; play.phase = 'aim'; play.needle = 0; } if (play) hud(); };
   glass.addEventListener('webglcontextlost', (e) => { e.preventDefault(); regain(true); }); glass.addEventListener('webglcontextrestored', () => regain(false));
   const solid = () => { if (lost || !play || !deep || play.fete || play.after || !play.h) return false; if (deck === null) { try { deck = G.stage(glass) || false; } catch (e) { console.warn(e); deck = false; } } return !!deck; };
-  const figureOf = (i) => (typeof i === 'string' ? i : GUESTS[i].art), tint = (hex, a = 1) => [...[1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16) / 255), a];
+  const figureOf = (i) => (typeof i === 'string' ? i : GUESTS[i].art);
+  // Only stretch the roll. The strike, cup drop and pause after the shot run at their usual pace.
+  function advanceShot(shot, dt) {
+    const frames = dt * 30, at = play.at;
+    if (at < 0 && at + frames >= 0) beep(G.CLUBS[shot.club].putt ? 'putt' : 'hit');
+    play.strokeAt += frames;
+    const end = shot.path.length - (shot.end === 'holed' ? 2 : 1);
+    if (shot.club !== G.PUTTER || at >= end || play.strokeAt <= 0) { play.at += frames; return; }
+    const stretch = 2.1 + Math.min(1.5, 10 / Math.max(1, end));
+    play.at = play.strokeAt < end * stretch ? play.strokeAt / stretch : end + (play.strokeAt - end * stretch);
+  }
+  function puttSwing() {
+    if (play.phase === 'power' || play.phase === 'pull') return 0.65 * Math.sqrt(Math.max(0, play.needle));
+    const arc = 0.65 * Math.sqrt(play.bot ? 0.3 : play.power || 0);
+    if (play.phase === 'strike') return arc;
+    if (play.phase === 'wind') return arc * Math.sin(Math.PI * play.hold / 0.45);
+    if (play.phase !== 'fly') return 0;
+    // A pendulum through contact, a brief finish, then relax the arms.
+    const at = play.strokeAt, finish = Math.max(0, Math.min(1, (at - 12) / 16));
+    return -arc * Math.sin(Math.min(6, at) * Math.PI / 12) * (1 - finish * finish * (3 - 2 * finish));
+  }
   function solidScene(e) {
-    const shot = play.shot || (play.phase === 'done' ? play.ended : null), putt = shot ? !!G.CLUBS[shot.club].putt : lieOf() === 'green', cup = mid(play.h.cup), tee2 = mid(play.h.tee), a = Math.atan2(cup[1] - tee2[1], cup[0] - tee2[0]), q = { ...e, h: play.h, hole: play.h.id, from: play.from, angle: play.angle, cup, tee: tee2, putt, scale: putt ? 0.3 : 0.16, far: play.far, wind: play.wind, closer, shot, at: play.shot ? play.at : 9999, mow: [Math.cos(a), Math.sin(a)], over: play.power > 1, slope: e.slope?.at, floor };
+    const shot = play.shot || (play.phase === 'done' ? play.ended : null), putt = shot ? !!G.CLUBS[shot.club].putt : lieOf() === 'green', cup = mid(play.h.cup), tee2 = mid(play.h.tee), a = Math.atan2(cup[1] - tee2[1], cup[0] - tee2[0]), q = { time: e.time, labels: e.labels, h: play.h, hole: play.h.id, from: play.from, angle: play.angle, cup, tee: tee2, putt, scale: putt ? G.PUTT_SCALE : 0.16, far: play.far, wind: play.wind, closer, shot, at: play.shot ? play.at : 9999, mow: [Math.cos(a), Math.sin(a)], slope: e.slope?.at, floor };
     q.cover = { cloud: 0.55, rain: 0.85, storm: 1, wind: 0.3, frost: 0.3 }[G.skyId(s)] || 0.1; q.player = figureOf(play.bot ? play.bot.i : s.you); q.club = shot ? shot.club : play.club; q.eyes = eyes; q.heat = heat && (putt || eyes?.at === 'green'); q.elev = (x, y) => G.elev(s, play.h, x, y); q.people = e.people.slice(0, -1).filter((p) => span([p.x, p.y], play.from) > 0.6).map((p) => ({ x: p.x, y: p.y, art: figureOf(p.i), mood: p.pose.startsWith('cheer') ? 'cheer' : ['gasp', 'sad'].includes(p.pose) ? 'sad' : '' }));
-    if (shot) { const p = shot.path, n = p.length, k = Math.max(0, Math.min(n - 1, q.at)), i = Math.min(n - 2, Math.floor(k)), f = Math.min(1, k - i); const fell = shot.end === 'holed' && q.at > n - 2 ? G.sink(shot, cup, q.scale) : null; q.ball = fell ? fell[Math.min(fell.length - 1, Math.floor(q.at - n + 2))] : [0, 1, 2].map((m) => p[i][m] + (p[i + 1][m] - p[i][m]) * f); q.sunk = !!fell; q.noFlag = putt; }
-    const back = putt ? 1.1 : 2.2, might = putt ? Math.max(0.14, play.bot ? 0.3 : play.power || 0.3) : play.power || 0.8, t = play.at / 30, wind = play.at < 0 ? 1 - (1 + play.at / 6) ** 2 : 0; q.swing = ['power', 'pull', 'strike'].includes(play.phase) ? Math.max(0, play.needle) * back : play.phase === 'wind' ? back * (putt ? 0.3 : 0.8) * (1 - Math.max(0, play.hold) / 0.45) : play.phase === 'fly' ? (play.at < 0 ? might * back * wind : putt ? -(back * might * 0.9 + 0.08) * (1 - Math.exp(-t * 5)) : -Math.min(2.2, t * 9)) : 0;
-    q.mood = play.phase === 'done' ? (play.feat <= G.rate(s, play.h).par ? 'cheer' : 'sad') : ''; q.lines = e.lines.filter((l) => !(shot && l.colour === '#ffffff')).map((l) => ({ points: l.points, wide: l.colour === '#ffffff' ? 0.07 : 0.05, dash: l.on + l.off > 5 ? 0.3 : 0.16, colour: tint(l.colour, 0.9) })); return q;
+    if (q.club === G.PUTTER && !eyes && (!shot || q.at < 0)) q.puttAim = Math.min(play.far, play.max);
+    if (shot) {
+      const lip = shot.path.length - 2;
+      q.strokeAt = play.strokeAt;
+      q.fixedPutt = putt && span(shot.path[0], cup) * FEET_PER_TILE <= 10;
+      q.sunk = shot.end === 'holed' && q.at > lip;
+      const path = q.sunk ? G.sink(shot, cup, q.scale) : shot.path, k = Math.max(0, Math.min(path.length - 1, q.sunk ? q.at - lip : q.at)), i = Math.floor(k);
+      const a = path[i], b = path[i + 1] || a;
+      q.ball = a.map((v, m) => v + (b[m] - v) * (k - i)); q.noFlag = putt;
+      if (play.shot && !putt && !q.sunk && k > 0) {
+        q.trail = []; q.over = play.power > 1;
+        for (let j = Math.max(0, i - 69); j < k; j += 2) q.trail.push(path[j]);
+        q.trail.push(q.ball);
+      }
+    }
+    const wind = play.at < 0 ? 1 - (1 + play.at / 6) ** 2 : 0;
+    q.swing = putt ? puttSwing() : ['power', 'pull', 'strike'].includes(play.phase) ? Math.max(0, play.needle) * 2.2 : play.phase === 'wind' ? 1.76 * (1 - Math.max(0, play.hold) / 0.45) : play.phase === 'fly' ? (play.at < 0 ? (play.power || 0.8) * 2.2 * wind : -Math.min(2.2, play.at * 0.3)) : 0;
+    q.mood = play.phase === 'done' ? (play.feat <= G.rate(s, play.h).par ? 'cheer' : 'sad') : ''; return q;
   }
   /** Everything that lies over the 3D picture: distances, calls, the gauge and the map from above. */
-  function overlay(q) {
+  function overlay(q, map) {
     $('#pad').style.setProperty('--pull', `${pull ? Math.round(pull.now * pull.reach) : 0}px`); const tags = []; if (time - measured > 0.2 || measured > time) { measured = time; floor = play.bot || $('#swing').hidden ? 0 : $('#swing').getBoundingClientRect().top - 26; }
     const mark = (x, y, up, text, kind = '') => { const p = deck.spot(x, deck.ground(x, y) + up, y); if (p && p[0] > -40 && p[0] < innerWidth + 40 && p[1] > 0) tags.push(`<b class="${kind}" style="left:${Math.round(p[0])}px;top:${Math.max(30, Math.round(p[1]))}px">${text}</b>`); };
-    const gap = span(play.from, q.cup), d = Math.hypot(q.cup[0] - deck.view.eye[0], q.cup[1] - deck.view.eye[2]); if (!q.shot) mark(...q.cup, Math.max(q.scale * 1.45, d * 0.062) * 1.12, q.putt ? feet(gap) : yards(gap), 'pin'); for (const l of q.labels || []) if (!l.big) mark(l.at[0], l.at[1], 0.1, l.text);
+    const gap = span(play.from, q.cup); if (!q.shot) mark(...q.cup, deck.view.pinHeight * 1.12, q.putt ? feet(gap) : yards(gap), 'pin'); for (const l of q.labels || []) if (!l.big) mark(l.at[0], l.at[1], 0.1, l.text);
     const html = tags.join(''); if (html !== overlay.was) $('#tags').innerHTML = overlay.was = html;
     $('#wind svg').style.transform = `rotate(${Math.atan2(play.wind[1], play.wind[0]) - play.angle - Math.PI / 2}rad)`; // from where you stand: up is away from you
     const call = play.say?.text || ''; if (call !== lastCheer) { lastCheer = call; const c = $('#cheer'); c.textContent = call; c.className = !call ? '' : play.say.good === false ? 'on bad' : 'on'; }
-    const ticks = (play.marks || []).map((d, i) => `<u style="bottom:${11 + (i + 1) * 19.5}%">${i % 2 ? (q.putt ? feet(d).replace(' ft', '′') : Math.round(d * G.per(play.h))) : ''}</u>`).join(''); if (ticks !== overlay.ticks) $('#gticks').innerHTML = overlay.ticks = ticks;
     const v = play.phase === 'aim' ? 0 : play.phase === 'strike' ? play.needle : play.phase === 'fly' ? play.power || 0 : play.needle || 0, pos = (n) => `${11 + n * 78}%`; $('#gneedle').style.bottom = pos(Math.max(-0.13, v)); $('#gfill').style.height = `${Math.max(0, play.phase === 'strike' ? play.power : v) * 78}%`; $('#gwant').style.bottom = pos(play.need || 0); $('#gauge').classList.toggle('over', v > 1); $('#gsweet').hidden = play.phase !== 'strike';
-    overAt = deck.plan($('#over'), s, { near: q.putt || eyes?.at === 'green', heat: q.heat, dots: q.shot || play.bot ? [] : (play.marks || []).map((d) => targetPoint(d)), tee: q.tee, cup: q.cup, from: play.from, ball: q.ball, line: q.shot ? null : q.lines[0]?.points, rings: q.rings, wide: play.h.bend ? Math.max(0.8, ...G.line(play.h).pts.map((p) => G.offLine(p[0], p[1], q.tee, q.cup).off)) : 0 });
+    overAt = deck.plan($('#over'), s, { near: q.putt || eyes?.at === 'green', heat: q.heat, dots: q.shot || play.bot ? [] : (play.marks || []).map((d) => targetPoint(d)), tee: q.tee, cup: q.cup, from: play.from, ball: q.ball, lines: map.lines, rings: map.rings, wide: play.h.bend ? Math.max(0.8, ...G.line(play.h).pts.map((p) => G.offLine(p[0], p[1], q.tee, q.cup).off)) : 0 });
   }
   /** One finished swing, however it was made: on the meter, with a flick, or one day from a watch. power: 1 is a full swing. curl: -1 bends left, 1 bends right. spin: -1 a slow swing, 1 a very quick one. */
   function hit(power, curl, spin = 0) { if (!play || play.bot || box.open || !['aim', 'pull', 'strike'].includes(play.phase)) return false; play.power = Math.max(0.02, Math.min(1.12, power)); if (play.power > 1) curl += (Math.random() - 0.5) * (play.power - 1) * 9; swing(Math.max(-1, Math.min(1, curl)), Math.max(-1, Math.min(1, spin))); return true; }
@@ -816,7 +850,8 @@
     const fit = Math.max(1, Math.min(4, Math.floor(Math.min((innerWidth * 0.75) / (8 * G.TW + 90), (innerHeight * 0.5) / (8 * G.TH * 1.25 + 50))))), z = Math.max(1, Math.min(6, fit + closer)), t = targetPoint(Math.min(play.far, (8 * fit) / z)), [x, y] = iso((play.from[0] + t[0]) / 2, (play.from[1] + t[1]) / 2); // the same zoom for every shot, so nothing jumps on the green
     want.x = x - (play.range ? 110 / z : 0); want.y = y + 60 / z - G.rise(s, (play.from[0] + t[0]) / 2, (play.from[1] + t[1]) / 2); want.z = z;
   }
-  const feet = (d) => `${Math.max(1, Math.round(d * 20))} ft`, yards = (d) => `${Math.round(d * G.per(play?.h))} yards`;
+  const FEET_PER_TILE = 20;
+  const feet = (d) => `${Math.max(1, Math.round(d * FEET_PER_TILE))} ft`, yards = (d) => `${Math.round(d * G.per(play?.h))} yards`;
   /** Keeps the leaderboard below the card, which has more to say at Azalea Hollow. */
   const clearCard = () => { $('#board').style.top = s.away ? `${Math.max(178, $('#card').offsetTop + $('#card').offsetHeight + 8)}px` : ''; };
   function hud() {
@@ -826,17 +861,27 @@
     const r = G.rate(s, play.h), lie = lieOf(), gap = span(play.from, mid(play.h.cup)), total = play.scores.reduce((a, b) => a + b, 0), dist = (d) => (lie === 'green' ? feet(d) : yards(d));
     const c0 = play.range; if (c0) ranging(); $('#quit').textContent = c0 ? 'Leave the range' : play.duel ? 'Leave the playoff' : 'Leave hole'; if (c0) $('#card').innerHTML = `<small>Practice range</small><b>${c0.drill ? c0.drill.name : 'Free practice'}</b>${c0.drill ? c0.drill.text : `${dist(gap)} to the flag · ${c0.shots.length} ball${c0.shots.length === 1 ? '' : 's'} hit`}`; else $('#card').innerHTML = `<small>${play.entry ? play.entry.contest.title || play.entry.contest.name : play.duel ? play.duel.name : away ? 'Azalea Hollow practice' : 'Casual round'}${play.holes.length > 1 ? ` · ${play.n + 1} of ${play.holes.length}` : ''}</small><b>${G.called(s, play.h)}, par ${r.par}</b>Stroke ${play.strokes + (play.phase === 'fly' || play.phase === 'done' ? 0 : 1)} · ${dist(gap)} to the flag<br>Lie: ${KINDS[lie].name} · ${G.sky(s).name.toLowerCase()}${play.scores.length ? `<br>Total ${total}` : ''}${s.away && !play.strokes && play.phase !== 'fly' ? `<br><i>${G.AZALEA.HOLES[play.h.id - 1].about}</i>` : ''}${!play.strokes && play.phase !== 'fly' && (play.duel ? G.told(s, play.h) : play.h.tales || []).length ? ((q) => `<br><i class="brass">${q[1]}, ${monthOf(q[0])}</i>`)((play.duel ? G.told(s, play.h) : play.h.tales).at(-1)) : ''}${play.h.swirl ? '<br><i class="brass">Swirling wind: it may turn while the ball is in the air</i>' : ''}${(() => { const t = s.sidehill && play.phase !== 'fly' ? G.lean(s, play.from, play.angle) : 0; return Math.abs(t) > 0.02 ? `<br><i class="brass">The ground tips ${t > 0 ? 'left' : 'right'}: aim a little ${t > 0 ? 'right' : 'left'}</i>` : ''; })()}`;
     clearCard();
-    const c = G.CLUBS[play.club], [wx, wy] = play.wind, [a, b] = heading(wx, wy), mph = Math.round(Math.hypot(wx, wy)); bag(c); $('#club').textContent = dist(Math.min(play.far, play.max)); $('#reach').textContent = `${c.name}: ${c.putt ? `up to ${dist(play.max)}` : `${Math.round(leastOf(c, play.max) * G.per(play.h))} to ${dist(play.max)}`}${Math.abs(play.climb) > 0.1 ? ` · plays ${dist(Math.max(0, Math.min(play.far, play.max) + play.climb))} ${play.climb > 0 ? 'uphill' : 'downhill'}` : ''}`; { const soil = G.sky(s).soil, air = G.flight(c, play.need, lie, bent()), roll = Math.max(0, G.reach(c, play.need, lie, play.land, soil, bent()) - air); $('#flight').textContent = c.putt ? (Math.abs(G.elev(s, play.h, ...play.from)) < 0.012 ? 'Level with the hole' : G.elev(s, play.h, ...play.from) > 0 ? 'Downhill: go gently' : 'Uphill: hit it firmer') : `Lands about ${yards(air)} out, then rolls ${Math.round(roll * G.per(play.h))}`; const g = G.grip(lie, c); if (g) $('#flight').textContent = `${lie === 'bunker' ? 'Sand' : G.TREES.has(lie) ? 'Under the trees' : KINDS[lie].name}: give or take ${yards(Math.min(play.far, play.max) * g.far)}, and it spins and bends less`; } $('#sweet').style.left = '9%'; $('#sweet').style.width = '6%'; $('#eyes').hidden = !solid() || !!play.bot || play.phase !== 'aim'; $('#heat').hidden = lie !== 'green' && eyes?.at !== 'green'; $('#heat').classList.toggle('on', heat); $('#gaze').hidden = !eyes; for (const b of document.querySelectorAll('[data-gaze]')) b.classList.toggle('on', b.dataset.gaze === eyes?.at);
+    const c = G.CLUBS[play.club], [wx, wy] = play.wind, [a, b] = heading(wx, wy), mph = Math.round(Math.hypot(wx, wy)), showSlope = heat && lie === 'green';
+    bag(c); $('#club').textContent = dist(Math.min(play.far, play.max)); $('#reach').textContent = `${c.name}: ${c.putt ? `up to ${dist(play.max)}` : `${Math.round(leastOf(c, play.max) * G.per(play.h))} to ${dist(play.max)}`}${Math.abs(play.climb) > 0.1 ? ` · plays ${dist(Math.max(0, Math.min(play.far, play.max) + play.climb))} ${play.climb > 0 ? 'uphill' : 'downhill'}` : ''}`;
+    if (c.putt) {
+      const height = showSlope ? G.elev(s, play.h, ...play.from) : null;
+      $('#flight').textContent = height === null ? '' : Math.abs(height) < 0.012 ? 'Level with the hole' : height > 0 ? 'Downhill: go gently' : 'Uphill: hit it firmer';
+    } else {
+      const soil = G.sky(s).soil, air = G.flight(c, play.need, lie, bent()), roll = Math.max(0, G.reach(c, play.need, lie, play.land, soil, bent()) - air), g = G.grip(lie, c);
+      $('#flight').textContent = g ? `${lie === 'bunker' ? 'Sand' : G.TREES.has(lie) ? 'Under the trees' : KINDS[lie].name}: give or take ${yards(Math.min(play.far, play.max) * g.far)}, and it spins and bends less` : `Lands about ${yards(air)} out, then rolls ${Math.round(roll * G.per(play.h))}`;
+    }
+    $('#sweet').style.left = '9%'; $('#sweet').style.width = '6%'; $('#eyes').hidden = !solid() || !!play.bot || play.phase !== 'aim'; $('#heat').hidden = lie !== 'green' && eyes?.at !== 'green'; $('#heat').classList.toggle('on', heat); $('#gaze').hidden = !eyes; for (const b of document.querySelectorAll('[data-gaze]')) b.classList.toggle('on', b.dataset.gaze === eyes?.at);
     if (!solid()) $('#wind svg').style.transform = `rotate(${Math.atan2(b, a)}rad)`; $('#wind svg').style.opacity = mph ? 1 : 0.2; $('#wind b').textContent = `${mph} mph`;
     $('#want').style.left = `${12 + 86 * play.need}%`;
     const d3 = solid(); $('#dim').textContent = d3 ? 'Map view' : '3D view'; $('#dim').hidden = play.phase === 'fly' || play.phase === 'done' || deck === false; $('#pad').hidden = how !== 'flick' || !!play.bot; $('#pad').classList.toggle('held', play.phase === 'pull'); $('#pad span').innerHTML = play.phase === 'pull' ? 'Flick up' : 'Pull back,<br>flick up'; $('#swing').classList.toggle('away', d3 && ['pull', 'fly'].includes(play.phase)); $('#gauge').hidden = !!play.bot; for (const q of ['#pad', '#gauge']) $(q).classList.toggle('away', ['fly', 'done'].includes(play.phase)); $('#ways').hidden = !!play.bot || play.phase !== 'aim'; for (const b of document.querySelectorAll('[data-way]')) b.classList.toggle('on', b.dataset.way === how);
-    $('#ask').textContent = d3 && play.phase === 'pull' ? (c.putt ? 'Match the gold mark, then push gently upwards.' : play.curl ? `This will bend to the ${play.curl > 0 ? 'right' : 'left'}.` : 'Flick up: fast for spin, slow to let it run.') : d3 && play.phase === 'aim' && !play.stop ? (how === 'flick' ? (c.putt ? 'Drag to aim. Blue is low, red is high.' : 'Drag to aim. Flick at a slant to bend the ball.') : 'Drag to aim. Tap to start the swing.') : d3 && play.phase === 'strike' ? 'Tap as it reaches the red mark.' : d3 && play.phase === 'power' ? 'Tap at the gold mark.' : { aim: lie === 'green' ? 'Aim with the mouse. Darts run downhill: red is steep. Click to start.' : play.stop ? `The ${KINDS[play.stop].name.toLowerCase()} ${/[^s]s$/.test(KINDS[play.stop].name) ? 'are' : 'is'} in the way. Aim to one side and bend it back.` : 'Aim with the mouse, then click to start the swing.', power: 'Click at the gold mark for the right power.', strike: c.putt ? 'Click on the red mark to hit it straight.' : 'Click on the red mark for straight. Early bends it right, late bends it left.', fly: '', done: '' }[play.phase];
+    const puttHint = showSlope ? 'Drag to aim. Blue is low, red is high.' : 'Drag to aim. Flick straight up to putt.';
+    $('#ask').textContent = d3 && play.phase === 'pull' ? (c.putt ? 'Match the gold mark, then push gently upwards.' : play.curl ? `This will bend to the ${play.curl > 0 ? 'right' : 'left'}.` : 'Flick up: fast for spin, slow to let it run.') : d3 && play.phase === 'aim' && !play.stop ? (how === 'flick' ? (c.putt ? puttHint : 'Drag to aim. Flick at a slant to bend the ball.') : 'Drag to aim. Tap to start the swing.') : d3 && play.phase === 'strike' ? 'Tap as it reaches the red mark.' : d3 && play.phase === 'power' ? 'Tap at the gold mark.' : { aim: showSlope ? 'Aim with the mouse. Darts run downhill: red is steep. Click to start.' : play.stop ? `The ${KINDS[play.stop].name.toLowerCase()} ${/[^s]s$/.test(KINDS[play.stop].name) ? 'are' : 'is'} in the way. Aim to one side and bend it back.` : 'Aim with the mouse, then click to start the swing.', power: 'Click at the gold mark for the right power.', strike: c.putt ? 'Click on the red mark to hit it straight.' : 'Click on the red mark for straight. Early bends it right, late bends it left.', fly: '', done: '' }[play.phase];
      $('#quit').hidden = play.phase === 'fly' || play.phase === 'done';
     if (phone.matches || touch) {
       $('#hit').textContent = { aim: 'Swing', power: 'Power', strike: 'Strike' }[play.phase] || 'Swing';
       $('#hit').disabled = !['aim', 'power', 'strike'].includes(play.phase);
       $('#details').textContent = play.range ? 'Range' : 'Scores';
-      if (!d3 && play.phase === 'aim' && !play.stop) $('#ask').textContent = lie === 'green' ? 'Darts run downhill. Red is steep.' : 'Tap or drag to aim, then tap Swing.';
+      if (!d3 && play.phase === 'aim' && !play.stop) $('#ask').textContent = showSlope ? 'Darts run downhill. Red is steep.' : 'Tap or drag to aim, then tap Swing.';
       else $('#ask').textContent = words($('#ask').textContent).replace('Click', 'Tap');
     }
   }
@@ -856,7 +901,7 @@
   /** Sends the ball off. off: with a putter, how far off line; with any other club, how much it bends. */
   function swing(off, spin = 0) {
     const club = G.CLUBS[play.club], rub = G.scuff(lieOf(), club, [0, 1, 2].map(() => Math.random() + Math.random() - 1)), curl = club.putt ? 0 : off, turned = Math.abs(curl) > 0.3 && rub.hold < 0.6;
-    play.miss = off; play.curl = 0; play.shot = G.strike(s, play.h, play.from, play.angle, play.club, play.power * (1 + rub.far), (club.putt ? off : 0) + rub.side, play.h.swirl ? G.swirl(play.wind, 0.5 + (Math.random() - 0.5) * 0.5, 0.5 + (Math.random() - 0.5) * 0.4) : play.wind, 0, rub.hold, club.putt ? 0 : spin, curl); play.at = solid() ? -6 : 0; play.heard = 0; play.phase = 'fly'; play.strokes++; if (!play.at) beep(G.CLUBS[play.club].putt ? 'putt' : 'hit'); hud();
+    play.miss = off; play.curl = 0; play.shot = G.strike(s, play.h, play.from, play.angle, play.club, play.power * (1 + rub.far), (club.putt ? off : 0) + rub.side, play.h.swirl ? G.swirl(play.wind, 0.5 + (Math.random() - 0.5) * 0.5, 0.5 + (Math.random() - 0.5) * 0.4) : play.wind, 0, rub.hold, club.putt ? 0 : spin, curl); play.strokeAt = play.at = solid() ? -6 : 0; play.heard = 0; play.phase = 'fly'; play.strokes++; if (!play.at) beep(G.CLUBS[play.club].putt ? 'putt' : 'hit'); hud();
     play.note = club.putt ? (off === 0 ? 'Pure strike' : '') : turned ? 'It didn’t bend much from there' : rub.far > 0.07 ? 'A flyer' : rub.far < -0.07 ? 'Came out heavy' : rub.side && !curl && !spin ? 'Clean enough' : G.flickName(club, curl, spin);
   }
   function landed() {
@@ -952,7 +997,7 @@
     if (play.after) { play.after.t += dt / (play.bot ? play.pace : 1); if (play.after.t > 5) { const f = play.after.then; play.after = null; f(); } return; }
     if (play.bot && ['aim', 'wind', 'done'].includes(play.phase)) {
       const b = play.bot; play.hold -= dt; if (play.hold > 0) return;
-      if (play.phase === 'wind') { play.shot = play.next; play.miss = 0; play.at = 0; play.heard = 0; play.phase = 'fly'; play.strokes++; play.note = play.shot.shape || Math.abs(play.shot.miss) > 0.5 ? (G.CLUBS[play.club].putt ? '' : G.shotName(play.shot.shape, play.shot.miss)) : ''; beep(G.CLUBS[play.club].putt ? 'putt' : 'hit'); return hud(); }
+      if (play.phase === 'wind') { play.shot = play.next; play.miss = 0; play.strokeAt = play.at = 0; play.heard = 0; play.phase = 'fly'; play.strokes++; play.note = play.shot.shape || Math.abs(play.shot.miss) > 0.5 ? (G.CLUBS[play.club].putt ? '' : G.shotName(play.shot.shape, play.shot.miss)) : ''; beep(G.CLUBS[play.club].putt ? 'putt' : 'hit'); return hud(); }
       if (play.phase === 'aim') return b.mode === 'coach' && lieOf() !== 'green' ? desk() : windUp();
       if (play.duel) return nextUp(); if (play.extra) return duel(); if (play.n < play.holes.length - 1) { play.n++; return teeOff(); } return wrap();
     }
@@ -961,8 +1006,13 @@
     if (play.phase === 'power') { play.needle += (play.up ? 1 : -1) * dt * pace; if (play.needle >= 1) { play.needle = 1; play.up = false; } if (play.needle <= 0 && !play.up) { play.phase = 'aim'; play.needle = 0; hud(); } }
     else if (play.phase === 'strike') { play.needle -= dt * pace; if (play.needle <= -0.13) swing(-0.9); }
     else if (play.phase === 'fly') {
-      const shot = play.shot; if (play.at < 0 && play.at + dt * 30 >= 0) beep(G.CLUBS[play.club].putt ? 'putt' : 'hit'); play.at += dt * 30;
-      while (play.heard < shot.events.length && shot.events[play.heard][0] <= play.at) { const e = shot.events[play.heard++][1]; if (['water', 'tree', 'holed'].includes(e)) beep(e); else if (e === 'lip') { beep('tree'); shout('It caught the edge!', false); } else if (e === 'check' && !play.bot) shout(shot.spin > 0.3 ? 'Bites!' : 'Checks up', true); }
+      const shot = play.shot; advanceShot(shot, dt);
+      while (play.heard < shot.events.length && shot.events[play.heard][0] <= play.at) {
+        const e = shot.events[play.heard++][1];
+        if (['water', 'tree', 'holed'].includes(e)) beep(e);
+        else if (e === 'lip' || e === 'skip') { beep('tree'); play.note = ''; shout(e === 'skip' ? 'Off the back rim!' : 'It caught the edge!', false); }
+        else if (e === 'check' && !play.bot) shout(shot.spin > 0.3 ? 'Bites!' : 'Checks up', true);
+      }
       const p = shot.path[Math.max(0, Math.min(shot.path.length - 1, Math.floor(play.at)))]; [want.x, want.y] = iso(p[0], p[1], p[2] * 0.5); want.y += 40 / want.z - G.rise(s, p[0], p[1]); if (play.at > shot.path.length + (!solid() ? 12 : shot.end === 'holed' ? 46 : 24)) landed();
     } else if (play.phase === 'aim') {
       const turn = (keys.has('arrowright') ? 1 : 0) - (keys.has('arrowleft') ? 1 : 0), push = (keys.has('arrowup') ? 1 : 0) - (keys.has('arrowdown') ? 1 : 0);
@@ -976,17 +1026,17 @@
     const e = { time, people: [], balls: [], lines: [], rings: [], quiet: true, wind: play.wind }, { from, h } = play, shot = play.shot, putt = lieOf() === 'green';
     const lefty = heading(Math.cos(play.angle), Math.sin(play.angle))[0] < -0.5, o = lefty ? 0.36 : -0.36, [va, vb] = toView(...from), back = fromView(va + o, vb - o); let pose = 'aim';
     const soft = G.CLUBS[play.club].putt; if (play.phase === 'power' && !soft && play.needle > 0.12) pose = 'back'; if (play.phase === 'strike' && !soft) pose = play.needle > 0.2 ? 'back' : 'hit'; if (play.phase === 'fly') pose = play.at < 5 || soft ? 'hit' : 'thru'; if (play.phase === 'done') pose = play.feat <= G.rate(s, h).par && Math.floor(time * 5) % 2 ? 'cheer2' : 'cheer1';
-    if (soft && play.phase !== 'done') pose = play.phase === 'power' ? (play.needle > 0.06 ? 'puttback' : 'putt') : play.phase === 'strike' ? (play.needle > 0.12 ? 'puttback' : 'putt') : play.phase === 'fly' && play.at < 18 ? 'puttthru' : 'putt';
+    if (soft && play.phase !== 'done') pose = play.phase === 'power' ? (play.needle > 0.06 ? 'puttback' : 'putt') : play.phase === 'strike' ? (play.needle > 0.12 ? 'puttback' : 'putt') : play.phase === 'fly' && play.strokeAt < 18 ? 'puttthru' : 'putt';
     if (play.entry || play.duel) { const good = play.phase === 'done' && play.feat <= G.rate(s, h).par; const mood = play.mood?.kind, me = play.bot ? play.bot.i : s.you; for (const p of gallery()) { if (p.foe && p.i === me) continue; p.pose = p.foe ? (play.phase !== 'done' ? 'idle' : good ? 'sad' : 'cheer1') : mood === 'gasp' ? (p.n % 4 ? 'gasp' : 'idle') : (good || mood === 'cheer') && (Math.floor(time * 5) + p.n) % 3 ? 'cheer2' : 'idle'; e.people.push(p); } }
     if (play.phase === 'wind') pose = soft ? 'puttback' : 'back';
     e.people.push({ lefty, i: play.bot ? play.bot.i : s.you, x: back[0], y: back[1], stride: 0, pose, say: play.say });
     if (shot) { const k = Math.max(0, Math.min(shot.path.length - 1, Math.floor(play.at))), p = shot.path[k]; e.balls.push(p); e.focus = p; e.lines.push({ points: shot.path.slice(0, k + 1).map((q) => [q[0], q[1]]), colour: '#ffffff', on: 1, off: 2 }); if (putt) e.noFlag = h.id; } else e.balls.push([...from, 0]);
     if (play.phase !== 'fly' && play.phase !== 'done') {
-      const t = targetPoint(Math.min(play.far, play.max)); e.lines.push({ points: play.curl && !putt ? G.arc(s, from, play.angle, G.CLUBS[play.club], play.need, play.curl).map((q) => [q[0], q[1]]) : bent() ? [...G.curve(s, from, play.angle, G.CLUBS[play.club], play.bot ? G.powerFor(G.CLUBS[play.club], play.far, lieOf(), 'fairway', G.sky(s).soil, bent()) : play.need, bent(), G.sky(s).soil).pts.map((q) => [q[0], q[1]]), t] : [from, t], colour: '#ffffff', on: putt ? 2 : 4, off: putt ? 2 : 4, thick: putt ? 1 : 2 }); const g = G.grip(lieOf(), G.CLUBS[play.club]); const end = play.curl && !putt ? e.lines.at(-1).points.at(-1) : t; e.rings.push({ x: end[0], y: end[1], r: putt ? 0.1 : 0.42 + (g ? Math.min(play.far, play.max) * g.far : 0), colour: '#e2452e', thick: putt ? 1 : 2, fill: '#ffe36a66' });
+      const t = targetPoint(Math.min(play.far, play.max)); e.lines.push({ points: play.curl && !putt ? G.arc(s, from, play.angle, G.CLUBS[play.club], play.need, play.curl).map((q) => [q[0], q[1]]) : bent() ? [...G.curve(s, from, play.angle, G.CLUBS[play.club], play.bot ? G.powerFor(G.CLUBS[play.club], play.far, lieOf(), 'fairway', G.sky(s).soil, bent()) : play.need, bent(), G.sky(s).soil).pts.map((q) => [q[0], q[1]]), t] : [from, t], colour: '#ffffff', on: putt ? 2 : 4, off: putt ? 2 : 4, thick: putt ? 1 : 2 }); const g = G.grip(lieOf(), G.CLUBS[play.club]); const end = play.curl && !putt ? e.lines.at(-1).points.at(-1) : t; e.rings.push({ x: end[0], y: end[1], r: putt ? G.CUP : 0.42 + (g ? Math.min(play.far, play.max) * g.far : 0), colour: '#e2452e', thick: putt ? 1 : 2, fill: '#ffe36a66' });
       if (play.far > play.max && !putt) e.lines.push({ points: [t, targetPoint()], colour: '#ffffff', on: 1, off: 5 }); e.focus = from;
     }
     if (play.range) { for (const t of play.range.shots.slice(-5)) { e.lines.push({ points: t.trace, colour: t.good === false ? '#ffb0a0' : '#ffe36a', on: 1, off: 3 }); e.balls.push([...t.trace.at(-1), 0]); } for (const f of play.range.set.corner ? [play.range.set.flag] : G.RANGE.FLAGS) { const [x, y] = mid(G.RANGE.flagAt({ flag: f, corner: play.range.set.corner })); if (lieOf() !== 'green') (e.labels ||= []).push({ at: [x, y, f === play.range.set.flag ? 2.1 : 0.2], text: `${f}`, big: f === play.range.set.flag, colour: f === play.range.set.flag ? '#ffe36a' : '#ffffff' }); } }
-    if (putt || G.lieAt(s, ...targetPoint(Math.min(play.far, play.max || 9))) === 'green') e.slope = { cup: mid(h.cup), from, at: (x, y) => G.slope(h, s, x, y) };
+    if (heat && (putt || G.lieAt(s, ...targetPoint(Math.min(play.far, play.max || 9))) === 'green')) e.slope = { cup: mid(h.cup), from, at: (x, y) => G.slope(h, s, x, y) };
     return e;
   }
 
@@ -1161,7 +1211,7 @@
     if (!play) { const m = (dt * 620) / want.z; if (keys.has('a') || keys.has('arrowleft')) want.x -= m; if (keys.has('d') || keys.has('arrowright')) want.x += m; if (keys.has('w') || keys.has('arrowup')) want.y -= m; if (keys.has('s') || keys.has('arrowdown')) want.y += m; }
     if (away?.landing && play?.h) { away.landing = false; cam.x = want.x; cam.y = want.y; } // we arrive at the tee, not by way of the whole map
     const ease = 1 - Math.exp(-dt * (play ? 5 : 12)); for (const k of ['x', 'y']) cam[k] += (want[k] - cam[k]) * ease; cam.z = Math.max(1, Math.round(want.z * ratio())) / ratio(); // whole pixels only
-    const d3 = solid(); if (glass.hidden === d3) { glass.hidden = !d3; document.body.classList.toggle('solid', d3); if (d3) deck.cut(); } if (d3) { const q = solidScene(playScene()); deck.draw(s, q, dt); overlay(q); } else G.scene(ctx, size, cam, w, play ? playScene() : manageScene());
+    const d3 = solid(); if (glass.hidden === d3) { glass.hidden = !d3; document.body.classList.toggle('solid', d3); if (d3) deck.cut(); } if (d3) { const map = playScene(), q = solidScene(map); deck.draw(s, q, dt); overlay(q, map); } else G.scene(ctx, size, cam, w, play ? playScene() : manageScene());
     if (now - slow > 250) { slow = now; bar(); panel(); map(); watchful(); }
     if (now - kept >= AUTOSAVE_MS) { kept = now; save(); }
     requestAnimationFrame(loop);

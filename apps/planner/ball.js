@@ -8,7 +8,7 @@
     { name: 'Driver', carry: 200, loft: 0.17, spin: 0.25, turn: 1, least: 150 }, { name: 'Wood', carry: 174, loft: 0.21, spin: 0.45, turn: 0.9, least: 120 },
     { name: 'Iron', carry: 145, loft: 0.29, spin: 1.2, turn: 0.75, least: 70 }, { name: 'Wedge', carry: 92, loft: 0.44, spin: 1.6, turn: 0.35, least: 10 }, { name: 'Putter', putt: 3.5, least: 0 },
   ];
-  const PUTTER = CLUBS.length - 1, CUP = 0.1, FLY = 0.055; // a ball from off the green has to be much straighter to drop
+  const PUTTER = CLUBS.length - 1, CUP = 0.032, FLY = 0.055; // capture radii in tiles for putts and approach shots
   const LIE = { rough: 0.88, heather: 0.68, bunker: 0.62, flowers: 0.8, pine: 0.75, maple: 0.75, birch: 0.75, ginkgo: 0.75, hedge: 0.7, reeds: 0.65, rock: 0.7 };
   const DRAG = { green: 0.9, fairway: 2.4, tee: 2.4, path: 1.2, bridge: 1.2, reeds: 9, rough: 5, heather: 9, flowers: 7, bunker: 10 };
   // What the ground does to a ball that lands on it. A landing ball is slowed more on a green than a putt is (see drag). up: how much of its fall it bounces back with. bite: how well the turf holds a spinning ball. keep: speed left after the thud.
@@ -161,9 +161,34 @@
         if (!owned(s, cx, cy)) { end = 'out'; events.push([path.length, end]); break; }
         if (k === 'pond') { end = 'water'; events.push([path.length, end]); break; }
         const v = Math.hypot(vx, vy);
-        if (Math.hypot(x - cup[0], y - cup[1]) < (club.putt ? CUP : FLY) && v < (club.putt ? 1.5 : 1.1)) { [x, y] = cup; end = 'holed'; events.push([path.length, end]); break; }
-        // Too fast to drop, and the ball can still catch the edge: it loses pace and swings round the hole
-        if (club.putt && !lipped && v < 3 && Math.hypot(x - cup[0], y - cup[1]) < CUP * 0.6) { lipped = true; const side = (vx * (cup[1] - y) - vy * (cup[0] - x)) / (v * CUP * 0.6), t = side * 0.9 * (3 - v) / 1.5, cos = Math.cos(t), sin = Math.sin(t), q = 0.72; [vx, vy] = [(vx * cos - vy * sin) * q, (vx * sin + vy * cos) * q]; if (Math.abs(side) > 0.25) events.push([path.length, 'lip']); continue; }
+        const gap = Math.hypot(x - cup[0], y - cup[1]);
+        if (!club.putt && gap < FLY && v < 1.1) { [x, y] = cup; end = 'holed'; events.push([path.length, end]); break; }
+        if (club.putt && !lipped && v > 0 && gap <= CUP + v * dt) {
+          // Sweep the step across the opening. A glancing putt crosses a shorter chord and has less time to fall.
+          const ux = vx / v, uy = vy / v, dx = x - cup[0], dy = y - cup[1];
+          const side = (uy * dx - ux * dy) / CUP, along = ux * dx + uy * dy;
+          const half = CUP * Math.sqrt(Math.max(0, 1 - side * side));
+          if (half > 0 && along >= -half && along - v * dt <= half) {
+            if (v < 1.05 * half / CUP) { [x, y] = cup; end = 'holed'; events.push([path.length, end]); break; }
+            if (along >= half) {
+              lipped = true;
+              x -= ux * (along - half); y -= uy * (along - half);
+              if (Math.abs(side) < 0.45) {
+                // A hard, central putt hits the back lip and skips back onto the turf.
+                events.push([path.length, 'skip']);
+                vx *= 0.62; vy *= 0.62; vz = Math.min(0.64, v * 0.32); fall = 6;
+                air = landed = true; w[0] = -vx; w[1] = -vy;
+              } else {
+                events.push([path.length, 'lip']);
+                // A thin edge barely nudges the ball. Never turn it back inside the rim.
+                const turn = Math.sign(side) * Math.acos(Math.abs(side)) * Math.min(1, 1.2 / v);
+                const cos = Math.cos(turn), sin = Math.sin(turn), keep = 1 - 0.48 * half / CUP;
+                [vx, vy] = [(vx * cos - vy * sin) * keep, (vx * sin + vy * cos) * keep];
+              }
+              path.push([x, y, 0]); continue;
+            }
+          }
+        }
         const sx = vx + w[0], sy = vy + w[1], slip = Math.hypot(sx, sy), skid = SKID * fall * dt;
         if (!club.putt && slip > skid * 3.5) { const q = skid / slip; vx -= sx * q; vy -= sy * q; w[0] -= sx * q * 2.5; w[1] -= sy * q * 2.5; if (i % 2 === 0) path.push([x, y, z]); continue; } // still sliding, so still losing its spin
         w[0] = -vx; w[1] = -vy; const next = v - drag(k, soil, club.putt) * (club.putt ? 1 : K) * dt;
@@ -193,8 +218,8 @@
     if (start === 'green') {
       const tilt = h.contour ? [0.15, 0.5, 0.85].map((t) => slope(h, s, from[0] + (cup[0] - from[0]) * t, from[1] + (cup[1] - from[1]) * t)).reduce((a, b) => [a[0] + b[0] / 3, a[1] + b[1] / 3], [0, 0]) : slope(h, s), time = Math.sqrt((2 * gap) / drag('green', G.sky(s).soil, true)), read = (g.putting / 110) * 0.5 * time * time * 0.75, pace = reach(CLUBS[PUTTER], 1, 'green', 'green', G.sky(s).soil);
       const ax = cup[0] - tilt[0] * read, ay = cup[1] - tilt[1] * read;
-      angle = Math.atan2(ay - from[1], ax - from[0]) + wobble(s) * (1.4 - g.putting * 0.0086);
-      const far = (span(from, [ax, ay]) + 0.18) * (1 + wobble(s) * (1.05 - g.putting * 0.0072));
+      angle = Math.atan2(ay - from[1], ax - from[0]) + wobble(s) * (0.6 - g.putting * 0.004);
+      const far = (span(from, [ax, ay]) + 0.12) * (1 + wobble(s) * (0.85 - g.putting * 0.006));
       return strike(s, h, from, angle, PUTTER, Math.min(1, Math.max(0.02, far / pace)));
     }
     const soil = G.sky(s).soil, way = PLANS[plan], might = (0.5 + g.carry / 330) * way.might; if (h.bend) to = G.aimAt(h, from, reach(CLUBS[start === 'tee' || start === 'fairway' ? 0 : 1], 1, start, 'fairway', soil) * might, plan); angle = Math.atan2(to[1] - from[1], to[0] - from[0]);
@@ -247,5 +272,5 @@
   const NAMES = { '-3': 'Albatross', '-2': 'Eagle', '-1': 'Birdie', 0: 'Par', 1: 'Bogey', 2: 'Double bogey', 3: 'Triple bogey' };
   const scoreName = (score, par) => (score === 1 ? 'Hole in one' : NAMES[score - par] || `${score - par} over`);
 
-  Object.assign(G, { launch, landing, arc, elev, flickName, grip, scuff, gauge, lean, swirl, per: (h) => h?.per || YARDS, SHAPES, bends, curve, blocked, shotName, PLANS, CLUBS, PUTTER, slope, uphill, flight, reach, powerFor, pickClub, strike, guestShot, simHole, advise, scoreName, limit, lie });
+  Object.assign(G, { launch, landing, arc, elev, flickName, grip, scuff, gauge, lean, swirl, per: (h) => h?.per || YARDS, SHAPES, bends, curve, blocked, shotName, PLANS, CLUBS, PUTTER, CUP, slope, uphill, flight, reach, powerFor, pickClub, strike, guestShot, simHole, advise, scoreName, limit, lie });
 })();

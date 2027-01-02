@@ -43,7 +43,7 @@
     { id: 'sand', name: 'Out of the sand', text: 'From a bunker to within 12 yards of the flag.', need: 2, set: { lie: 'bunker', flag: 60 }, good: (r) => r.left <= 12 },
     { id: 'chip', name: 'Chip and run', text: 'Pull back a little and flick slowly. The ball stays low, lands short and rolls up. Finish within 8 yards of the flag.', need: 2, set: { lie: 'fairway', flag: 60 }, good: (r) => r.spin < -0.3 && r.left <= 8 },
     { id: 'bite', name: 'Stop it quickly', text: 'Flick fast for more backspin. Land it by the flag and stop it within 8 yards of where it lands.', need: 2, set: { lie: 'fairway', flag: 95 }, good: (r) => r.spin > 0.3 && r.left <= 15 && Math.abs(r.total - r.carry) <= 8 },
-    { id: 'putt', name: 'Hole it', text: 'Twenty feet, and the green isn’t flat.', need: 2, set: { lie: 'green', flag: 60 }, good: (r) => r.end === 'holed' },
+    { id: 'putt', name: 'Hole it', text: 'Sink two putts from twenty feet.', need: 2, set: { lie: 'green', flag: 60 }, good: (r) => r.end === 'holed' },
     { id: 'escape', hard: 1, name: 'The long bunker', text: 'Sand again, but the flag is 95 yards off. Finish within 12 yards of it.', need: 2, set: { lie: 'bunker', flag: 95 }, good: (r) => r.left <= 12 },
     { id: 'slope', hard: 1, name: 'Uneven lie', text: 'From the rough on a downhill slope, with the wind from the right. Finish within 15 yards.', need: 2, set: { lie: 'rough', flag: 150, hill: -1, wind: 'right', blow: 10 }, good: (r) => r.left <= 15 },
     { id: 'corner', hard: 1, name: 'Round the corner', text: 'Aim left and flick to the right, round the pines. Finish on short grass, within 20 yards of the flag.', need: 2, set: { flag: 200, corner: 1 }, good: (r) => r.left <= 20 && ['fairway', 'green', 'holed'].includes(r.lie) },
