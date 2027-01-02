@@ -8,6 +8,7 @@ report without an account.
 | --- | --- | --- |
 | Scorecard · X3, X4 and X4 Pro | [apps/x4](apps/x4) | `make deps` then `make x4pro` or `make x4` |
 | Clubhouse · iOS | [apps/ios](apps/ios/README.md) | `make test-ios` or open `apps/ios/ScorecardApp/ScorecardApp.xcodeproj` |
+| Bellwick · browser and iPhone | [apps/planner](apps/planner/README.md) | [Windows-to-iPhone workflow](docs/golf/BELLWICK-WORKFLOW.md) · `node apps/planner/test.cjs` |
 | Web round viewer | [apps/web/r](apps/web/r) | `make web`, then open `http://127.0.0.1:8768/r/` |
 | Compatibility | [formats](shared/formats/qr-export-format.md), [fixtures](shared/fixtures/qr) | `make test-web` |
 | Courses and artwork | [courses](shared/courses/README.md), [artwork](shared/artwork), [sleep posters](docs/golf/assets/README.md) | `make test-tools` |
