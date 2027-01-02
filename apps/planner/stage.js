@@ -168,17 +168,25 @@
     const spot = (x, y, z) => { const c = [0, 1, 3].map((r) => sight[r] * x + sight[4 + r] * y + sight[8 + r] * z + sight[12 + r]); return c[2] > 0 ? [(c[0] / c[2] * 0.5 + 0.5) * size[0], (0.5 - c[1] / c[2] * 0.5) * size[1], c[2]] : null; };
     function film(e, dt, ground) {
       const cup0 = e.cup, F = [Math.cos(e.angle), 0, Math.sin(e.angle)], R = [-F[2], 0, F[0]], K = e.scale, near = Math.pow(0.8, e.closer || 0), [bx, by] = e.from, wide = size[0] / size[1], tall = wide < 0.8 ? 1.5 : 1; let eye, at, pace = 5;
+      const field = Math.tan(0.44 * (wide < 0.8 ? 1.15 : 1));
       const behind = () => {
+        // Keep the tail inside a narrow view and the cap below the scorecard on short screens.
+        const room = e.floor && wide >= 0.8 ? clamp((e.floor - e.cardBottom - 6) / size[1], 0.16, 1) : 1;
+        const fit = G.figure.has(e.player) ? Math.max(1.5 / wide, 0.56 / room) / field : 0;
         if (e.putt) {
           // Sight straight down the putter face. Keep the framing steady when only power changes.
-          const zoom = clamp(near, 0.7, 1.5), back = K * (wide < 0.8 ? 3.6 : 2.9) * zoom;
+          const zoom = clamp(near, 0.7, 1.5), back = K * Math.max(wide < 0.8 ? 3.6 : 2.9, fit) * zoom;
           const eye = add([bx, 0, by], F, -back), at = add([bx, 0, by], F, Math.min(G.span(e.from, cup0), K * 3));
           eye[1] = Math.max(ground(bx, by), ground(eye[0], eye[2])) + back * 0.42;
           at[1] = ground(at[0], at[2]) + K * 0.09;
           return [eye, at];
         }
-        const back = K * (wide < 0.8 ? 3.45 : 3.3) * near * tall, side = K * (wide < 0.8 ? -0.02 : 0.5), p = [bx - F[0] * back + R[0] * side, 0, by - F[2] * back + R[2] * side];
-        p[1] = Math.max(ground(bx, by), ground(p[0], p[2])) + K * 1.72 * near * tall; const on = Math.min(e.far, K * 9), t = [bx + F[0] * on, 0, by + F[2] * on]; t[1] = lerp(ground(bx, by), ground(t[0], t[2]), 0.75) - K * 0.35; return [p, t]; };
+        const distance = wide < 0.8 ? 3.45 : 3.3, back = K * Math.max(distance * tall, fit) * near;
+        const side = K * (wide < 0.8 ? -0.02 : 0.5), p = [bx - F[0] * back + R[0] * side, 0, by - F[2] * back + R[2] * side];
+        p[1] = Math.max(ground(bx, by), ground(p[0], p[2])) + back * 1.72 / distance;
+        const on = Math.min(e.far, K * 9), t = [bx + F[0] * on, 0, by + F[2] * on]; t[1] = lerp(ground(bx, by), ground(t[0], t[2]), 0.75) - K * 0.35;
+        return [p, t];
+      };
       if (e.fixedPutt) {
         // Keep the entire address view, including its HUD offset, unless the viewport changes.
         if (view.set && view.wide === wide) return;
@@ -201,15 +209,20 @@
         eye = eye.map((v, i) => lerp(v, chase[i], follow));
         at = at.map((v, i) => lerp(v, target[i], follow));
         pace = 7;
-      } else if (e.ball && e.shot) { // the ball is away: hold for a moment, then go after it
+      } else if (e.ball && e.shot && e.at >= 0) { // hold the eye through impact, but follow the launch immediately
         const [x, y, z] = e.ball, g = ground(x, y) + z, p = e.shot.path, a = p[0], b = p.at(-1), d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, U = [(b[0] - a[0]) / d, 0, (b[1] - a[1]) / d];
-        if (e.at < 16) { [eye] = behind(); at = [x + U[0] * 0.8, lerp(g, ground(x, y), 0.2), y + U[2] * 0.8]; pace = 7; }
+        if (e.at < 16) { [eye] = behind(); at = [x + U[0] * 0.45, g, y + U[2] * 0.45]; pace = 9; }
         else { const back = 1.15 * near * tall, end = clamp((e.at - p.length * 0.55) / (p.length * 0.45), 0, 1), q = back * (1 - end * 0.35); eye = [x - U[0] * q + U[2] * 0.12, 0, y - U[2] * q - U[0] * 0.12]; eye[1] = Math.max(ground(eye[0], eye[2]) + 0.16, lerp(g + 0.3, ground(x, y) + 0.55, end)); at = [x + U[0] * 0.5, lerp(g, ground(x, y), 0.4), y + U[2] * 0.5]; pace = 3.2; }
       } else [eye, at] = behind();
       if (!view.set || Math.hypot(...sub(view.eye, eye)) > (e.ball ? 99 : 14)) { view.eye = eye; view.at = at; view.set = true; } const k = 1 - Math.exp(-dt * pace); view.eye = view.eye.map((n, i) => n + (eye[i] - n) * k); view.at = view.at.map((n, i) => n + (at[i] - n) * Math.min(1, k * 1.25)); view.eye[1] = Math.max(view.eye[1], ground(view.eye[0], view.eye[2]) + 0.06);
-      view.lens = lerp(view.lens || 1, e.eyes?.at === 'ball' ? e.eyes.far * 1.15 : 1, k); const t = Math.tan(0.44 * (wide < 0.8 ? 1.15 : 1)) * view.lens, n = 0.02, f = 420; proj = new Float32Array([1 / (t * wide), 0, 0, 0, 0, 1 / t, 0, 0, 0, 0, -(f + n) / (f - n), -1, 0, 0, -2 * f * n / (f - n), 0]); const place = look(view.eye, view.at); sight = times(proj, place);
-      // Slide the picture up when the panel at the bottom would cover the ball, and hold it there until the ball is away
-      const gone = e.ball && e.shot && !e.putt && e.at >= 16, [hx, hy] = e.ball && e.putt ? e.ball : e.from, here = gone ? null : spot(hx, ground(hx, hy), hy), want = here && e.floor && !e.eyes ? clamp((here[1] - e.floor) / size[1] * 2, 0, 0.9) : 0; view.up = (view.up || 0) + (want - (view.up || 0)) * (view.up === undefined ? 1 : 1 - Math.exp(-dt * 4)); proj[9] = -view.up; sight = times(proj, place); view.t = t; view.wide = wide;
+      view.lens = lerp(view.lens || 1, e.eyes?.at === 'ball' ? e.eyes.far * 1.15 : 1, k); const t = field * view.lens, n = 0.02, f = 420; proj = new Float32Array([1 / (t * wide), 0, 0, 0, 0, 1 / t, 0, 0, 0, 0, -(f + n) / (f - n), -1, 0, 0, -2 * f * n / (f - n), 0]); const place = look(view.eye, view.at); sight = times(proj, place);
+      // Release the panel offset at impact. A steep launch can outrun the smoothed camera.
+      const flying = e.ball && e.shot && !e.putt && e.at >= 0, [hx, hy, height = 0] = e.ball || e.from;
+      const here = spot(hx, ground(hx, hy) + (flying ? height : 0), hy);
+      const want = !flying && here && e.floor && !e.eyes ? clamp((here[1] - e.floor) / size[1] * 2, 0, 0.9) : 0;
+      view.up = lerp(view.up ?? want, want, 1 - Math.exp(-dt * 4));
+      if (flying && here) view.up = Math.min(view.up, 2 * (here[1] / size[1] - 0.12));
+      proj[9] = -view.up; sight = times(proj, place); view.t = t; view.wide = wide;
     }
 
     // ---- Flat things lying on the grass or hanging in the air
