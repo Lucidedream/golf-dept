@@ -76,6 +76,15 @@
         if (soft > .5) { float s = shade(vP, .006) * cover(vP), hemi = n.y * .5 + .5; L = c * (sunCol * smoothstep(-.12, .9, d) * mix(.10, 1., s) * .50 + mix(lowAmb * 1.1, skyAmb * .78, hemi)); float rim = pow(1. - max(dot(n, v), 0.), 3.); L += (skyAmb * .55 + sunCol * .30 * max(dot(-v, sun) + .35, 0.)) * rim * (.25 + .75 * hemi) * (.2 + c * .6); }
         else L = c * (sunCol * max(d, 0.) * shade(vP, .01) * cover(vP) + amb(n)) * (.94 + .12 * texture(grain, vec2(vP.x + vP.z, vP.y) * 5.).a);
         o = vec4(film(air(L, vP)), 1.); }` };
+    // The smooth golfers of figure.js. The body twists and leans here; hands, feet and club move as one piece each, and arms and legs arrive already placed
+    const FIGURE_V = `${HEAD} layout(location=0) in vec3 pos; layout(location=1) in vec3 dir; layout(location=2) in vec3 uv; layout(location=3) in vec3 how; uniform vec3 base, front; uniform vec4 twist, tilt, move; uniform float size, sad; uniform mat4 bones[8]; out vec3 N; out vec3 P; out vec3 U;
+      vec3 tip(vec3 w, float a, float py){ float c = cos(a), s = sin(a), h = w.y - py; return vec3(w.x * c + h * s, py + h * c - w.x * s, w.z); }
+      vec3 bend(vec3 p, float y, float at){ vec3 q = p; if (at > .5) q = vec3(p.x / sqrt(tilt.z), .34 + (p.y - .34) * tilt.z, p.z / sqrt(tilt.z)); float a = mix(mix(twist.x, twist.y, smoothstep(.5, 1.05, y)), twist.z, smoothstep(1.08, 1.34, y)), c = cos(a), s = sin(a); q = vec3(q.x * c + q.z * s, q.y, q.z * c - q.x * s); q = tip(q, (twist.w - tilt.x * .5) * smoothstep(1.1, 1.36, y), 1.12 * at); q = tip(q, tilt.x * smoothstep(.34, 1., y), .5 * at); float b = tilt.y * smoothstep(.34, 1.1, y), h = q.y - .5 * at; c = cos(b); s = sin(b); return vec3(q.x, .5 * at + h * c - q.z * s, q.z * c + h * s); }
+      void main(){ vec3 p = pos, d = dir; int k = int(how.x + .5); if (k == 0) { float y = how.y > 0. ? how.y : pos.y; if (how.z > .5 && how.z < 1.5) p.z += (p.x + .4) * move.z; else if (how.z > 1.5) { p.x -= .05 * (1. - tilt.w); p.y = 1.4 - (1.4 - p.y) * max(.12, tilt.w) - sad * (abs(p.z) - .11) * .75; } p = bend(p, y, 1.) + vec3(-move.w, move.x, move.y); d = bend(d, y, 0.); } else if (k < 9) { p = (bones[k - 1] * vec4(p, 1.)).xyz; d = mat3(bones[k - 1]) * d; }
+        vec3 l = vec3(front.z, 0., -front.x); P = base + (front * p.x + l * p.z + vec3(0., p.y, 0.)) * size; N = front * d.x + l * d.z + vec3(0., d.y, 0.); U = uv; gl_Position = cam * vec4(P, 1.); }`;
+    S.figure = { v: FIGURE_V, f: `${HEAD}${LIGHT}${AIR} in vec3 N; in vec3 P; in vec3 U; out vec4 o; uniform sampler2D skin;
+      void main(){ vec3 n = normalize(N), v = normalize(eye - P), c = pow(texture(skin, U.xy).rgb, vec3(2.2)); float s = shade(P, .006) * cover(P), d = dot(n, sun), hemi = n.y * .5 + .5; vec3 L = c * (sunCol * smoothstep(-.12, .9, d) * mix(.10, 1., s) * .50 + mix(lowAmb * 1.1, skyAmb * .78, hemi)); L += sunCol * pow(max(dot(n, normalize(v + sun)), 0.), mix(18., 160., U.z)) * mix(.06, 1.1, U.z) * s * .6; float rim = pow(1. - max(dot(n, v), 0.), 3.); L += (skyAmb * .55 + sunCol * .30 * max(dot(-v, sun) + .35, 0.)) * rim * (.25 + .75 * hemi) * (.2 + c * .6); o = vec4(film(air(L, P)), 1.); }` };
+    S.figureDark = { v: FIGURE_V, f: `${HEAD} void main(){}` };
     S.solidDark = { v: SOLID_V, f: `${HEAD} void main(){}` };
 
     const TURF = `uniform sampler2D turf, more; uniform vec3 area; uniform vec3 r1, r2, r3; vec2 onTurf(vec2 p){ return vec2(p.x / area.x, (p.y + area.z) / area.y); }`;
@@ -220,7 +229,7 @@
     const small = Math.min(innerWidth, innerHeight) < 600, Q = small ? { taps: 4, steps: 40, blades: 20000, near: 1024, wide: 1536, sky: [1536, 768], leaves: 0.62, woods: 0.5, patch: 2.8 } : { taps: 8, steps: 56, blades: 80000, near: 2048, wide: 2048, sky: [2048, 1024], leaves: 1, woods: 1, patch: 4.4 };
     const PR = {}, compile = (t, src) => { const q = gl.createShader(t); gl.shaderSource(q, src); gl.compileShader(q); return q; };
     for (const [k, { v, f }] of Object.entries(shaders(Q))) { const p = gl.createProgram(), a = compile(gl.VERTEX_SHADER, v), b = compile(gl.FRAGMENT_SHADER, f); gl.attachShader(p, a); gl.attachShader(p, b); gl.linkProgram(p); PR[k] = { p, a, b }; }
-    for (const [k, o] of Object.entries(PR)) { if (!gl.getProgramParameter(o.p, gl.LINK_STATUS)) throw Error(`${k}: ${gl.getProgramInfoLog(o.p) || ''}${gl.getShaderInfoLog(o.a) || ''}${gl.getShaderInfoLog(o.b) || ''}`); o.at = {}; o.u = []; let slot = 0; for (let i = 0, n = gl.getProgramParameter(o.p, gl.ACTIVE_UNIFORMS); i < n; i++) { const a = gl.getActiveUniform(o.p, i), at = gl.getUniformLocation(o.p, a.name); o.at[a.name] = at; o.u.push([a.name, at, a.type, a.type === gl.SAMPLER_2D || a.type === gl.SAMPLER_2D_SHADOW ? slot++ : -1]); } }
+    for (const [k, o] of Object.entries(PR)) { if (!gl.getProgramParameter(o.p, gl.LINK_STATUS)) throw Error(`${k}: ${gl.getProgramInfoLog(o.p) || ''}${gl.getShaderInfoLog(o.a) || ''}${gl.getShaderInfoLog(o.b) || ''}`); o.at = {}; o.u = []; let slot = 0; for (let i = 0, n = gl.getProgramParameter(o.p, gl.ACTIVE_UNIFORMS); i < n; i++) { const a = gl.getActiveUniform(o.p, i), at = gl.getUniformLocation(o.p, a.name); o.at[a.name] = at; o.u.push([a.name.replace('[0]', ''), at, a.type, a.type === gl.SAMPLER_2D || a.type === gl.SAMPLER_2D_SHADOW ? slot++ : -1]); } }
     const SET = { [gl.FLOAT]: (l, v) => gl.uniform1f(l, v), [gl.FLOAT_VEC2]: (l, v) => gl.uniform2fv(l, v), [gl.FLOAT_VEC3]: (l, v) => gl.uniform3fv(l, v), [gl.FLOAT_VEC4]: (l, v) => gl.uniform4fv(l, v), [gl.FLOAT_MAT4]: (l, v) => gl.uniformMatrix4fv(l, false, v) };
     /** Turns to a program and hands it everything it asks for, from the last set that has it. */
     const use = (name, ...sets) => { const o = PR[name]; gl.useProgram(o.p); for (const [k, at, type, slot] of o.u) { let v; for (const s of sets) if (s[k] !== undefined) v = s[k]; if (v === undefined) continue; if (slot < 0) SET[type](at, v); else { gl.activeTexture(gl.TEXTURE0 + slot); gl.bindTexture(gl.TEXTURE_2D, v); gl.uniform1i(at, slot); } } return o; };
@@ -261,10 +270,20 @@
     /** The sea and the far shore, or just the hills where there is no sea. */
     function distance(site, box, middle, sets) { const q = ringOf(site, box); if (BEYOND[site]?.gap !== 0) { use('sea', ...sets, { middle }); full(); } use('far', ...sets); gl.bindVertexArray(q.land); gl.drawElements(gl.TRIANGLES, q.n, gl.UNSIGNED_INT, 0); use('woods', ...sets); gl.bindVertexArray(q.trees); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, q.m); }
     let share = 1; const blades = (sets, eye, f) => { const a = unit([f[0], 0, f[2]]), p = Q.patch; use('blades', ...sets, { patch_: p, centre: [eye[0] + a[0] * p * 0.4, eye[2] + a[2] * p * 0.4] }); gl.bindVertexArray(bladeV); gl.drawArraysInstanced(gl.TRIANGLES, 0, 27, Math.round(Q.blades * share)); };
+    // Golfers: one net of points for all of them, and the arms and legs of each sent afresh
+    let bodies = null; const skins = new Map();
+    /** pose: from figure.js. at: the feet, front: which way the body points, size: of one unit. */
+    function figure(name, sets, pose, club, at, front, size) {
+      const F = G.figure, m = F.mesh(); if (!bodies) { const wires = (b) => [b, F.FLOATS, [[0, 3, 0], [1, 3, 3], [2, 3, 6], [3, 3, 9]]], limbs = gl.createBuffer(); bodies = { limbs, body: vao([wires(buf(m.v))], buf(m.idx, gl.STATIC_DRAW, gl.ELEMENT_ARRAY_BUFFER)), hose: vao([wires(limbs)], buf(m.hose, gl.STATIC_DRAW, gl.ELEMENT_ARRAY_BUFFER)) }; }
+      if (!skins.has(name)) { const c = F.skin(name); skins.set(name, tex(c.width, c.height, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, c.getContext('2d').getImageData(0, 0, c.width, c.height).data, { mips: true })); }
+      use(sets[0], ...sets.slice(1), pose, { base: at, front, size, skin: skins.get(name) });
+      gl.bindVertexArray(bodies.body); gl.drawElements(gl.TRIANGLES, m.body, gl.UNSIGNED_INT, 0); gl.drawElements(gl.TRIANGLES, m.heads[club + 1] - m.heads[club], gl.UNSIGNED_INT, m.heads[club] * 4);
+      gl.bindVertexArray(bodies.hose); gl.bindBuffer(gl.ARRAY_BUFFER, bodies.limbs); gl.bufferData(gl.ARRAY_BUFFER, pose.hoses, gl.DYNAMIC_DRAW); gl.drawElements(gl.TRIANGLES, m.hose.length, gl.UNSIGNED_SHORT, 0); gl.bindVertexArray(null);
+    }
     const dome = (sets, v) => { gl.depthMask(false); use('dome', ...sets, v); full(); gl.depthMask(true); };
     /** Heights of the land as a picture, for the grass to stand on. */
     const hills = (z, w, h, old) => { if (old) gl.deleteTexture(old); return tex(w, h, gl.R32F, gl.RED, gl.FLOAT, z, { near: true }); };
-    return { use, leaves, distance, blades, dome, paintSky, fromSun, shading, hills, wide, near, grainT, leafPic, small, ways: [1.7 / Q.wide, 2.6 / Q.near], slower: (n) => { share = n; } };
+    return { use, leaves, distance, blades, dome, figure, paintSky, fromSun, shading, hills, wide, near, grainT, leafPic, small, ways: [1.7 / Q.wide, 2.6 / Q.near], slower: (n) => { share = n; } };
   }
   Object.assign(G, { look, BLOOMS, LEAFY: new Set(Object.keys(CROWNS)), coatOf, moodOf, lin, SUN });
 })();

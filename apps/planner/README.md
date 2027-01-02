@@ -25,14 +25,16 @@ staff, books, story), *People* (customers, promotion, festivals) and *Play* (you
 **Time:** each month has four equal weeks. The hourglass shows how much of the month remains. Pause stops the clock;
 2x runs it twice as fast. *Menu → Settings → Developer speeds* adds 3x and 8x on this device.
 
-**Playing a hole:** there are five clubs: driver, wood, iron, wedge and putter. The right one is picked for the distance; tap another, or press 1 to 5,
-to change it. Each covers a range of yards, and how far you pull sets the distance. Scroll, or press + and −, to zoom. Rough, sand and trees make
+**Playing a hole:** there are five clubs: driver, wood, iron, wedge and putter. The right one is picked for the distance. In 3D, tap either side of the
+club row below the small map to change clubs, or tap the centre club for shot details and all five choices. Keys 1 to 5 select directly.
+Each covers a range of yards, and how far you pull sets the distance. Scroll, or press + and −, to zoom. Rough, sand and trees make
 a shot less certain: it can come out long or short, drift off line, and spin or bend less. Long clubs suffer most.
 With *Slopes* on, darts point downhill. In Map view, pale is gentle, yellow is clear, red is steep.
 
 **Holes are played in 3D**, on the same land you built; running the club stays on the map. Drag to turn, or tap the small map, to
-aim. Then swing one of two ways: *Flick*, where you pull the ball back to the gold mark and flick up straight (the lowest point of the pull sets the power, and a full swing always fits the screen), or *Timing*, where you
-tap three times. Pull past the top of the gauge and the ball can go anywhere. *Map view* goes back to the old way of playing.
+aim. Pull the ball back to the gold mark and flick up straight. The lowest point of the pull sets the power.
+Pull past the top of the gauge and the ball can go anywhere. For a three-tap swing instead, turn on *Menu → Settings → Timing swing*.
+The choice applies to both 3D and Map view and is saved on this device.
 
 **The flick shapes the shot.** Flick straight up for a straight ball, or at a slant to bend it that way. The small map previews
 the aim and traces the shot. In 3D, a fading line follows the ball after contact, except on putts.
@@ -121,6 +123,7 @@ for a private match, and each year ends with a front page and an awards evening.
 | `hallart.js` | Clubhouse stalls, furniture, walls, porch and floors |
 | `groundsart.js` | The grandstand, museum, golf school, guest rooms and building sites |
 | `look.js` | How 3D holes look: sunlight, shadows, sky, grass, leaves, water, sand, and the hills and woods beyond the course, for each season, site and weather. Small screens get a lighter version, and it eases off by itself when frames come slowly |
+| `figure.js` | The smooth golfer used in 3D: the painted body, five clubs, and how every part moves in a swing, a putt, or when waiting, happy or sad. Only Robin so far; `stage.js` still draws the others as pixel figures |
 | `stage.js` | The course, golfers and camera in 3D. It only draws: shots come from `ball.js`, colours and light from `look.js` |
 | `draw.js` | Ground textures, seasons, the scene from four sides, the map and heatmaps |
 | `index.html`, `style.css`, `phone.css` | Shared controls, desktop styling and phone layouts in both orientations |
