@@ -12,6 +12,7 @@ struct MyGameView: View {
     private let tabRoot: Bool
     @State private var golfer: String?
     @State private var unresolved = false
+    @State private var showingLessons = false
     @State private var showingThoughts = false
     @State private var videoLibrary: VideoLibrary?
 
@@ -60,6 +61,7 @@ struct MyGameView: View {
                     needsChoice: needsChoice,
                     hasLiveRound: appState.activeRound != nil,
                     chooseGolfer: { choosingGolfer = true },
+                    showLessons: { showingLessons = true },
                     showThoughts: { showingThoughts = true },
                     showVideos: openVideos,
                     latest: latest, pending: pending, openRound: { review = $0 },
@@ -77,6 +79,7 @@ struct MyGameView: View {
                     if needsChoice {
                         Button("Choose a golfer") { choosingGolfer = true }
                     } else {
+                        Button("Swing Lessons") { showingLessons = true }
                         Button("Swing Thoughts") { showingThoughts = true }
                         Button("Swing Videos", action: openVideos)
                     }
@@ -105,6 +108,12 @@ struct MyGameView: View {
         }
         .navigationDestination(isPresented: $showingRounds) {
             rounds
+        }
+        .navigationDestination(isPresented: $showingLessons) {
+            if !needsChoice {
+                SwingThoughtsView(golfer: selected, store: appState.swingLessons)
+                    .clubTabClearance(tabRoot)
+            }
         }
         .navigationDestination(isPresented: $showingThoughts) {
             if !needsChoice {
@@ -604,6 +613,7 @@ struct MyGameSummary: View {
     var needsChoice = false
     var hasLiveRound = false
     let chooseGolfer: () -> Void
+    let showLessons: () -> Void
     let showThoughts: () -> Void
     let showVideos: () -> Void
     var latest: MyGameRound? = nil
@@ -632,6 +642,8 @@ struct MyGameSummary: View {
                     startCard
                 }
                 ClubCard(title: "My Swing") {
+                    CaddieAction(title: "Swing Lessons", symbol: "book.closed", disclosure: true, action: showLessons)
+                    Divider()
                     CaddieAction(title: "Swing Videos", symbol: "video.fill", disclosure: true, action: showVideos)
                     Divider()
                     CaddieAction(title: "Swing Thoughts", symbol: "square.and.pencil", disclosure: true, action: showThoughts)

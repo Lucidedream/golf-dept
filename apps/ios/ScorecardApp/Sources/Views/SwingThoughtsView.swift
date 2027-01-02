@@ -1,6 +1,21 @@
 import ScorecardCore
 import SwiftUI
 
+struct SwingReferenceLabel: View {
+    @Environment(\.clubPalette) private var palette
+    let citation: SwingReference.Citation
+
+    var body: some View {
+        Label {
+            let source = citation.source == .lesson ? Text("Swing Lessons") : Text("Swing Thoughts")
+            Text("\(source) · \(citation.date, style: .date)")
+        } icon: {
+            Image(systemName: "iphone")
+        }
+        .font(.subheadline.weight(.medium)).foregroundStyle(palette.accent)
+    }
+}
+
 struct SwingThoughtsView: View {
     let golfer: String?
     let store: SwingThoughtStore
@@ -8,7 +23,7 @@ struct SwingThoughtsView: View {
     var body: some View {
         SwingNotebook(golfer: golfer, store: store)
             .id(golfer.map { Data($0.utf8) })
-            .navigationTitle("Swing Thoughts")
+            .navigationTitle(store.notebook == .lessons ? Text("Swing Lessons") : Text("Swing Thoughts"))
     }
 }
 
@@ -16,7 +31,7 @@ private extension SwingTag {
     var title: LocalizedStringKey { LocalizedStringKey(rawValue.capitalized) }
 }
 
-private struct SwingTagsLabel: View {
+struct SwingTagsLabel: View {
     @Environment(\.locale) private var locale
     @Environment(\.clubPalette) private var palette
     let tags: Set<SwingTag>
@@ -40,12 +55,14 @@ private struct SwingNotebook: View {
     }
 
     @Environment(\.clubPalette) private var palette
+    @Environment(\.locale) private var locale
     let golfer: String?
     let store: SwingThoughtStore
     @State private var editing: Editing?
     @State private var search = ""
     @State private var tag: SwingTag?
     @State private var loadFailed = false
+    private var lessons: Bool { store.notebook == .lessons }
 
     var body: some View {
         CaddiePage {
@@ -60,17 +77,24 @@ private struct SwingNotebook: View {
                     CaddieAction(title: "Try Again", action: load)
                 }
             } else {
-                ClubCard(title: "Notebook") {
-                    CaddieAction(title: "New swing thought", symbol: "square.and.pencil") {
+                ClubCard(title: lessons ? "Coach’s instructions" : "Notebook") {
+                    CaddieAction(title: lessons ? "New swing lesson" : "New swing thought", symbol: "square.and.pencil") {
                         editing = Editing(note: nil)
                     }
                     Divider()
-                    DisclosureGroup("About this notebook") {
-                        Text("Write freely. Clubhouse finds tags and a short cue on this device. Saving never sends your note.")
-                    }.font(.subheadline).foregroundStyle(palette.graphite)
+                    if lessons {
+                        DisclosureGroup("How Caddie answers") {
+                            Text("Hound and Whippet check your coach’s lessons first, then remembered Swing Thoughts. Local answers are never sent to online chat.")
+                            Text("Use one lesson per topic. If two lessons match equally well, the most recent lesson wins. Turn off a reference to keep it for your records only.")
+                        }.font(.subheadline).foregroundStyle(palette.graphite)
+                    } else {
+                        DisclosureGroup("About this notebook") {
+                            Text("Tags and cues are found on this device. Save offers a rewrite for new drafts and only translates edits to bilingual entries.")
+                        }.font(.subheadline).foregroundStyle(palette.graphite)
+                    }
                 }
                 entries
-                SwingMemorySection(golfer: golfer, store: store, inNotebook: true)
+                if !lessons { SwingMemorySection(golfer: golfer, store: store, inNotebook: true) }
             }
         }
         .onAppear(perform: load)
@@ -92,9 +116,10 @@ private struct SwingNotebook: View {
 
     @ViewBuilder private var entries: some View {
         if !store.notes(for: golfer).isEmpty {
+            let language = ClubLanguage.match(locale.identifier)
             let notes = store.notes(for: golfer, search: search, tag: tag)
-            ClubCard(title: "Saved thoughts", spacing: 6) {
-                CaddieField(title: "Search notes and cues") {
+            ClubCard(title: lessons ? "Saved lessons" : "Saved thoughts", spacing: 6) {
+                CaddieField(title: lessons ? "Search lessons" : "Search notes and cues") {
                     TextField("", text: $search)
                 }
                 CaddieChoice(title: "Filter by tag", selection: $tag) {
@@ -106,7 +131,7 @@ private struct SwingNotebook: View {
                     }
                 }
                 if notes.isEmpty {
-                    Text("No matching thoughts.").foregroundStyle(palette.graphite)
+                    Text(lessons ? "No matching lessons." : "No matching thoughts.").foregroundStyle(palette.graphite)
                     CaddieAction(title: "Clear filters", symbol: "xmark.circle") {
                         search = ""
                         tag = nil
@@ -123,11 +148,17 @@ private struct SwingNotebook: View {
                                 Image(systemName: "chevron.forward").font(.footnote).accessibilityHidden(true)
                             }
                             if !note.cue.isEmpty {
-                                Text(verbatim: note.cue).font(palette.displayFont(.headline))
+                                Text(verbatim: ParMarkdown(notebook: note.draft.cue(in: language)).plainText)
+                                    .font(palette.displayFont(.headline))
                             }
-                            Text(verbatim: note.text).lineLimit(2)
+                            Text(verbatim: ParMarkdown(notebook: note.draft.text(in: language)).plainText)
+                                .lineLimit(lessons ? 3 : 2)
+                                .font(lessons ? palette.displayFont(.headline) : .body)
                             if !note.tags.isEmpty { SwingTagsLabel(tags: note.tags) }
-                            if note.remembered && !note.cue.isEmpty {
+                            if lessons && note.remembered {
+                                Label("Coach reference", systemImage: "checkmark.seal")
+                                    .font(.footnote).foregroundStyle(palette.accent)
+                            } else if note.remembered && !note.cue.isEmpty {
                                 Label("Remembered by both caddies", systemImage: "checkmark.circle")
                                     .font(.footnote).foregroundStyle(palette.accent)
                             } else {
@@ -144,6 +175,7 @@ private struct SwingNotebook: View {
 
 struct SwingMemorySection: View {
     @Environment(\.clubPalette) private var palette
+    @Environment(\.locale) private var locale
     let golfer: String?
     let store: SwingThoughtStore
     var inNotebook = false
@@ -163,7 +195,7 @@ struct SwingMemorySection: View {
                 if let sharing {
                     CaddieToggle(title: "Share relevant swing cues online", isOn: sharing)
                         .disabled(!cues.contains { $0.onlinePreview != nil })
-                    Text("Off by default. Only for this golfer, destination and chat visit. Changing notes turns sharing off. Private notes are never sent.")
+                    Text("Off by default. Only for this golfer, destination and chat visit. Changing notes turns sharing off. Chat never includes your full notes.")
                         .font(.subheadline).foregroundStyle(palette.graphite)
                 }
                 DisclosureGroup("Remembered cues (\(cues.count))") {
@@ -196,7 +228,8 @@ struct SwingMemorySection: View {
     @ViewBuilder private func cueRows(_ cues: [SwingThought]) -> some View {
         ForEach(cues) { note in
             Divider()
-            Text(verbatim: note.cue).font(palette.displayFont(.headline))
+            Text(verbatim: ParMarkdown(notebook: note.draft.cue(in: ClubLanguage.match(locale.identifier))).plainText)
+                .font(palette.displayFont(.headline))
             SwingCuePreview(draft: note.draft)
             CaddieAction(title: "Edit cue", symbol: "pencil") { editing = note }
             CaddieAction(title: "Forget", symbol: "minus.circle", destructive: true) { forgetting = note }
@@ -222,17 +255,67 @@ private struct SwingCuePreview: View {
     }
 }
 
+struct SwingRewriteReview: View {
+    @Environment(\.clubPalette) private var palette
+    let proposal: SwingRewrite
+    let original: String
+    let translationFailed: Bool
+    let approve: () -> Void
+    let revise: () -> Void
+
+    var body: some View {
+        ClubCard(title: "Caddie rewrite", spacing: 8) {
+            ParAnswer(notebook: proposal.text).equatable().padding(.vertical, 8)
+            Divider()
+            DisclosureGroup("Original draft") {
+                ParAnswer(notebook: original).equatable().font(.subheadline)
+            }
+        }
+        ClubPanel(spacing: 6) {
+            if translationFailed {
+                Text("Translation unavailable. Nothing was replaced. Retry or save the original.")
+                    .font(.subheadline).foregroundStyle(palette.saddle)
+            } else {
+                Text("Approval sends the rewrite for translation. Only the final English and Chinese versions will be saved.")
+                    .font(.subheadline).foregroundStyle(palette.graphite)
+            }
+            CaddieAction(title: translationFailed ? "Retry translation" : "Approve & translate",
+                         symbol: "checkmark.circle", action: approve)
+                .font(palette.displayFont(.headline))
+            Divider()
+            CaddieAction(title: "Back to draft", symbol: "pencil", action: revise)
+        }
+    }
+}
+
 struct SwingThoughtEditor: View {
+    private enum TextMode { case edit, preview, translation }
+
     @Environment(\.clubPalette) private var palette
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
+    @Environment(\.scenePhase) private var scene
     private let golfer: String?
     private let store: SwingThoughtStore
     private let note: SwingThought?
     private let initial: SwingThoughtDraft
+    private var lesson: Bool { store.notebook == .lessons }
+    @State private var lessonDate: Date
     @State private var draft: SwingThoughtDraft
+    @State private var textMode: TextMode
     @State private var discarding = false
     @State private var deleting = false
     @State private var failed = false
+    @State private var connection: ParConnection?
+    @State private var request: SwingWriting?
+    @State private var proposal: SwingRewrite?
+    @State private var failedOperation: SwingWriting.Operation?
+
+    private var language: ClubLanguage { ClubLanguage.match(locale.identifier) }
+    private var writeUp: String { draft.text(in: language) }
+    private var textChanged: Bool { writeUp != initial.text(in: language) }
+    private var finalized: Bool { initial.translation(for: language) != nil }
+    private var canTranslate: Bool { connection != nil && writeUp.unicodeScalars.count <= SwingWriting.limit }
 
     init(golfer: String?, store: SwingThoughtStore, note: SwingThought?) {
         self.golfer = golfer
@@ -240,46 +323,73 @@ struct SwingThoughtEditor: View {
         self.note = note
         initial = note?.draft ?? SwingThoughtDraft()
         _draft = State(initialValue: initial)
+        _textMode = State(initialValue: note == nil ? .edit : .preview)
+        _lessonDate = State(initialValue: note?.date ?? .now)
     }
 
     private var dirty: Bool {
-        draft.text != initial.text || draft.remembered != initial.remembered ||
-            draft.cueOverride != initial.cueOverride || draft.tagOverride != initial.tagOverride
+        textChanged || draft.remembered != initial.remembered ||
+            draft.cueOverride != initial.cueOverride || draft.tagOverride != initial.tagOverride ||
+            (lesson && note != nil && lessonDate != note?.date)
+    }
+
+    private var title: Text {
+        if lesson { return note == nil ? Text("New swing lesson") : Text("Edit swing lesson") }
+        return note == nil ? Text("New swing thought") : Text("Edit swing thought")
     }
 
     var body: some View {
         CaddiePage {
-            ClubCard(title: "Private note", spacing: 8) {
-                if let note { Text(note.date, style: .date).font(.subheadline).foregroundStyle(palette.graphite) }
-                CaddieField(title: "What did you notice?") {
-                    TextField("", text: $draft.text, axis: .vertical)
-                        .lineLimit(3...)
+            if let request {
+                ClubPanel {
+                    ProgressView(request.operation == .rewrite ? "Rewriting…" : "Translating…")
+                        .frame(maxWidth: .infinity, minHeight: GolfSpace.target)
+                    CaddieAction(title: "Stop", symbol: "stop.circle") { self.request = nil }
                 }
-                SwingTagsLabel(tags: draft.tags)
-                tagPicker
+            } else if let proposal {
+                SwingRewriteReview(proposal: proposal, original: writeUp, translationFailed: failedOperation == .translate) {
+                    failedOperation = nil
+                    request = proposal.translation
+                } revise: {
+                    self.proposal = nil
+                    failedOperation = nil
+                }
+            } else {
+                fields
             }
-            cueEditor
-            if let note {
-                CaddieAction(title: "Delete thought", symbol: "trash", destructive: true) { deleting = true }
-                    .confirmationDialog("Delete this note and its cue?", isPresented: $deleting, titleVisibility: .visible) {
-                        Button("Delete", role: .destructive) {
-                            do { try store.delete(note.id, for: golfer); dismiss() } catch { failed = true }
-                        }
-                        Button("Cancel", role: .cancel) {}
-                    }
+            if textChanged && draft.canSave && (canTranslate || finalized) {
+                CaddieAction(title: finalized ? "Save without translation" : "Save Original",
+                             symbol: "iphone") { persist(draft) }
             }
+            if request == nil && proposal == nil, let note { deleteAction(note) }
         }
-        .navigationTitle(note == nil ? Text("New swing thought") : Text("Edit swing thought"))
+        .navigationTitle(proposal == nil ? title : Text("Review rewrite"))
+        #if os(iOS)
+        .onAppear { connection = ParConnection.load() }
+        #endif
+        .onChange(of: language) {
+            if textMode == .translation { textMode = .preview }
+            request = nil
+            proposal = nil
+            failedOperation = nil
+        }
+        .onChange(of: scene) {
+            if scene != .active { request = nil }
+        }
+        .onDisappear { request = nil }
+        .task(id: request) { if let request { await run(request) } }
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("Cancel") {
+                    request = nil
                     if dirty { discarding = true } else { dismiss() }
                 }.frame(minHeight: GolfSpace.target)
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button("Save") {
-                    do { try store.save(draft, for: golfer); dismiss() } catch { failed = true }
-                }.frame(minHeight: GolfSpace.target).disabled(!dirty || !draft.canSave)
+                if request == nil && proposal == nil {
+                    Button("Save", action: save).frame(minHeight: GolfSpace.target)
+                        .disabled(!dirty || !draft.canSave || (finalized && textChanged && !canTranslate))
+                }
             }
         }
         .interactiveDismissDisabled(dirty)
@@ -287,9 +397,146 @@ struct SwingThoughtEditor: View {
             Button("Discard changes", role: .destructive) { dismiss() }
             Button("Keep editing", role: .cancel) {}
         }
-        .alert("Couldn’t update this thought. Your draft is still here.", isPresented: $failed) {
+        .alert(lesson ? Text("Couldn’t update this lesson. Your draft is still here.") :
+                Text("Couldn’t update this thought. Your draft is still here."), isPresented: $failed) {
             Button("OK", role: .cancel) {}
         }
+    }
+
+    @ViewBuilder private var fields: some View {
+        ClubCard(title: lesson ? "Coach’s instructions" : "Private note", spacing: 8) {
+            if lesson {
+                DatePicker("Lesson date", selection: $lessonDate, in: ...Date.now, displayedComponents: .date)
+            } else if let note {
+                Text(note.date, style: .date).font(.subheadline).foregroundStyle(palette.graphite)
+            }
+            let translation = draft.translation(for: language)
+            Picker(lesson ? "Coach’s instructions" : "Private note", selection: $textMode) {
+                Text("Edit").tag(TextMode.edit)
+                Text("Preview").tag(TextMode.preview)
+                if translation != nil {
+                    Text(verbatim: language == .english ? "中文" : "English").tag(TextMode.translation)
+                }
+            }.pickerStyle(.segmented).labelsHidden()
+                .disabled(writeUp.isEmpty)
+            if textMode != .edit {
+                let displayed = textMode == .translation ? translation ?? writeUp : writeUp
+                ParAnswer(notebook: displayed).equatable().padding(.vertical, 8)
+            } else {
+                CaddieField(title: lesson ? "What did your coach teach you?" : "What did you notice?") {
+                    TextField("", text: Binding(get: { writeUp }, set: { value in
+                        draft.editText(value, in: language, original: initial)
+                        failedOperation = nil
+                    }), axis: .vertical)
+                        .lineLimit((lesson ? 5 : 3)...)
+                }
+            }
+            if finalized && textChanged && !canTranslate {
+                Text("Translation unavailable. Saving without translation removes the previous translation.")
+                    .font(.footnote).foregroundStyle(palette.saddle)
+            } else if let connection, !writeUp.isEmpty, textMode != .translation {
+                if writeUp.unicodeScalars.count > SwingWriting.limit {
+                    Text("Too long for Caddie. Save keeps the original on this device.")
+                        .font(.footnote).foregroundStyle(palette.graphite)
+                } else if textChanged {
+                    let host = URL(string: connection.endpoint)?.host ?? connection.endpoint
+                    if finalized {
+                        Text("Save keeps your wording and sends it to \(host) only for translation.")
+                            .font(.footnote).foregroundStyle(palette.graphite)
+                    } else {
+                        Text("Save sends this text to \(host) for review. Save Original skips Caddie.")
+                            .font(.footnote).foregroundStyle(palette.graphite)
+                    }
+                }
+                if note != nil && canTranslate && (finalized || !textChanged) {
+                    CaddieAction(title: "Rewrite with Caddie", symbol: "wand.and.stars", action: rewrite)
+                        .disabled(!draft.canSave)
+                }
+                if failedOperation == .translate {
+                    Text("Translation unavailable. Your edits are still here. Tap Save to retry.")
+                        .font(.footnote).foregroundStyle(palette.saddle)
+                } else if failedOperation == .rewrite {
+                    Text("Rewrite unavailable. Your draft is unchanged.")
+                        .font(.footnote).foregroundStyle(palette.saddle)
+                }
+            }
+            SwingTagsLabel(tags: draft.tags)
+            tagPicker
+        }
+        if lesson {
+            ClubPanel { CaddieToggle(title: "Use as coach reference", isOn: $draft.remembered) }
+        } else {
+            cueEditor
+        }
+    }
+
+    private func deleteAction(_ note: SwingThought) -> some View {
+        CaddieAction(title: lesson ? "Delete lesson" : "Delete thought", symbol: "trash", destructive: true) { deleting = true }
+            .confirmationDialog(lesson ? Text("Delete this lesson?") : Text("Delete this note and its cue?"),
+                                isPresented: $deleting, titleVisibility: .visible) {
+                Button("Delete", role: .destructive) {
+                    do { try store.delete(note.id, for: golfer); dismiss() } catch { failed = true }
+                }
+                Button("Cancel", role: .cancel) {}
+            }
+    }
+
+    private func save() {
+        guard textChanged, canTranslate else {
+            persist(draft)
+            return
+        }
+        failedOperation = nil
+        request = draft.writingRequest(original: initial, language: language)
+    }
+
+    private func rewrite() {
+        failedOperation = nil
+        request = draft.writingRequest(original: initial, language: language, rewrite: true)
+    }
+
+    private func run(_ edit: SwingWriting) async {
+        guard !Task.isCancelled, request == edit else { return }
+        guard let connection, connection == ParConnection.load(),
+              let service = ParChatService(endpoint: connection.endpoint, token: connection.token) else {
+            request = nil
+            failedOperation = edit.operation
+            return
+        }
+        let config = URLSessionConfiguration.ephemeral
+        config.urlCache = nil
+        config.httpCookieStorage = nil
+        config.urlCredentialStorage = nil
+        config.timeoutIntervalForResource = 60
+        let session = URLSession(configuration: config)
+        defer { session.invalidateAndCancel() }
+        let response = await service.editNotebook(edit, session: session)
+        guard !Task.isCancelled, request == edit else { return }
+        request = nil
+        guard connection == ParConnection.load(), let response else {
+            failedOperation = edit.operation
+            return
+        }
+        switch edit.operation {
+        case .rewrite:
+            proposal = SwingRewrite(response: response, to: edit)
+            if proposal == nil { failedOperation = .rewrite }
+        case .translate:
+            let expected = proposal?.translation ?? draft.writingRequest(original: initial, language: language)
+            guard expected == edit, let final = draft.translated(edit, from: language, response: response) else {
+                failedOperation = .translate
+                return
+            }
+            persist(final)
+        }
+    }
+
+    private func persist(_ value: SwingThoughtDraft) {
+        request = nil
+        do {
+            try store.save(value, for: golfer, lessonDate: lesson ? lessonDate : nil)
+            dismiss()
+        } catch { failed = true }
     }
 
     private var tagPicker: some View {
@@ -324,7 +571,7 @@ struct SwingThoughtEditor: View {
     private var cueEditor: some View {
         ClubCard(title: "Caddie cue", spacing: 8) {
             CaddieField(title: "Short reminder") {
-                TextField("Short reminder", text: Binding(get: { draft.cueOverride ?? draft.cue },
+                TextField("Short reminder", text: Binding(get: { draft.cueOverride ?? draft.cue(in: language) },
                                                          set: { draft.cueOverride = $0 }), axis: .vertical)
             }
             if draft.cue.count > SwingThoughtDraft.cueLimit {

@@ -11,7 +11,11 @@ public struct ClubSearch {
     public struct Results {
         public let courses: [GolfCourse]
         public let rounds: [RoundMatch]
+        public let lessons: [SwingThought]
+        public let thoughts: [SwingThought]
         public let isBrowsing: Bool
+
+        public var isEmpty: Bool { courses.isEmpty && rounds.isEmpty && lessons.isEmpty && thoughts.isEmpty }
     }
 
     private let courses: [(course: GolfCourse, text: String)]
@@ -38,7 +42,8 @@ public struct ClubSearch {
         }
     }
 
-    public func results(for query: String) -> Results {
+    public func results(for query: String, lessons: [SwingThought] = [], thoughts: [SwingThought] = [],
+                        tagName: (SwingTag) -> String = { $0.rawValue }) -> Results {
         let terms = Self.fold(query).split(whereSeparator: \.isWhitespace).map(String.init)
         if terms.isEmpty {
             let byName = Dictionary(uniqueKeysWithValues: courses.map { ($0.course.name, $0.course) })
@@ -50,7 +55,7 @@ public struct ClubSearch {
                 if recent.count == 5 { break }
             }
             return Results(courses: recent.isEmpty ? courses.map(\.course) : recent,
-                           rounds: rounds.prefix(5).map(\.match), isBrowsing: true)
+                           rounds: rounds.prefix(5).map(\.match), lessons: [], thoughts: [], isBrowsing: true)
         }
         let matchingCourses = courses.filter { item in terms.allSatisfy { item.text.contains($0) } }
         let matchingRounds = rounds.compactMap { item -> RoundMatch? in
@@ -63,7 +68,9 @@ public struct ClubSearch {
             guard !slots.isEmpty else { return nil }
             return RoundMatch(entry: item.match.entry, slots: slots, date: item.match.date)
         }
-        return Results(courses: matchingCourses.map(\.course), rounds: matchingRounds, isBrowsing: false)
+        return Results(courses: matchingCourses.map(\.course), rounds: matchingRounds,
+                       lessons: lessons.filter { $0.matches(query, tagName: tagName) },
+                       thoughts: thoughts.filter { $0.matches(query, tagName: tagName) }, isBrowsing: false)
     }
 
     private static func fold(_ text: String) -> String {

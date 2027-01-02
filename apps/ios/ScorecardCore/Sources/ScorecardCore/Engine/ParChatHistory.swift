@@ -31,6 +31,7 @@ public struct ParChat: Identifiable, Codable, Sendable {
         public fileprivate(set) var reviewComparison: Bool?
         public fileprivate(set) var sharedGolfEvidence: Bool?
         public fileprivate(set) var answer: String?
+        public fileprivate(set) var swingCitation: SwingReference.Citation?
         public fileprivate(set) var recent: [ParAdvice.Recent] = []
         fileprivate var destination: Data?
         fileprivate var liveFacts: Data?
@@ -92,6 +93,14 @@ public struct ParChat: Identifiable, Codable, Sendable {
                           hole: scope.hole, holePar: scope.holePar, caddie: caddie,
                           reviewComparison: reviewComparison))
         updated = now
+    }
+
+    @discardableResult
+    public mutating func answer(_ reference: SwingReference, turnID: UUID, now: Date = .now) -> Bool {
+        guard origin.reviewID == nil,
+              answer(reference.text, turnID: turnID, sharedGolfEvidence: true, now: now) else { return false }
+        turns[turns.count - 1].swingCitation = reference.citation
+        return true
     }
 
     @discardableResult

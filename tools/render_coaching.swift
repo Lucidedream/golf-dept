@@ -87,6 +87,15 @@ struct RenderCoaching {
         ] {
             let palette = theme.palette
             let notebook = SwingThoughtStore(directory: root.appendingPathComponent(name))
+            let lessons = SwingThoughtStore(directory: root.appendingPathComponent(name), notebook: .lessons)
+            let instruction = language == "zh-Hans" ? "## 一号木\n\n1. 上杆顶点**停一拍**。\n2. 收杆保持平衡。" :
+                language == "zh-Hant" ? "## 一號木\n\n1. 上桿頂點**停一拍**。\n2. 收桿保持平衡。" :
+                "## Driver tempo\n\n1. **Pause** at the top.\n2. Finish in *balance*.\n\n> Keep the rhythm steady."
+            let rough = language == "en" ? "一号木 上杆停 顶点 别急" : "driver pause top don't rush"
+            let rewrite = SwingRewrite(response: instruction, to: SwingWriting(.rewrite, language: .match(language), text: rough)!)!
+            let translated = language == "en" ? "一号木：上杆顶点停一下，收杆保持平衡。" : "Driver: pause at the top and maintain a steady tempo."
+            let polished = SwingThoughtDraft(text: rough).approving(rewrite, translation: translated)!
+            let lesson = try lessons.save(polished, for: golfer, now: start)
             let text = language == "zh-Hans" ? "今天一号木太急了。上杆顶点停一下。" :
                 language == "zh-Hant" ? "今天一號木太快了，頂點停一拍。" : "I rushed my driver today. Pause at the top."
             let thought = try notebook.save(.init(text: text), for: golfer, now: start)
@@ -99,7 +108,7 @@ struct RenderCoaching {
                                                  onOpen: { _, _ in }))),
                 ("dashboard", AnyView(MyGameSummary(memory: memory, profile: dark ? completeProfile : profile,
                     editMemory: { _ in }, showCourses: {}, coaching: AnyView(practice), golfer: golfer, isMe: true,
-                    chooseGolfer: {}, showThoughts: {}, showVideos: {}, latest: latest, pending: imported, openRound: { _ in },
+                    chooseGolfer: {}, showLessons: {}, showThoughts: {}, showVideos: {}, latest: latest, pending: imported, openRound: { _ in },
                     allRounds: {}, fullPerformance: { _ in }, scan: {}, score: {}))),
                 ("form-details", AnyView(CaddiePage {
                     MyGameRecentForm(profile: dark ? completeProfile : profile, expanded: true) { _ in }
@@ -111,11 +120,11 @@ struct RenderCoaching {
                     MyGamePerformance(profile: profile, window: .last5)
                 })),
                 ("first-visit", AnyView(MyGameSummary(memory: CaddieMemory(), profile: nil,
-                    editMemory: { _ in }, showCourses: {}, coaching: AnyView(starter), chooseGolfer: {}, showThoughts: {},
+                    editMemory: { _ in }, showCourses: {}, coaching: AnyView(starter), chooseGolfer: {}, showLessons: {}, showThoughts: {},
                     showVideos: {}, openRound: { _ in }, allRounds: {}, fullPerformance: { _ in }, scan: {}, score: {}))),
                 ("choose-golfer", AnyView(MyGameSummary(memory: CaddieMemory(), profile: nil,
                     editMemory: { _ in }, showCourses: {}, coaching: AnyView(starter), needsChoice: true,
-                    chooseGolfer: {}, showThoughts: {}, showVideos: {}, openRound: { _ in }, allRounds: {},
+                    chooseGolfer: {}, showLessons: {}, showThoughts: {}, showVideos: {}, openRound: { _ in }, allRounds: {},
                     fullPerformance: { _ in }, scan: {}, score: {}))),
                 ("log-practice", AnyView(CoachingPracticeForm(golfer: golfer, plan: plan, save: { _, _ in }))),
                 ("coaching", AnyView(CaddiePage {
@@ -132,6 +141,13 @@ struct RenderCoaching {
                         evidence: { CoachingEvidence(plan: $0, golfer: golfer, profile: profile) })
                 })),
                 ("notebook", AnyView(SwingThoughtsView(golfer: golfer, store: notebook))),
+                ("lessons", AnyView(SwingThoughtsView(golfer: golfer, store: lessons))),
+                ("lesson-editor", AnyView(SwingThoughtEditor(golfer: golfer, store: lessons, note: lesson))),
+                ("rewrite", AnyView(CaddiePage {
+                    SwingRewriteReview(proposal: rewrite, original: rough, translationFailed: false,
+                                       approve: {}, revise: {})
+                    CaddieAction(title: "Save Original", symbol: "iphone") {}
+                })),
                 ("swing-editor", AnyView(SwingThoughtEditor(golfer: golfer, store: notebook, note: thought))),
                 ("memory", AnyView(CaddieMemoryReview(golfer: golfer, memory: memory, summary: memory.onlineSummary,
                     destination: endpoint, swing: SwingMemorySection(golfer: golfer, store: notebook, sharing: .constant(false)),

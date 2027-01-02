@@ -12,6 +12,7 @@ final class AppState {
     let store: GolfLocalStore
     let voice = ParVoice()
     var chats: ParChatHistory
+    let swingLessons: SwingThoughtStore
     let swingThoughts: SwingThoughtStore
     let swingVideos: SwingVideoStore
     var coaching: CaddieCoachingStore
@@ -58,6 +59,7 @@ final class AppState {
             names.formUnion(round.enabledPlayerSlots.map { round.players[$0].name })
         }
         names.formUnion(coaching.namedGolfers)
+        names.formUnion(swingLessons.namedGolfers)
         names.formUnion(swingThoughts.namedGolfers)
         names.formUnion(swingVideos.namedGolfers)
         names.formUnion(chats.golfers.compactMap { $0 })
@@ -115,6 +117,7 @@ final class AppState {
         identityDefaults = defaults
         myGamePreferencesURL = support.appendingPathComponent("my-game-identity-v1.json")
         chats = ParChatHistory(directory: support)
+        swingLessons = SwingThoughtStore(directory: support, notebook: .lessons)
         swingThoughts = SwingThoughtStore(directory: support)
         swingVideos = SwingVideoStore(directory: support)
         coaching = CaddieCoachingStore(directory: support)

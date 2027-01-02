@@ -236,6 +236,33 @@ async function fixture(t, {settings = env, respond = res => res.end(answer), tim
   return {calls, post, raw};
 }
 
+test('notebook edits isolate the draft and select only the requested task and language', async t => {
+  const {post, calls} = await fixture(t, {settings: {...gatewayEnv, CADDIE_GOLF_TOOLS: '1'}});
+  const notebook = {operation: 'rewrite', language: 'en', text: 'PRIVATE 顶点停一拍。'};
+  assert.equal((await post({notebook})).status, 200);
+  const approved = 'Pause for one beat at the top.';
+  for (const language of ['zh-Hans', 'zh-Hant']) {
+    assert.equal((await post({notebook: {operation: 'translate', language, text: approved}})).status, 200);
+  }
+  const [rewrite, simplified, traditional] = calls.map(call => call.body);
+  assert.match(rewrite.messages[0].content, /Organize.*in English/);
+  assert.match(simplified.messages[0].content, /Translate the approved.*in Simplified Chinese/);
+  assert.match(traditional.messages[0].content, /in Traditional Chinese/);
+  for (const body of [rewrite, simplified, traditional]) {
+    assert.equal(body.model, 'openclaw/par');
+    assert.equal(body.tools, undefined);
+    assert.equal(body.messages.length, 2);
+    assert.doesNotMatch(body.messages[0].content, /PRIVATE|Speak English/);
+    assert.deepEqual(body.messages[1], {role: 'user', content: body === rewrite ? notebook.text : approved});
+  }
+  for (const invalid of [{notebook, ...chat}, {notebook, context: 'extra'}, {notebook, golf: {}},
+    ...[{text: ' '}, {text: 'a'.repeat(6001)}, {language: 'other'}, {operation: 'chat'}, {golfer: 'extra'}]
+      .map(overrides => ({notebook: {...notebook, ...overrides}}))]) {
+    assert.equal((await post(invalid)).status, 400);
+  }
+  assert.equal(calls.length, 3);
+});
+
 test('requires HTTPS, separate credentials, and a model at startup', () => {
   for (const override of [
     {CADDIE_API_URL: 'http://model.invalid'}, {CADDIE_API_URL: 'https://name@model.invalid'},

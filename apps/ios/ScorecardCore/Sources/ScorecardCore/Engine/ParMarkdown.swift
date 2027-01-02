@@ -18,6 +18,19 @@ public struct ParMarkdown: Sendable {
 
     public private(set) var blocks: [Block] = []
 
+    /// Some notebook replies wrap the entire document in a Markdown code fence.
+    public init(notebook source: String) {
+        let trimmed = source.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lines = trimmed.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+        if lines.count >= 3, let first = lines.first?.lowercased(),
+           first == "```markdown" || first == "```md", lines.last == "```",
+           !lines.dropFirst().dropLast().contains("```") {
+            self.init(lines.dropFirst().dropLast().joined(separator: "\n"))
+        } else {
+            self.init(source)
+        }
+    }
+
     public init(_ source: String, streaming: Bool = false) {
         let input = Self.prepare(source, streaming: streaming)
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .full,

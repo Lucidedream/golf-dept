@@ -46,6 +46,7 @@ fi
     sed -n '/^extension GolfStats {/,/^}/p' "$views/ScorecardTableView.swift"
     sed -n '/^struct GolfMetric: View {/,/^}/p' "$views/HomeView.swift"
     sed -n '/^struct HomeSyncContent: View {/,/^}/p' "$views/HomeView.swift"
+    sed -n '/^struct ParAnswer: View, Equatable {/,/^}/p; /^private struct ParAnswerBlock: View {/,/^}/p' "$views/ParChatView.swift"
 } > "$work/ClubDesign.swift"
 
 core_args=(--package-path apps/ios/ScorecardCore --scratch-path "${COACHING_SCRATCH_PATH:-$PWD/$work/core}")

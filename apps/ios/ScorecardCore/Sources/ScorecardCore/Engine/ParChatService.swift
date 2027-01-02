@@ -50,6 +50,26 @@ public struct ParChatService: Sendable {
         self.token = token
     }
 
+    public func editNotebook(_ edit: SwingWriting, session: URLSession) async -> String? {
+        guard !Task.isCancelled else { return nil }
+        var request = URLRequest(url: endpoint, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 45)
+        request.httpMethod = "POST"
+        request.httpShouldHandleCookies = false
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        do {
+            request.httpBody = try JSONEncoder().encode(["notebook": edit])
+            let (bytes, response) = try await session.bytes(for: request, delegate: NoRedirect())
+            defer { bytes.task.cancel() }
+            guard let http = response as? HTTPURLResponse, http.statusCode == 200, http.mimeType == "application/json",
+                  let data = try await boundedData(bytes, limit: 64 * 1024),
+                  let text = try Response.decode(data)?.reply?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !Task.isCancelled, !text.contains(token), edit.accepts(text) else { return nil }
+            return text
+        } catch { return nil }
+    }
+
     public func reply(messages: [Message], context: String, session: URLSession,
                       tools: CaddieGolfTools? = nil,
                       toolContext: String? = nil,

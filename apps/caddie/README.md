@@ -3,10 +3,10 @@
 The app offers **Hound** (calm, conservative, protects par) and **Whippet**
 (positive, selective scoring). The OpenClaw agent ID stays `par` for
 compatibility with existing deployments; personality never changes model routing.
-Every **Ask Caddie** question goes through this service to OpenClaw by default,
-including scores, practice, club questions and round reviews. The app has no
-preset chat-answer engine or offline chat fallback. Automatic non-chat tee
-briefings and hole feedback still work offline.
+**Ask Caddie** checks matching swing lessons and remembered cues on the phone
+first. Other questions go through this service to OpenClaw by default, including
+scores, club questions and round reviews. Automatic non-chat tee briefings and
+hole feedback still work offline.
 
 Node 20+, no dependencies. From the repository root:
 
@@ -61,6 +61,27 @@ explicit `CADDIE_ENGINE=openclaw` deployments keep the same routing and keys.
 Missing gateway configuration fails startup; stale generic provider settings
 are never a fallback. An unrelated installation intentionally using a generic
 provider must explicitly set `CADDIE_ENGINE=openai` before updating.
+
+## Notebook editing
+
+Deploy the updated bridge and restart it at the existing `/v1/caddie` URL to
+enable bilingual Swing Lessons and Swing Thoughts. No additional credentials
+or model routing are required. Older bridges reject this request; the app can
+still save the original locally.
+
+An authenticated `POST` accepts an alternative body with exactly one `notebook`
+object: `{"notebook":{"operation":"rewrite","language":"en","text":"..."}}`.
+The only operations are `rewrite` and `translate`; the target is `en`, `zh-Hans`
+or `zh-Hant`. Text must be nonblank and at most 6,000 Unicode scalars. The app
+requests JSON and receives `{"reply":"..."}`. After review, the translation
+request contains the approved rewrite instead of the original. Edits to finalized
+bilingual entries use just one translation request with the user's exact edits
+unless they explicitly request another rewrite. No chat context, golf
+tools, profile or other notes are accepted. The editor uses a dedicated prompt,
+not the English-only chat instructions. The bridge does not store drafts; the
+configured model service may have its own retention policy.
+
+## Chat memory
 
 Memory is local. Only when the UI explicitly includes it does context append
 the normalized golf summary (at most 600 Unicode scalars), never raw saved

@@ -214,7 +214,10 @@ struct ParChatRow: View {
                 .font(.caption.weight(.medium)).foregroundStyle(palette.accent)
             }
             if let last = chat.turns.last {
-                Text(verbatim: last.answer.map { ParMarkdown($0).plainText.replacingOccurrences(of: "\n", with: " · ") }
+                Text(verbatim: last.answer.map {
+                    let parsed = last.swingCitation == nil ? ParMarkdown($0) : ParMarkdown(notebook: $0)
+                    return parsed.plainText.replacingOccurrences(of: "\n", with: " · ")
+                }
                      ?? last.label(reviewCourse: chat.origin.reviewID == nil ? nil : chat.origin.course, locale: locale))
                     .font(.subheadline).lineLimit(1)
             }
@@ -310,13 +313,27 @@ struct ParHistoryView: View {
 }
 
 // Keep historical answers out of the parser when only the streaming turn changes.
-private struct ParAnswer: View, Equatable {
+struct ParAnswer: View, Equatable {
     let source: String
     let streaming: Bool
+    private let notebook: Bool
+
+    init(source: String, streaming: Bool) {
+        self.source = source
+        self.streaming = streaming
+        notebook = false
+    }
+
+    init(notebook source: String) {
+        self.source = source
+        streaming = false
+        notebook = true
+    }
 
     var body: some View {
-        let answer = ParMarkdown(source, streaming: streaming)
+        let answer = notebook ? ParMarkdown(notebook: source) : ParMarkdown(source, streaming: streaming)
         VStack(alignment: .leading, spacing: 0) {
+            if notebook && answer.blocks.isEmpty { Text(verbatim: source) }
             ForEach(answer.blocks) { block in
                 ParAnswerBlock(block: block)
                     .padding(.top, block.id == answer.blocks.first?.id ? 0 : block.depth > 0 ? 6 : 12)
@@ -461,6 +478,9 @@ struct ParTranscript: View {
                         if awaiting {
                             CaddieWaitingIndicator(ink: palette.ink)
                                 .frame(maxWidth: .infinity, alignment: .leading)
+                        } else if let citation = turn.swingCitation, let answer = turn.answer {
+                            SwingReferenceLabel(citation: citation)
+                            ParAnswer(notebook: answer).equatable()
                         } else {
                             ParAnswer(source: turn.answer ?? partial, streaming: streaming).equatable()
                         }
@@ -599,6 +619,13 @@ private struct ParConversation: View {
     }
 
     private var allowsSwingMemory: Bool { review == nil && !ambiguousGolfer }
+
+    private func swingReference(_ text: String) -> SwingReference? {
+        guard allowsSwingMemory, currentScopeIsValid else { return nil }
+        return SwingReference.lookup(text, in: scope, lessons: appState.swingLessons,
+                                     thoughts: appState.swingThoughts, round: round, slot: slot,
+                                     language: ClubLanguage.match(locale.identifier))
+    }
 
     private var currentSwingPermission: SwingCueMemory.Permission? {
         guard allowsSwingMemory, currentScopeIsValid else { return nil }
@@ -1043,6 +1070,9 @@ private struct ParConversation: View {
 
     private var suggestions: some View {
         VStack(alignment: .leading, spacing: 9) {
+            if allowsSwingMemory, appState.swingLessons.notes(for: scope.golfer).contains(where: \.remembered) {
+                prompt("What was my last swing lesson?")
+            }
             if round != nil {
                 prompt("How should I play this hole?")
                 prompt("What’s my score?")
@@ -1099,14 +1129,13 @@ private struct ParConversation: View {
                 CaddieReviewSharing(destination: consentDestination,
                                     comparisons: comparisonConsent && (comparison?.baselineCards ?? 0) > 0,
                                     memory: summaryConsent && consentGolfer == scope.golfer && !failed)
-            } else if allowsSwingMemory, !draft.isEmpty, draft.unicodeScalars.count <= 2000 {
-                let cues = appState.golfMemory(for: scope.golfer).swing.localCues(for: draft)
-                if !cues.isEmpty {
-                    DisclosureGroup("My cues on this device") {
-                        Text(verbatim: cues.joined(separator: "\n"))
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }.font(.subheadline).disclosureGroupStyle(CaddieDisclosureStyle())
-                }
+            } else if !draft.isEmpty, let reference = swingReference(draft) {
+                DisclosureGroup {
+                    Text(verbatim: ParMarkdown(notebook: reference.text).plainText).lineLimit(4)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } label: {
+                    SwingReferenceLabel(citation: reference.citation)
+                }.font(.subheadline).disclosureGroupStyle(CaddieDisclosureStyle())
             }
             if let notice = voice.notice {
                 Text(ClubL10n.text(notice, locale: locale)).font(.footnote).foregroundStyle(palette.graphite)
@@ -1207,18 +1236,6 @@ private struct ParConversation: View {
         guard !text.isEmpty, text.unicodeScalars.count <= 2000, currentScopeIsValid, pending == nil,
               !voice.listening, !voice.requesting, !voice.finishing else { return }
         let isReviewPrompt = review?.question == text
-        guard let connection = ParConnection.load(),
-              connection == consentConnection,
-              let service = ParChatService(endpoint: connection.endpoint, token: connection.token) else {
-            refreshDestination()
-            if !isReviewPrompt { draft = input }
-            typing = false
-            needsConnection = true
-            return
-        }
-        voice.stop()
-        typing = false
-        draft = ""
         var active = conversation
         let displayQuestion = isReviewPrompt
             ? reviewEntry.map { String(localized: "Review my round at \($0.round.courseName)", locale: locale) } : nil
@@ -1229,9 +1246,8 @@ private struct ParConversation: View {
             active?.ask(text, in: scope, caddie: caddie, reviewComparison: comparisonConsent,
                         displayQuestion: displayQuestion)
         }
-        guard let chat = active, let turn = chat.turns.last else { return }
-        keep(chat)
-        request(chat, turn: turn, connection: connection, service: service)
+        guard let chat = active, let turn = chat.turns.last, turn.id != conversation?.turns.last?.id else { return }
+        deliver(chat, turn: turn, retrying: false)
     }
 
     private var retryableTurn: ParChat.Turn? {
@@ -1243,18 +1259,34 @@ private struct ParConversation: View {
     private func retry(_ id: UUID) {
         guard currentScopeIsValid, pending == nil, !voice.listening, !voice.requesting, !voice.finishing,
               let chat = conversation, let turn = retryableTurn, turn.id == id else { return }
+        deliver(chat, turn: turn, retrying: true)
+    }
+
+    private func deliver(_ chat: ParChat, turn: ParChat.Turn, retrying: Bool) {
+        let clearDraft = !retrying || draft.trimmingCharacters(in: .whitespacesAndNewlines) == turn.question
+        if let reference = swingReference(turn.question) {
+            var answered = chat
+            guard answered.answer(reference, turnID: turn.id) else { return }
+            stop()
+            interrupted = nil
+            if clearDraft { draft = "" }
+            keep(answered)
+            if speech { voice.speak(ParMarkdown(notebook: reference.text).plainText) }
+            return
+        }
         guard let connection = ParConnection.load(),
               connection == consentConnection,
               let service = ParChatService(endpoint: connection.endpoint, token: connection.token) else {
             refreshDestination()
-            if draft.isEmpty, turn.question != review?.question { draft = turn.question }
+            if (!retrying || draft.isEmpty), turn.question != review?.question { draft = turn.question }
             typing = false
             needsConnection = true
             return
         }
-        if draft.trimmingCharacters(in: .whitespacesAndNewlines) == turn.question { draft = "" }
+        if clearDraft { draft = "" }
         voice.stop()
         typing = false
+        if !retrying { keep(chat) }
         request(chat, turn: turn, connection: connection, service: service)
     }
 

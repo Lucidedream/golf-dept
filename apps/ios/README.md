@@ -205,11 +205,16 @@ Tap the gear at the top right of Clubhouse to open Settings, then Back to return
 Search shows recent courses and past rounds before you type. Search on device
 by course, tee, golfer or date, including rounds synced from X4. Tap a course
 for details or a golfer for their round menu without starting or editing a round.
+Typing also searches the selected golfer’s **Swing Lessons** and **Swing Thoughts**
+by either language, tags and cues. Tap a result to read or edit the entry.
+These entries stay out of empty searches and are hidden until a golfer or Guest
+is selected. Search never contacts the bridge.
 Open **Clubhouse → History** for past rounds or **Clubhouse → Courses** to
 browse courses and import JSON. My Game’s scan shortcut opens the Home scanner.
 On iOS 26 and later,
 the floating tabs use a house, a 3:45 clock for Clubhouse, a bar chart for
-My Game and a magnifying glass for Search. VoiceOver announces the localized tab names.
+My Game and a magnifying glass for Search. Scroll down to shrink the bar while
+keeping all four tabs available, and scroll up to restore it. VoiceOver announces the localized tab names.
 During a round, tap the down chevron to browse without finishing. Tap the
 live score to resume from any section. Scrolling down moves the score beside
 the selected tab; scroll up or tap that tab to expand the bar. VoiceOver and
@@ -429,7 +434,7 @@ Only a uniquely matching, scored player qualifies. Partial cards show entered
 holes. Tap the round to review it, or use **All rounds** and **Course history**
 below it. In Course history, expand a course to see its layouts and drill
 into individual holes. A backdated **New from X4** appears separately.
-**My Swing** groups **Swing Videos** and **Swing Thoughts** for the selected golfer.
+**My Swing** groups **Swing Lessons**, **Swing Videos** and **Swing Thoughts** for the selected golfer.
 
 **Recent Form** uses one scheduled length, normally the most recent dated
 9 or 18. It starts on Last 5 when available, otherwise Lifetime. Last 5 and
@@ -491,6 +496,65 @@ include light and compact dark layouts, both Chinese scripts and an accessibilit
 layout. These are offscreen macOS renders with synthetic records, inert actions,
 and native macOS controls, not an iOS navigation, Dynamic Type or hardware test.
 No Keychain access or connection is needed.
+
+### Bilingual swing notebooks
+
+Saved lessons and thoughts open in **Preview** with formatted headings,
+emphasis and lists. For bilingual entries, tap **中文** or **English** next
+to **Preview** to read the other saved version without changing Settings.
+**Preview** returns to the app language. **Edit** edits the app-language text.
+Switching modes does not save or send anything.
+
+In **Swing Lessons** and **Swing Thoughts**, write in English or Chinese.
+With the updated Caddie bridge connected, **Save** sends a new draft or edits
+to a single-language entry for a rewrite in the app’s current language.
+Once an entry has both versions, **Save** keeps your edited wording and
+Markdown exactly as written and requests only the other language. Choose
+**Rewrite with Caddie** instead to review a fresh rewrite before translating.
+Editing just a date, tag, reminder or reference setting does not send the text.
+
+Expand **Original draft** to compare, choose **Back to draft** to revise, or
+**Approve & translate** to send only the approved rewrite for translation into
+the other language. The original is replaced on this device only when both final
+texts are ready. The two versions share one entry and one set of metadata.
+Changing **Settings → Language** switches the text offline, including in Search
+and new local Caddie references. Simplified and Traditional Chinese use the same
+Chinese version with on-device script conversion.
+
+**Save Original** keeps a draft local. Without a configured bridge or for
+entries over 6,000 Unicode scalars, new drafts and single-language entries
+save locally. For bilingual entries, a failed translation leaves both saved
+versions intact and your edits open for retry. **Save without translation**
+explicitly saves just the edited version and removes the outdated translation.
+
+Notebook editing is separate from online chat permissions: requests contain the
+operation, target language and that one text only. They go to the configured
+bridge and its model, not into chat history. Discarding the draft locally does
+not retract an already sent request. See [bridge rollout](../caddie/README.md#notebook-editing).
+
+### Swing Lessons
+
+Open **My Game → My Swing → Swing Lessons → New swing lesson**. Choose the
+lesson date, write your coach’s instructions and check the automatic tags.
+Use **Edit tags** to correct the club or technique. **Use as coach reference**
+starts on. Turn it off to keep an older lesson without using it for new answers.
+Tap a saved lesson to read, edit or delete it. Search and tag filters work offline.
+
+In ordinary and live Ask Caddie chat, Hound and Whippet look for a relevant
+enabled lesson first, then a remembered Swing Thoughts cue. Matching uses
+on-device golf tags and specific terms such as slice, grip and trail elbow,
+not a general language model. More specific matches take priority within a
+notebook; equally strong lessons use the newest lesson date. One topic per
+lesson works best. Try **What was my last swing lesson?** or “How do I fix
+my driver slice?” Expand the dated source above the composer to preview it.
+
+A local answer quotes the lesson or cue as written, with its source and date.
+Neither the question nor the reply is sent or replayed online. Without a good
+match, the existing online chat and permission rules apply. Saved-round reviews
+and ambiguous live golfer slots do not use these references. The separate
+per-golfer `Application Support/SwingLessons` archive is protected and excluded
+from backups. Lessons are not shareable swing cues or part of Golf Memory.
+Editing or deleting a lesson changes future lookups, not earlier local chat replies.
 
 ### Swing Videos
 
@@ -621,7 +685,9 @@ Clubhouse keeps one copy, ranges, dismissed detections and markers under backup-
 sync. It does not save pose frames. The trash button deletes the app’s copy
 and markers, not the original in Photos. Deleting the app loses this library.
 
-**Ask Caddie** previews the selected golfer’s round caddie when applicable,
+**Ask Caddie** shows a matching local tempo lesson or remembered cue first.
+When one is available, expand **Online** to preview the separate measurement
+request. This shows the selected golfer’s round caddie when applicable,
 otherwise the default, plus the destination and selected swing’s measurements. Only
 **Send measurements** or an explicit retry sends a fixed English coaching
 question with the caddie profile header and three values (backswing seconds,
@@ -639,15 +705,14 @@ Guest is separate from a golfer literally named “Guest”. Selecting a noteboo
 does not set Me or change a live scoring slot. A duplicate name on one card
 does not authorize automatic cue lookup for either slot.
 
-Write, search, filter and edit dated notes offline. English, Simplified Chinese
-and Traditional Chinese tags and reminders are extracted on the phone, without
+Write, search, filter and edit dated notes offline with **Save Original**.
+English, Simplified Chinese and Traditional Chinese tags and reminders are extracted on the phone, without
 a model request. For example, “I rushed my driver today. Pause at the top.”
 suggests Driver, Tempo and Transition, and the cue “Pause at the top.” Correct
 the tags or cue, return to automatic suggestions, or save a note without a cue.
 **Remember for Hound & Whippet** is on by default **locally**. Both caddies
-read the same cues. While drafting a matching question, expand **My cues on
-this device** for up to two local reminders. This neither inserts them into the
-question nor produces a chat answer.
+read the same cues. A matching coach lesson takes precedence over a remembered
+cue for swing advice. Notebook-only entries are not used for answers.
 
 Review and edit cues in the notebook or **Golf Memory**. Forget one cue, forget
 all cues, or clear the golfer’s full memory to stop recall without removing
@@ -750,7 +815,7 @@ performance; edit or delete the saved cards to change that evidence.
 The off-course **How well do you know my golf game?** prompt is available with
 scored history. If stats sharing is off, it offers **Share stats and ask**,
 **Review stats first** or **Cancel** without silently uploading. Ordinary typed
-questions still go to the bridge with only consented context. Performance evidence
+questions without a local swing match go to the bridge with only consented context. Performance evidence
 varies with the question within the existing context budget; the preview is not a
 promise that every measure accompanies every question. Raw scorecards, names,
 course names, exact dates and transcripts are not added as performance evidence.
@@ -767,12 +832,12 @@ revisit their chats, including those labeled as past rounds.
 **Ask Caddie → Options → Caddie Settings → Caddie bridge** connects chat to your
 OpenClaw-backed HTTPS bridge. Enter its full `/v1/caddie` URL and a revocable bridge
 token, not a model provider key. The connection and token stay in Keychain; turn the
-bridge off and save to remove them. Every submitted question uses this service,
-including suggested prompts, score, practice, memory and distance questions, typed
-questions and reviewed dictation. A question over 2,000 Unicode scalars stays
+bridge off and save to remove them. Local swing answers work without this
+connection. Other submitted questions use this service, including score, memory
+and distance questions, typed questions and reviewed dictation. A question over 2,000 Unicode scalars stays
 in the composer for shortening. A negotiated tool exchange may take several
 bounded requests. There are no preset chat answers or silent fallback
-providers. Without a valid connection, the question stays unsent in the composer and
+providers. Without a valid connection, a question needing online help stays unsent in the composer and
 Caddie offers Settings; saving settings never sends it automatically.
 The bridge and its model can receive the sent text,
 up to three successful online exchanges from the same conversation and

@@ -2,6 +2,17 @@ import XCTest
 @testable import ScorecardCore
 
 final class ParMarkdownTests: XCTestCase {
+    func testNotebookRendersWrappedLessonWithoutExposingFormattingInSnippets() {
+        let text = "## 一号木\n\n1. **停一拍**。\n2. Keep a *balanced* finish."
+        for source in [text, "```markdown\n\(text)\n```", "```md\n\(text)\n```"] {
+            let lesson = ParMarkdown(notebook: source)
+            XCTAssertEqual(lesson.blocks.map(\.kind), [.heading(2), .paragraph, .paragraph])
+            XCTAssertEqual(lesson.blocks.compactMap(\.marker), ["1.", "2."])
+            XCTAssertEqual(lesson.plainText, "一号木\n停一拍。\nKeep a balanced finish.")
+        }
+        XCTAssertEqual(ParMarkdown(notebook: "```text\n**literal**\n```").blocks.first?.kind, .code)
+    }
+
     func testGolfPlanUsesSemanticSectionsAndNestedLists() {
         let plan = ParMarkdown("""
         ## Play the **safe** side

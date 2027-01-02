@@ -4,6 +4,7 @@ import Observation
 
 @MainActor @Observable
 public final class SwingThoughtStore {
+    public enum Notebook: Sendable { case thoughts, lessons }
     public enum Failure: Error { case invalidArchive, invalidDraft, missingOrChanged }
 
     private struct Record: Codable {
@@ -12,6 +13,7 @@ public final class SwingThoughtStore {
         let date: Date
         let updated: Date
         let text: String
+        let chinese: SwingChinese?
         let remembered: Bool
         let tagOverride: Set<SwingTag>?
         let cueOverride: String?
@@ -22,6 +24,7 @@ public final class SwingThoughtStore {
             date = note.date
             updated = note.updated
             text = note.text
+            chinese = note.draft.chinese
             remembered = note.remembered
             tagOverride = note.draft.tagOverride
             cueOverride = note.draft.cueOverride
@@ -29,6 +32,7 @@ public final class SwingThoughtStore {
 
         func restore() throws -> SwingThought {
             var draft = SwingThoughtDraft(text: text)
+            draft.chinese = chinese
             draft.original = id
             draft.version = version
             draft.remembered = remembered
@@ -64,13 +68,16 @@ public final class SwingThoughtStore {
         }
     }
 
+    public let notebook: Notebook
     private let directory: URL
     @ObservationIgnored private var cache: [String: Snapshot] = [:]
     public private(set) var revision = UUID()
     public private(set) var namedGolfers: [String] = []
 
-    public init(directory: URL) {
-        self.directory = directory.appendingPathComponent("SwingThoughts", isDirectory: true)
+    public init(directory: URL, notebook: Notebook = .thoughts) {
+        self.notebook = notebook
+        self.directory = directory.appendingPathComponent(notebook == .lessons ? "SwingLessons" : "SwingThoughts",
+                                                          isDirectory: true)
         refreshGolfers()
     }
 
@@ -115,7 +122,11 @@ public final class SwingThoughtStore {
         let archive = try JSONDecoder().decode(Archive.self, from: data)
         guard archive.schema == 1, archive.owner == owner,
               Set(archive.notes.map(\.id)).count == archive.notes.count else { throw Failure.invalidArchive }
-        cache[owner] = Snapshot(fileNumber: number, notes: try archive.notes.map { try $0.restore() }, golfer: golfer)
+        let notes = try archive.notes.map { try $0.restore() }
+        guard notebook == .thoughts || notes.allSatisfy({ $0.draft.cueOverride == "" }) else {
+            throw Failure.invalidArchive
+        }
+        cache[owner] = Snapshot(fileNumber: number, notes: notes, golfer: golfer)
     }
 
     public func notes(for golfer: String?, search: String = "", tag: SwingTag? = nil) -> [SwingThought] {
@@ -124,8 +135,7 @@ public final class SwingThoughtStore {
         let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
         return (cache[key(golfer)]?.notes ?? []).filter { note in
             if let tag, !note.tags.contains(tag) { return false }
-            return query.isEmpty || note.text.localizedStandardContains(query) ||
-                note.cue.localizedStandardContains(query)
+            return query.isEmpty || note.matches(query)
         }
     }
 
@@ -134,6 +144,7 @@ public final class SwingThoughtStore {
     }
 
     public func memory(for golfer: String?) -> SwingCueMemory {
+        guard notebook == .thoughts else { return SwingCueMemory() }
         _ = revision
         do { try load(for: golfer) } catch { return SwingCueMemory() }
         return cache[key(golfer)]?.memory ?? SwingCueMemory()
@@ -217,10 +228,7 @@ public struct SwingCueMemory: Sendable {
                                   options: .regularExpression) != nil
         guard !requested.isEmpty || (overview && !online) else { return [] }
         guard !online || SwingSuggestion.isCueQuestion(text) else { return [] }
-        guard text.range(of: #"\b(?:his|her|their|friend|partner|wife|husband|someone else|other (?:player|golfer)|directions|car|taxi|software|printer|download)\b|他[的們们]|她[的們们]|朋友|球友|[别別]人|[开開][车車]|[驾駕][驶駛]|[驱驅][动動]程[序式]"#,
-                         options: .regularExpression) == nil else { return [] }
-        guard text.range(of: #"\b(?:yards?|met(?:er|re)s?|carry|distance|how far|score|price|loft|cost|bought|buy|handicap|stats?|weather)\b|距离|距離|多[远遠]|[码碼]|成[绩績]|分数|分數|[价價]格|[买買]|天[气氣]"#,
-                         options: .regularExpression) == nil else { return [] }
+        guard SwingSuggestion.allowsPersonalCue(text) else { return [] }
         let shots = requested.filter(\.isShot)
         let technique = requested.subtracting(shots)
         var matches: [(String, Int)] = []
@@ -249,7 +257,8 @@ public struct SwingCueMemory: Sendable {
 
 extension SwingThoughtStore {
     @discardableResult
-    public func save(_ draft: SwingThoughtDraft, for golfer: String?, now: Date = .now) throws -> SwingThought {
+    public func save(_ draft: SwingThoughtDraft, for golfer: String?, now: Date = .now,
+                     lessonDate: Date? = nil) throws -> SwingThought {
         guard draft.canSave else { throw Failure.invalidDraft }
         try load(for: golfer)
         let owner = key(golfer)
@@ -261,12 +270,20 @@ extension SwingThoughtStore {
             date = notes.remove(at: index).date
         }
         var saved = draft
+        if notebook == .lessons {
+            // Coach instructions are quoted locally, never projected into shareable swing cues.
+            saved.cueOverride = ""
+            date = lessonDate ?? date
+        }
         let id = draft.original ?? UUID()
         saved.original = id
         saved.version = UUID()
         let note = SwingThought(id: id, date: date, updated: now, draft: saved)
         notes.insert(note, at: 0)
-        notes.sort { $0.updated > $1.updated }
+        notes.sort {
+            if notebook == .lessons, $0.date != $1.date { return $0.date > $1.date }
+            return $0.updated > $1.updated
+        }
         try write(notes, golfer: golfer)
         return note
     }
@@ -359,7 +376,7 @@ public enum SwingTag: String, CaseIterable, Codable, Sendable {
     case setup, grip, backswing, transition, impact, finish, tempo
     case driver, irons, woods, hybrid, wedge, putting, chipping, pitching, bunker
 
-    fileprivate var isShot: Bool {
+    var isShot: Bool {
         switch self {
         case .setup, .grip, .backswing, .transition, .impact, .finish, .tempo: false
         default: true
@@ -378,6 +395,17 @@ public struct SwingThought: Identifiable, Equatable, Sendable {
     public var cue: String { draft.cue }
     public var remembered: Bool { draft.remembered }
     public var onlinePreview: String? { draft.onlinePreview }
+
+    public func matches(_ query: String, tagName: (SwingTag) -> String = { $0.rawValue }) -> Bool {
+        var fields = [text, cue] + tags.map(tagName)
+        if let chinese = draft.chinese {
+            fields.append(chinese.text)
+            fields.append(chinese.display(chinese.traditional ? .simplified : .traditional))
+        }
+        return query.split(whereSeparator: \.isWhitespace).allSatisfy { term in
+            fields.contains { $0.localizedStandardContains(String(term)) }
+        }
+    }
 }
 
 /// Only the user's text and corrections are persisted. Recompute derived values on load.
@@ -386,8 +414,13 @@ public struct SwingThoughtDraft: Equatable, Sendable {
     fileprivate var original: UUID?
     fileprivate var version = UUID()
     private var suggestion: SwingSuggestion
+    fileprivate var chinese: SwingChinese?
     public var text: String {
-        didSet { suggestion = SwingSuggestion(text) }
+        didSet {
+            guard text != oldValue else { return }
+            chinese = nil
+            suggestion = SwingSuggestion(text)
+        }
     }
     public var remembered = true
     public var tagOverride: Set<SwingTag>?
@@ -398,13 +431,65 @@ public struct SwingThoughtDraft: Equatable, Sendable {
         suggestion = SwingSuggestion(text)
     }
 
+    public func text(in language: ClubLanguage) -> String {
+        guard language == .simplified || language == .traditional else { return text }
+        return chinese?.display(language) ?? text
+    }
+
+    public func translation(for language: ClubLanguage) -> String? {
+        guard let chinese else { return nil }
+        return language == .simplified || language == .traditional ? text : chinese.text
+    }
+
+    public mutating func editText(_ value: String, in language: ClubLanguage, original: Self) {
+        if value == original.text(in: language) {
+            text = original.text
+            chinese = original.chinese
+        } else {
+            text = value
+            chinese = nil
+        }
+    }
+
+    public func cue(in language: ClubLanguage) -> String {
+        guard chinese != nil, cueOverride == nil, language == .simplified || language == .traditional else { return cue }
+        let translated = SwingSuggestion(text(in: language)).cue
+        return translated.isEmpty ? cue : translated
+    }
+
+    public func writingRequest(original: Self, language: ClubLanguage, rewrite: Bool = false) -> SwingWriting? {
+        let source = text(in: language)
+        if rewrite { return SwingWriting(.rewrite, language: language, text: source) }
+        guard source != original.text(in: language) else { return nil }
+        // Editing invalidates the draft's translation, so check the saved entry instead.
+        guard let chinese = original.chinese else {
+            return SwingWriting(.rewrite, language: language, text: source)
+        }
+        let target: ClubLanguage = language == .english ? (chinese.traditional ? .traditional : .simplified) : .english
+        return SwingWriting(.translate, language: target, text: source)
+    }
+
+    public func approving(_ rewrite: SwingRewrite, translation: String) -> Self? {
+        translated(rewrite.translation, from: rewrite.language, response: translation)
+    }
+
+    public func translated(_ request: SwingWriting, from language: ClubLanguage, response: String) -> Self? {
+        guard request.operation == .translate, request.accepts(response), language != .system,
+              (language == .english) != (request.language == ClubLanguage.english.rawValue) else { return nil }
+        var result = self
+        result.text = language == .english ? request.text : response
+        result.chinese = SwingChinese(text: language == .english ? response : request.text,
+                                      traditional: language == .traditional || request.language == ClubLanguage.traditional.rawValue)
+        return result
+    }
+
     public var tags: Set<SwingTag> { tagOverride ?? suggestion.tags }
     public var cue: String { (cueOverride ?? suggestion.cue).trimmingCharacters(in: .whitespacesAndNewlines) }
     public var canSave: Bool {
         !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && cue.count <= Self.cueLimit
     }
 
-    fileprivate var topics: Set<SwingTag> {
+    var topics: Set<SwingTag> {
         if let tagOverride { return tagOverride }
         if cueOverride != nil {
             let explicit = SwingSuggestion.tags(in: cue)
@@ -426,7 +511,7 @@ public struct SwingThoughtDraft: Equatable, Sendable {
     }
 }
 
-private struct SwingSuggestion: Equatable, Sendable {
+struct SwingSuggestion: Equatable, Sendable {
     var tags: Set<SwingTag>
     var topics: Set<SwingTag> = []
     var cue = ""
@@ -464,6 +549,13 @@ private struct SwingSuggestion: Equatable, Sendable {
         return Set(categories.compactMap { tag, regex in
             regex.firstMatch(in: normalized, range: range) == nil ? nil : tag
         })
+    }
+
+    static func allowsPersonalCue(_ text: String) -> Bool {
+        text.range(of: #"\b(?:his|her|their|friend|partner|wife|husband|someone else|other (?:player|golfer)|directions|car|taxi|software|printer|download)\b|他[的們们]|她[的們们]|朋友|球友|[别別]人|[开開][车車]|[驾駕][驶駛]|[驱驅][动動]程[序式]"#,
+                   options: .regularExpression) == nil &&
+        text.range(of: #"\b(?:yards?|met(?:er|re)s?|carry|distance|how far|score|price|loft|cost|bought|buy|handicap|stats?|weather)\b|距离|距離|多[远遠]|[码碼]|成[绩績]|分数|分數|[价價]格|[买買]|天[气氣]"#,
+                   options: .regularExpression) == nil
     }
 
     static func isCueQuestion(_ text: String) -> Bool {

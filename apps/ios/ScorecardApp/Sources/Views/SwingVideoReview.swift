@@ -668,17 +668,48 @@ private final class SwingAdvice {
 }
 
 private struct SwingAdvicePanel: View {
+    @Environment(AppState.self) private var appState
+    @Environment(\.locale) private var locale
     @Environment(\.clubPalette) private var palette
     @Environment(\.scenePhase) private var phase
+    let golfer: String?
     let request: SwingVideoFeedback
     let caddie: Caddie
     let advice: SwingAdvice
     let pause: () -> Void
     @State private var expanded = false
+    @State private var onlineExpanded = false
     @State private var settings = false
 
     var body: some View {
         DisclosureGroup("Ask Caddie", isExpanded: $expanded) {
+            if let reference = SwingReference.lookup("Tempo", in: .init(golfer: golfer),
+                                                     lessons: appState.swingLessons, thoughts: appState.swingThoughts,
+                                                     language: ClubLanguage.match(locale.identifier)) {
+                SwingReferenceLabel(citation: reference.citation)
+                ParAnswer(notebook: reference.text).equatable()
+                Divider()
+                DisclosureGroup("Online", isExpanded: $onlineExpanded) { measurementFeedback }
+            } else {
+                measurementFeedback
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 8).golfSurface(palette)
+        .task(id: expanded && phase == .active && !settings) {
+            if expanded, phase == .active, !settings { await advice.refresh() }
+        }
+        .onChange(of: expanded) {
+            if !expanded { onlineExpanded = false; advice.reset() }
+        }
+        .onChange(of: onlineExpanded) { if !onlineExpanded { advice.reset() } }
+        .onDisappear { advice.reset() }
+        .sheet(isPresented: $settings) {
+            NavigationStack { ParSettings {} }
+        }
+    }
+
+    private var measurementFeedback: some View {
+        VStack(alignment: .leading, spacing: 10) {
             Text("Optional · English tempo coaching from \(caddie.rawValue)")
                 .font(.headline)
             Text("Send only these three measurements to your OpenClaw bridge and its model. No clip, audio, pose data, notes, history or memory. Clubhouse won’t save the reply.")
@@ -723,15 +754,6 @@ private struct SwingAdvicePanel: View {
             } else {
                 ProgressView()
             }
-        }
-        .padding(.horizontal, 14).padding(.vertical, 8).golfSurface(palette)
-        .task(id: expanded && phase == .active && !settings) {
-            if expanded, phase == .active, !settings { await advice.refresh() }
-        }
-        .onChange(of: expanded) { if !expanded { advice.reset() } }
-        .onDisappear { advice.reset() }
-        .sheet(isPresented: $settings) {
-            NavigationStack { ParSettings {} }
         }
     }
 }
@@ -1434,7 +1456,7 @@ private struct SwingReviewPage: View {
             Text("Provisional tempo. Check and save all three markers before asking Caddie.")
                 .font(.footnote).foregroundStyle(palette.graphite)
         } else if let request {
-            SwingAdvicePanel(request: request, caddie: caddie, advice: feedback, pause: replay.pause)
+            SwingAdvicePanel(golfer: golfer, request: request, caddie: caddie, advice: feedback, pause: replay.pause)
                 .id(session.selectedID)
         } else {
             Text("Check the markers. These measurements are outside the range for Caddie feedback.")

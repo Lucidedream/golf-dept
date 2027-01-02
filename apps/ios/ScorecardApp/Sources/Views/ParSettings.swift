@@ -46,7 +46,7 @@ struct CaddieBridgeForm: View {
     var body: some View {
         CaddiePage {
             if locale.language.languageCode == .chinese {
-                Text("Caddie advice, chat replies, spoken feedback and dictation are available in English only.")
+                Text("Online chat, spoken feedback and dictation use English. Notebook rewrites support English and Chinese.")
                     .font(.subheadline).foregroundStyle(palette.graphite)
             }
             CaddieSection(title: "Caddie service") {
@@ -76,12 +76,16 @@ struct CaddieBridgeForm: View {
             .autocorrectionDisabled()
             VStack(alignment: .leading, spacing: 10) {
                 CaddieHeading(title: "Memory & privacy")
-                Text("Every question, recent online messages and numeric card context go to this bridge and its model. Don’t enter personal details.")
+                Text("Matching swing questions stay on this device. Other questions go to your Caddie bridge and its model. Don’t enter personal details.")
                     .font(.subheadline)
                 Text("Memory, performance, comparison and coaching progress each require separate permission.")
                     .font(.subheadline).foregroundStyle(palette.graphite)
                 DisclosureGroup("How sharing works") {
-                    Text("Every chat question goes to your configured HTTPS Caddie bridge and its model, including score, practice and distance questions. Sent text (including reviewed dictation), recent online messages and numeric context for the current or reviewed scorecard are included. Personal golf memory and saved-round performance stats stay local unless you enable their separate switches in Golf Memory for this golfer, destination and visit. No audio, player names, IDs or full history are added. Don’t type personal details. Automatic briefings and feedback stay on this device.")
+                    Text("Hound and Whippet check your coach’s lessons first, then remembered Swing Thoughts. Local answers are never sent to online chat.")
+                        .font(.subheadline).foregroundStyle(palette.graphite)
+                    Text("Save sends new drafts for rewriting, then translates after approval. Edits to bilingual entries are sent for translation only unless you choose Rewrite with Caddie.")
+                        .font(.subheadline).foregroundStyle(palette.graphite)
+                    Text("Online requests include sent text (including reviewed dictation), recent online messages and numeric context for the current or reviewed scorecard. Personal golf memory and saved-round performance stats require separate permission for this golfer, destination and visit. No audio, player names, IDs or full history are added. Automatic briefings and feedback stay on this device.")
                         .font(.subheadline).foregroundStyle(palette.graphite)
                 }
             }

@@ -27,11 +27,12 @@ private enum ClubTab: CaseIterable {
         Label { title } icon: { symbol }
     }
 
-    @ViewBuilder var glassIcon: some View {
+    @ViewBuilder func glassIcon(compact: Bool) -> some View {
         if self == .clubhouse {
-            Image("Clock345").resizable().scaledToFit().frame(width: 27, height: 27)
+            let size: CGFloat = compact ? 22 : 27
+            Image("Clock345").resizable().scaledToFit().frame(width: size, height: size)
         } else {
-            symbol.symbolVariant(.fill).font(.system(size: 22, weight: .medium))
+            symbol.symbolVariant(.fill).font(.system(size: compact ? 18 : 22, weight: .medium))
         }
     }
 }
@@ -315,11 +316,10 @@ private struct FloatingTabs: ViewModifier {
     @State private var navigation = TabNavigation()
     @State private var setup = false
     @State private var keyboard = false
-    @State private var collapsed = false
-    @State private var turningPoint: CGFloat?
+    @State private var scroll = TabBarScroll()
 
     private var canCollapse: Bool {
-        appState.activeRound != nil && !voiceOver && !typeSize.isAccessibilitySize
+        !keyboard && !setup && !voiceOver && !typeSize.isAccessibilitySize
     }
 
     func body(content: Content) -> some View {
@@ -328,25 +328,20 @@ private struct FloatingTabs: ViewModifier {
             .onPreferenceChange(ClubTabsHidden.self) { setup = $0 }
             .onScrollPhaseChange { _, phase, context in
                 if canCollapse && phase == .interacting {
-                    turningPoint = context.geometry.contentOffset.y + context.geometry.contentInsets.top
+                    scroll.begin(at: context.geometry.tabBarOffset)
                 } else if phase != .decelerating {
-                    turningPoint = nil
+                    scroll.end()
                 }
             }
-            .onScrollGeometryChange(for: CGFloat.self) { geometry in
-                let offset = geometry.contentOffset.y + geometry.contentInsets.top
-                let end = geometry.contentSize.height + geometry.contentInsets.top
-                    + geometry.contentInsets.bottom - geometry.containerSize.height
-                return max(0, min(offset, end))
-            } action: { _, offset in
-                updateCollapse(offset)
+            .onScrollGeometryChange(for: CGFloat.self) { $0.tabBarOffset } action: { _, offset in
+                if canCollapse { scroll.update(offset) }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 0) {
                     if !keyboard && !setup {
-                        GlassTabs(selection: selection, inline: canCollapse && collapsed,
+                        GlassTabs(selection: selection, compact: canCollapse && scroll.compact,
                                   openScoring: openScoring, select: select)
-                            .animation(reduceMotion ? nil : .snappy, value: collapsed)
+                            .animation(reduceMotion ? nil : .snappy(duration: 0.24), value: scroll.compact)
                     }
                 }
                 .onGeometryChange(for: CGFloat?.self) {
@@ -361,36 +356,54 @@ private struct FloatingTabs: ViewModifier {
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
                 keyboard = false
             }
-            .onChange(of: selection) { expand() }
-            .onChange(of: canCollapse) { expand() }
-    }
-
-    private func updateCollapse(_ offset: CGFloat) {
-        guard canCollapse, let start = turningPoint else { return }
-        if collapsed && (offset <= 0 || start - offset > 12) {
-            expand()
-        } else if !collapsed && offset - start > 40 {
-            collapsed = true
-            // The shorter footer can move a pinned scroll view back up without a new drag.
-            turningPoint = nil
-        } else {
-            turningPoint = collapsed ? max(start, offset) : min(start, offset)
-        }
-    }
-
-    private func expand() {
-        collapsed = false
-        turningPoint = nil
+            .onChange(of: selection) { scroll.expand() }
+            .onChange(of: canCollapse) { scroll.expand() }
+            .onChange(of: appState.activeRound != nil) { scroll.expand() }
     }
 
     private func select(_ tab: ClubTab) {
-        if canCollapse && collapsed {
-            expand()
-        } else if tab == selection {
-            navigation.reselect(animated: !reduceMotion)
-        } else {
+        if tab != selection {
             selection = tab
+        } else if scroll.compact && appState.activeRound != nil {
+            scroll.expand()
+        } else {
+            scroll.expand()
+            navigation.reselect(animated: !reduceMotion)
         }
+    }
+}
+
+@available(iOS 26, *)
+private extension ScrollGeometry {
+    var tabBarOffset: CGFloat {
+        let end = contentSize.height + contentInsets.top + contentInsets.bottom - containerSize.height
+        return max(0, min(contentOffset.y + contentInsets.top, end))
+    }
+}
+
+private struct TabBarScroll {
+    private(set) var compact = false
+    private var turningPoint: CGFloat?
+
+    mutating func begin(at offset: CGFloat) { turningPoint = offset }
+    mutating func end() { turningPoint = nil }
+
+    mutating func update(_ offset: CGFloat) {
+        guard let start = turningPoint else { return }
+        if compact && (offset <= 0 || start - offset > 12) {
+            expand()
+        } else if !compact && offset - start > 40 {
+            compact = true
+            // The shorter footer can move a pinned scroll view back up without a new drag.
+            end()
+        } else {
+            turningPoint = compact ? max(start, offset) : min(start, offset)
+        }
+    }
+
+    mutating func expand() {
+        compact = false
+        end()
     }
 }
 
@@ -402,13 +415,17 @@ private struct GlassTabs: View {
     @Environment(\.accessibilityReduceTransparency) private var opaque
     @ScaledMetric(relativeTo: .caption2) private var target: CGFloat = 244
     let selection: ClubTab
-    let inline: Bool
+    let compact: Bool
     let openScoring: () -> Void
     let select: (ClubTab) -> Void
 
+    private var inline: Bool { compact && appState.activeRound != nil }
+    private var inset: CGFloat { compact ? 3 : 4 }
+
     private var pillWidth: CGFloat {
         let count = CGFloat(ClubTab.allCases.count)
-        if inline { return max(GolfSpace.target + 8, target / count) }
+        if inline { return GolfSpace.target + 2 * inset }
+        if compact { return count * GolfSpace.target + 2 * inset }
         return max(count * GolfSpace.target + 8, appState.activeRound == nil ? target : target * 1.34)
     }
 
@@ -426,9 +443,9 @@ private struct GlassTabs: View {
                         ForEach(ClubTab.allCases, id: \.self) { tab in
                             if !inline || selection == tab {
                                 Button { select(tab) } label: {
-                                    tab.glassIcon
+                                    tab.glassIcon(compact: compact)
                                         .foregroundStyle(selection == tab ? palette.accent : Color.primary)
-                                        .frame(maxWidth: .infinity, minHeight: 54)
+                                        .frame(maxWidth: .infinity, minHeight: compact ? GolfSpace.target : 54)
                                         .background {
                                             if selection == tab {
                                                 Capsule().fill(.black.opacity(scheme == .dark ? 0.36 : 0.09))
@@ -442,7 +459,7 @@ private struct GlassTabs: View {
                             }
                         }
                     }
-                    .padding(4)
+                    .padding(inset)
                     .frame(maxWidth: pillWidth)
                 }
                 if inline {

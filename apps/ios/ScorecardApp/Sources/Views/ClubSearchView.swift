@@ -16,19 +16,37 @@ struct ClubSearchView: View {
 }
 
 private struct SearchResults: View {
+    @Environment(AppState.self) private var appState
+    @Environment(\.locale) private var locale
     @Environment(\.clubPalette) private var palette
     @State private var query = ""
+    @State private var editing: Entry?
     let search: ClubSearch
     let onStartEdit: () -> Void
 
+    private struct Entry: Identifiable {
+        let golfer: String?
+        let store: SwingThoughtStore
+        let note: SwingThought
+        var id: UUID { note.id }
+    }
+
     var body: some View {
-        let results = search.results(for: query)
+        let golfer = appState.selectedGolfer
+        let includeNotes = !appState.needsGolferChoice && query.contains(where: { !$0.isWhitespace })
+        let results = search.results(for: query,
+                                     lessons: includeNotes ? appState.swingLessons.notes(for: golfer) : [],
+                                     thoughts: includeNotes ? appState.swingThoughts.notes(for: golfer) : []) {
+            ClubL10n.text($0.rawValue.capitalized, locale: locale)
+        }
         ClubTabRoot {
             LazyVStack(alignment: .leading, spacing: 0) {
-                if results.courses.isEmpty && results.rounds.isEmpty && !results.isBrowsing {
+                if results.isEmpty && !results.isBrowsing {
                     ContentUnavailableView("No matches", systemImage: "magnifyingglass",
-                                           description: Text("Courses, tees, golfers or dates"))
+                                           description: Text("Courses, rounds, lessons or thoughts"))
                 } else {
+                    notebookResults(results.lessons, store: appState.swingLessons, golfer: golfer)
+                    notebookResults(results.thoughts, store: appState.swingThoughts, golfer: golfer)
                     if !results.courses.isEmpty {
                         heading("Courses")
                         ForEach(results.courses) { course in
@@ -62,7 +80,37 @@ private struct SearchResults: View {
         .navigationTitle("Search")
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
-                    prompt: "Courses, tees, golfers or dates")
+                    prompt: "Courses, rounds, lessons or thoughts")
+        .sheet(item: $editing) { entry in
+            NavigationStack {
+                SwingThoughtEditor(golfer: entry.golfer, store: entry.store, note: entry.note)
+            }
+        }
+    }
+
+    @ViewBuilder private func notebookResults(_ notes: [SwingThought], store: SwingThoughtStore, golfer: String?) -> some View {
+        if !notes.isEmpty {
+            heading(store.notebook == .lessons ? "Swing Lessons" : "Swing Thoughts")
+            ForEach(notes) { note in
+                Button { editing = Entry(golfer: golfer, store: store, note: note) } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(note.date, style: .date).font(.caption).foregroundStyle(palette.graphite)
+                        Text(verbatim: ParMarkdown(notebook: note.draft.text(in: ClubLanguage.match(locale.identifier))).plainText)
+                            .font(palette.displayFont(.headline)).lineLimit(3)
+                        if !note.tags.isEmpty { SwingTagsLabel(tags: note.tags) }
+                    }
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, minHeight: GolfSpace.target, alignment: .leading)
+                    .padding(.vertical, 10).padding(.trailing, 22)
+                    .overlay(alignment: .trailing) {
+                        Image(systemName: "chevron.forward").font(.caption.bold()).foregroundStyle(palette.accent)
+                            .accessibilityHidden(true)
+                    }
+                    .contentShape(Rectangle())
+                }.accessibilityHint("Read or edit")
+                Divider()
+            }
+        }
     }
 
     private func heading(_ title: LocalizedStringKey) -> some View {
