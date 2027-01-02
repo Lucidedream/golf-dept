@@ -403,11 +403,7 @@ struct CaddieMemoryReview: View {
                     if memory.profileFacts.isEmpty {
                         Text("No golf facts remembered yet.").foregroundStyle(palette.graphite)
                     } else {
-                        ForEach(memory.profileFacts) { fact in
-                            memoryRow(title: Text(LocalizedStringKey(fact.id == "goal" ? "Target" : fact.id)),
-                                      value: Text(LocalizedStringKey(fact.value)), source: fact.source,
-                                      edit: .fact(fact), key: fact.id) { EmptyView() }
-                        }
+                        ForEach(memory.profileFacts) { factRow($0) }
                     }
                 }
             }
@@ -584,6 +580,14 @@ struct CaddieMemoryReview: View {
                 Text("Confidence: \(Text(LocalizedStringKey(confidence)))")
             }
         }
+    }
+
+    private func factRow(_ fact: CaddieMemory.Fact) -> some View {
+        let titleKey = fact.id == "goal" ? "Target" : fact.id
+        let title = Text(LocalizedStringKey(titleKey))
+        let value = Text(LocalizedStringKey(fact.value))
+        return memoryRow(title: title, value: value, source: fact.source,
+                         edit: .fact(fact), key: fact.id) { EmptyView() }
     }
 
     @ViewBuilder private func memoryRow<Detail: View>(
