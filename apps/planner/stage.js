@@ -188,15 +188,16 @@
           at[1] = ground(at[0], at[2]) + K * 0.09;
           return [eye, at];
         }
-        const distance = wide < 0.8 ? 3.45 : 3.3, back = K * Math.max(distance * tall, fit) * near;
+        const distance = wide < 0.8 ? 3.1 : 2.85, back = K * Math.max(distance * tall, fit) * near;
         const side = K * (wide < 0.8 ? -0.02 : 0.5), p = [bx - F[0] * back + R[0] * side, 0, by - F[2] * back + R[2] * side];
-        p[1] = Math.max(ground(bx, by), ground(p[0], p[2])) + back * 1.72 / distance;
+        p[1] = Math.max(ground(bx, by), ground(p[0], p[2])) + back * 1.6 / distance;
         const on = Math.min(e.far, K * 9), t = [bx + F[0] * on, 0, by + F[2] * on]; t[1] = lerp(ground(bx, by), ground(t[0], t[2]), 0.75) - K * 0.35;
         return [p, t];
       };
       // A cut of its own, or null for the usual view. We jump when a cut starts or ends, and glide everywhere else
       e.near = near; const clear = (a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy || 1; for (const id in put) { const tree = TREES.has(id), wide2 = tree ? 0.4 : id === 'club' ? 2.4 : KINDS[id]?.group === 'Shops' || KINDS[id]?.tall > 0.4 ? 0.45 : 0; if (wide2) for (const q of put[id]) { const x = q.x - a[0], y = q.z - a[1], t = clamp((x * dx + y * dy) / l, 0, 1); if (Math.hypot(x - dx * t, y - dy * t) < wide2) return false; } } return true; };
-      const cut = G.cameras?.pick(e, { ground, field, wide, clear }) || null, jump = (cut?.id || '') !== (view.cut?.id || '') && !!(cut?.hard || view.cut?.hard); view.cut = cut; if (jump) { view.set = false; view.up = undefined; view.lens = cut?.lens || 1; }
+      const bare = (a, b) => { const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = [(b[0] - a[0]) / d, (b[1] - a[1]) / d]; for (const id in put) if (id !== 'bloom') for (const q of put[id]) { const x = q.x - a[0], y = q.z - a[1], on = x * u[0] + y * u[1]; if (on > -0.3 && on < d * 0.75 && Math.abs(y * u[0] - x * u[1]) < 0.35 + on * 0.3) return false; } return true; };
+      const cut = G.cameras?.pick(e, { ground, field, wide, clear, bare }) || null, jump = (cut?.id || '') !== (view.cut?.id || '') && !!(cut?.hard || view.cut?.hard); view.cut = cut; if (jump) { view.set = false; view.up = undefined; view.lens = cut?.lens || 1; }
       if (cut) { ({ eye, at, pace } = cut); } else if (e.fixedPutt) {
         // Keep the entire address view, including its HUD offset, unless the viewport changes.
         if (view.set && view.wide === wide) return;
@@ -220,7 +221,7 @@
         at = at.map((v, i) => lerp(v, target[i], follow));
         pace = 7;
       } else if (e.ball && e.shot && e.at >= 0) { // hold the eye through impact, but follow the launch immediately
-        const [x, y, z] = e.ball, g = ground(x, y) + z, p = e.shot.path, a = p[0], b = p.at(-1), d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, U = [(b[0] - a[0]) / d, 0, (b[1] - a[1]) / d];
+        const [x, y, z] = e.ball, g = ground(x, y) + z, p = e.shot.path, a = p[0], b = p.at(-1), d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, back2 = e.shot.events.some(([f, what]) => f < 16 && ['knock', 'tree'].includes(what)), U = back2 ? F : [(b[0] - a[0]) / d, 0, (b[1] - a[1]) / d]; // off a tree it may come back past us: keep looking the way it was hit
         if (e.at < 16) { [eye] = behind(); at = [x + U[0] * 0.45, g, y + U[2] * 0.45]; pace = 9; }
         else { const back = 1.15 * near * tall, end = clamp((e.at - p.length * 0.55) / (p.length * 0.45), 0, 1), q = back * (1 - end * 0.35); eye = [x - U[0] * q + U[2] * 0.12, 0, y - U[2] * q - U[0] * 0.12]; eye[1] = Math.max(ground(eye[0], eye[2]) + 0.16, lerp(g + 0.3, ground(x, y) + 0.55, end)); at = [x + U[0] * 0.5, lerp(g, ground(x, y), 0.4), y + U[2] * 0.5]; pace = 3.2; }
       } else [eye, at] = behind();
@@ -245,6 +246,11 @@
         tri(add(a, side, w), add(a, side, -w), add(b, side, -w), k);
         tri(add(a, side, w), add(b, side, -w), add(b, side, w), k);
       }
+    }
+    /** A streak of light: bright along its middle and soft at the edges, thinner towards its tail. wide: how wide it is at a point. */
+    function streak(points, wide, [r, g, b, a]) {
+      const last2 = points.length - 1, edge = points.map((p, i) => { const q = points[Math.min(last2, i + 1)], o = points[Math.max(0, i - 1)], t = i / last2; return [p, unit(cross(sub(q, o), sub(view.eye, p))), (wide(p) * (0.2 + 0.8 * t)) / 2, a * Math.pow(t, 1.3)]; });
+      for (let i = 1; i <= last2; i++) { const [p, u, w, k] = edge[i - 1], [q, v, x, m] = edge[i]; for (const s of [-1, 1]) flatList.push(...p, r, g, b, k, ...q, r, g, b, m, ...add(p, u, w * s), r, g, b, 0, ...add(p, u, w * s), r, g, b, 0, ...q, r, g, b, m, ...add(q, v, x * s), r, g, b, 0); }
     }
     const ring = (x, y, r, ground, up, n = 40) => Array.from({ length: n }, (_, i) => { const a = i / n * TAU, p = x + Math.cos(a) * r, q = y + Math.sin(a) * r; return [p, ground(p, q) + up, q]; });
     function disc(x, y, r, k, ground, up, n = 20, soft = false) { const e = ring(x, y, r, ground, up, n), c = [x, ground(x, y) + up, y]; e.forEach((p, i) => { const q = e[(i + 1) % n]; if (!soft) return tri(c, q, p, k); flatList.push(...c, ...k, ...q, k[0], k[1], k[2], 0, ...p, k[0], k[1], k[2], 0); }); }
@@ -350,7 +356,7 @@
 
       // Marks on the grass
       if (e.heat) { const q = sheetOf(b, e); gl.useProgram(flat.p); gl.uniformMatrix4fv(flat.at.cam, false, sight); gl.bindVertexArray(q.vao); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.drawArrays(gl.TRIANGLES, 0, q.n); gl.depthMask(true); gl.disable(gl.BLEND); }
-      if (e.slope) for (let j = -7; j <= 7; j++) for (let i = -7; i <= 7; i++) { const g = 0.36, x = (Math.floor(cup[0] / g) + i + 0.5) * g, y = (Math.floor(cup[1] / g) + j + 0.5) * g; if (![[0.1, 0], [-0.1, 0], [0, 0.1], [0, -0.1]].every(([p, q]) => G.lieAt(s, x + p, y + q) === 'green')) continue; const t = e.slope(x, y), m = Math.hypot(...t); if (m < 0.015 || Math.hypot(x - view.eye[0], y - view.eye[2]) < 0.75) continue; const u = [t[0] / m, t[1] / m], f = (time * (0.4 + m * 3) + hash(i, j)) % 1, px = x + u[0] * (f - 0.5) * 0.2, py = y + u[1] * (f - 0.5) * 0.2, r = Math.max(0.045, K * 0.2) * (e.heat ? 0.62 : 1), a = Math.min(1, Math.sin(f * Math.PI) * 1.6) * 0.95, k = e.heat ? [1, 1, 1, a * 0.9] : m < 0.07 ? [1, 1, 1, a * 0.85] : m < 0.14 ? [1, 0.82, 0.2, a] : [1, 0.38, 0.16, a], P = (q, o) => { const X = px + u[0] * q * r - u[1] * o * r, Y = py + u[1] * q * r + u[0] * o * r; return [X, ground(X, Y) + up, Y]; }; tri(P(1, 0), P(-0.7, 0.62), P(-0.25, 0), k); tri(P(1, 0), P(-0.25, 0), P(-0.7, -0.62), k.map((n, z) => (z < 3 ? n * 0.86 : n))); }
+      if (e.slope && (!e.shot || e.putt)) for (let j = -7; j <= 7; j++) for (let i = -7; i <= 7; i++) { const g = 0.36, x = (Math.floor(cup[0] / g) + i + 0.5) * g, y = (Math.floor(cup[1] / g) + j + 0.5) * g; if (![[0.1, 0], [-0.1, 0], [0, 0.1], [0, -0.1]].every(([p, q]) => G.lieAt(s, x + p, y + q) === 'green')) continue; const t = e.slope(x, y), m = Math.hypot(...t); if (m < 0.015 || Math.hypot(x - view.eye[0], y - view.eye[2]) < 0.75) continue; const u = [t[0] / m, t[1] / m], f = (time * (0.4 + m * 3) + hash(i, j)) % 1, px = x + u[0] * (f - 0.5) * 0.2, py = y + u[1] * (f - 0.5) * 0.2, r = Math.max(0.045, K * 0.2) * (e.heat ? 0.62 : 1), a = Math.min(1, Math.sin(f * Math.PI) * 1.6) * 0.95, k = e.heat ? [1, 1, 1, a * 0.9] : m < 0.07 ? [1, 1, 1, a * 0.85] : m < 0.14 ? [1, 0.82, 0.2, a] : [1, 0.38, 0.16, a], P = (q, o) => { const X = px + u[0] * q * r - u[1] * o * r, Y = py + u[1] * q * r + u[0] * o * r; return [X, ground(X, Y) + up, Y]; }; tri(P(1, 0), P(-0.7, 0.62), P(-0.25, 0), k); tri(P(1, 0), P(-0.25, 0), P(-0.7, -0.62), k.map((n, z) => (z < 3 ? n * 0.86 : n))); }
       if (e.puttAim) {
         const dx = Math.cos(e.angle), dy = Math.sin(e.angle), dash = K * 0.16, half = K * 0.035, colour = [1, 1, 1, 0.9];
         const point = (d, side) => {
@@ -380,15 +386,15 @@
 
       if (e.trail) {
         const trail = e.trail.map(([x, y, z]) => [x, ground(x, y) + z + br, y]);
-        const spin = e.shot.spin || 0, hue = e.over ? [1, 0.45, 0.2, 0.85] : spin > 0.2 ? [0.55, 0.88, 1, 0.9] : spin < -0.2 ? [1, 0.8, 0.35, 0.85] : [1, 1, 0.75, 0.85];
-        ribbon(trail, br * 1.15, hue);
+        const spin = e.shot.spin || 0, hue = e.over ? [1, 0.45, 0.2, 0.95] : spin > 0.2 ? [0.5, 0.86, 1, 0.95] : spin < -0.2 ? [1, 0.78, 0.3, 0.95] : [1, 0.96, 0.66, 0.95], girth = (p) => Math.max(br * 1.5, Math.hypot(...sub(p, view.eye)) * 0.011);
+        streak(trail, girth, hue); streak(trail, (p) => girth(p) * 0.55, [1, 1, 1, 0.9]);
         if (spin > 0.3 && ball[2] > 0.02 && trail.length > 4) for (const offset of [0, Math.PI]) {
           ribbon(trail.map(([x, y, z], i) => {
             const a = i * 0.75 + offset - time * 9, w = br * 2.1;
             return [x - Math.sin(e.angle) * Math.cos(a) * w, y + Math.sin(a) * w, z + Math.cos(e.angle) * Math.cos(a) * w];
           }), br * 0.5, [1, 1, 1, 0.8]);
         }
-        flush();
+        flush(); if (rich) { streak(trail, (p) => girth(p) * 2.4, [hue[0], hue[1], hue[2], 0.3]); flush(true); }
       }
       player(); lights(e, K, ground, time); gl.bindVertexArray(null);
       if (own) { const c = view.cut?.hard && view.cut; last.end({ range: [0.02, 420], focus: c ? Math.hypot(c.about[0] - view.eye[0], ground(...c.about) + K * 0.5 - view.eye[1], c.about[1] - view.eye[2]) : 1, blur: c ? { strike: 9, face: 11, green: 5 }[c.id] * h / 900 : 0 }); }
