@@ -340,6 +340,10 @@
 "Equipment" = "Equipment";
 "Even" = "Even";
 "Explore Bellwick" = "Explore Bellwick";
+"Play Bellwick" = "Play Bellwick";
+"Build a course, run the club and play your holes." = "Build a course, run the club and play your holes.";
+"Couldn’t open Bellwick." = "Couldn’t open Bellwick.";
+"Couldn’t export the course." = "Couldn’t export the course.";
 "Export Files" = "Export Files";
 "FIR" = "FIR";
 "FIR %" = "FIR %";

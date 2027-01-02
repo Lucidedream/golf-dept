@@ -60,6 +60,7 @@ struct ClubhouseView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(AppState.self) private var appState
     @State private var playerName: String?
+    @State private var showingGame = false
     let today: Date
     let onStartEdit: () -> Void
 
@@ -79,6 +80,25 @@ struct ClubhouseView: View {
                         } label: {
                             terrace
                         }
+                    }
+                    Button {
+                        showingGame = true
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "gamecontroller.fill")
+                                .font(.title2)
+                                .foregroundStyle(palette.accent)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Play Bellwick").font(palette.displayFont(.headline))
+                                Text("Build a course, run the club and play your holes.")
+                                    .font(.footnote).foregroundStyle(palette.graphite)
+                            }
+                            Spacer(minLength: 0)
+                            disclosure
+                        }
+                        .padding(12)
+                        .golfSurface(palette)
+                        .contentShape(Rectangle())
                     }
                     let layout = typeSize > .xxLarge ? AnyLayout(VStackLayout()) : AnyLayout(HStackLayout())
                     layout {
@@ -166,6 +186,9 @@ struct ClubhouseView: View {
         .clubPage(palette)
         .navigationTitle("Clubhouse")
         .navigationBarTitleDisplayMode(.inline)
+        .fullScreenCover(isPresented: $showingGame) {
+            BellwickGameView()
+        }
     }
 
     private var terrace: some View {

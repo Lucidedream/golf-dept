@@ -30,6 +30,8 @@
 		14206CC4EC6643B38987387A /* ClubhouseTabs.swift in Sources */ = {isa = PBXBuildFile; fileRef = E50838A838C8440282A3DC1F /* ClubhouseTabs.swift */; };
 		56FB0372E2304178A7FB2B20 /* ClubSearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63836AC203C840E18947D899 /* ClubSearchView.swift */; };
 		4F4D40C853834BB9BD89DF21 /* ClubhouseView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46633BA550074D9E904CA0A3 /* ClubhouseView.swift */; };
+		66A7C102CEEF4B8B89E81001 /* BellwickGameView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66A7C102CEEF4B8B89E81002 /* BellwickGameView.swift */; };
+		66A7C102CEEF4B8B89E81003 /* planner in Resources */ = {isa = PBXBuildFile; fileRef = 66A7C102CEEF4B8B89E81004 /* planner */; };
 		5CC4AA93D09742E08FAD3521 /* BellwickTerrace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 143ED490975A446787C75ECC /* BellwickTerrace.swift */; };
 		7B2D94E16C0A4F5E9A31D801 /* GolfDesign.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B2D94E16C0A4F5E9A31D802 /* GolfDesign.swift */; };
 		A41D7C0E5B2F4E6F8C93D101 /* OpeningPutt.swift in Sources */ = {isa = PBXBuildFile; fileRef = A41D7C0E5B2F4E6F8C93D102 /* OpeningPutt.swift */; };
@@ -82,6 +84,8 @@
 		E50838A838C8440282A3DC1F /* ClubhouseTabs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClubhouseTabs.swift; sourceTree = "<group>"; };
 		63836AC203C840E18947D899 /* ClubSearchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClubSearchView.swift; sourceTree = "<group>"; };
 		46633BA550074D9E904CA0A3 /* ClubhouseView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClubhouseView.swift; sourceTree = "<group>"; };
+		66A7C102CEEF4B8B89E81002 /* BellwickGameView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BellwickGameView.swift; sourceTree = "<group>"; };
+		66A7C102CEEF4B8B89E81004 /* planner */ = {isa = PBXFileReference; lastKnownFileType = folder; path = ../../planner; sourceTree = SOURCE_ROOT; };
 		143ED490975A446787C75ECC /* BellwickTerrace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BellwickTerrace.swift; sourceTree = "<group>"; };
 		00740000898C49CEB57C1875 /* CoursesAndImportViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoursesAndImportViews.swift; sourceTree = "<group>"; };
 		07410A20581747D4A7106827 /* HistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryView.swift; sourceTree = "<group>"; };
@@ -155,6 +159,7 @@
 				E50838A838C8440282A3DC1F /* ClubhouseTabs.swift */,
 				63836AC203C840E18947D899 /* ClubSearchView.swift */,
 				46633BA550074D9E904CA0A3 /* ClubhouseView.swift */,
+				66A7C102CEEF4B8B89E81002 /* BellwickGameView.swift */,
 				143ED490975A446787C75ECC /* BellwickTerrace.swift */,
 				C2F0589465B844889A6F183C /* NewRoundView.swift */,
 				50E2AE4E1C824F53B0671489 /* ScoringView.swift */,
@@ -176,6 +181,7 @@
 				555C54AA61844B2A880E273E /* Assets.xcassets */,
 				86613FAF0B1F4FC0A95D760B /* Golf.xcassets */,
 				4A6A824E86D748EE89CF8EDA /* Info.plist */,
+				66A7C102CEEF4B8B89E81004 /* planner */,
 				DAFB93430000000000000005 /* Localizable.strings */,
 				DAFB93430000000000000006 /* InfoPlist.strings */,
 			);
@@ -273,6 +279,7 @@
 				DAFB93430000000000000002 /* Localizable.strings in Resources */,
 				DAFB93430000000000000003 /* InfoPlist.strings in Resources */,
 				B87A1F6E57A64C758C7E820A /* Golf.xcassets in Resources */,
+				66A7C102CEEF4B8B89E81003 /* planner in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -312,6 +319,7 @@
 				14206CC4EC6643B38987387A /* ClubhouseTabs.swift in Sources */,
 				56FB0372E2304178A7FB2B20 /* ClubSearchView.swift in Sources */,
 				4F4D40C853834BB9BD89DF21 /* ClubhouseView.swift in Sources */,
+				66A7C102CEEF4B8B89E81001 /* BellwickGameView.swift in Sources */,
 				5CC4AA93D09742E08FAD3521 /* BellwickTerrace.swift in Sources */,
 				7E07D12449FF4A39BD90629B /* NewRoundView.swift in Sources */,
 				56BEBB72C4674430A12226C5 /* ScoringView.swift in Sources */,

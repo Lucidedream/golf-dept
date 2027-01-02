@@ -356,6 +356,10 @@
 "Equipment" = "装备";
 "Even" = "平标准杆";
 "Explore Bellwick" = "探索 Bellwick";
+"Play Bellwick" = "畅玩 Bellwick";
+"Build a course, run the club and play your holes." = "建造球场，经营俱乐部，在自己设计的球洞挥杆。";
+"Couldn’t open Bellwick." = "无法打开 Bellwick。";
+"Couldn’t export the course." = "无法导出球场。";
 "Export Files" = "导出文件";
 "FIR" = "上球道";
 "FIR %" = "球道命中率";

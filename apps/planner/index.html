@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bellwick Course Planner</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<link id="phone" rel="stylesheet" href="phone.css" media="(max-width: 640px), (pointer: coarse) and (max-width: 980px)">
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="The golf course"></canvas>
+<canvas id="stage" hidden></canvas>
+
+<div id="hud">
+<header id="bar">
+  <canvas id="season"></canvas>
+  <div><b id="date"></b><i id="month"><i></i></i></div>
+  <div id="sky"><canvas></canvas><span><b></b><small></small></span></div>
+  <nav id="speed" aria-label="Speed">
+    <button data-speed="0" title="Pause (Space)">II</button><button data-speed="1" title="Normal (1)">1x</button><button data-speed="3" title="Fast (2)">3x</button><button data-speed="8" title="Fastest (3)">8x</button>
+  </nav>
+</header>
+<div id="purse">
+  <div class="wide" title="Money"><canvas data-badge="coin"></canvas><b id="money"></b></div>
+  <div title="Hearts"><canvas data-badge="heart"></canvas><b id="hearts"></b></div>
+  <div title="On the course now, and everyone who comes here"><canvas data-badge="cap"></canvas><b id="guests"></b></div>
+  <p id="stars"></p>
+</div>
+
+<nav id="tabs" aria-label="Club office">
+  <button data-tab="goals">Goals</button><button data-tab="club">Clubhouse</button><button data-tab="staff">Staff</button><button data-tab="holes">Holes</button><button data-tab="members">Customers</button>
+  <button data-tab="promote">Promote</button><button data-tab="projects">Projects</button><button data-tab="contests">Contests</button><button data-tab="combos">Combos</button>
+  <button data-tab="books">Books</button><button data-tab="story">Story</button><button data-tab="menu">Menu</button>
+</nav>
+<aside id="panel" hidden><button id="shut" aria-label="Close panel">×</button><div id="page"></div></aside>
+<div id="news" role="status"></div>
+
+<div id="map" hidden>
+  <canvas id="chart" width="230"></canvas>
+  <p id="key"></p>
+  <div id="lenses"><button data-lens="route">Route</button><button data-lens="walk">Traffic</button><button data-lens="joy">Mood</button><button data-lens="beauty">Scenery</button><button data-lens="land">Landings</button><button data-lens="height">Height</button></div>
+  <div id="turns"><button id="left" title="Walk round to the left (Q)" aria-label="Turn the view left">↺</button><button id="fold">Hide map</button><button id="right" title="Walk round to the right (E)" aria-label="Turn the view right">↻</button></div>
+</div>
+<div id="what" hidden></div>
+<nav id="tools" aria-label="Course controls">
+  <button data-scale="-1" aria-label="Zoom out">−</button><button data-scale="1" aria-label="Zoom in">+</button>
+  <button id="buildToggle" aria-controls="build" aria-expanded="false">Build</button>
+</nav>
+<div id="sketch"></div>
+<p id="tip"></p>
+<button id="spin" title="R, or right-click" hidden>Turn it (R)</button>
+<footer id="build">
+  <div id="groups"></div>
+  <div id="items"></div>
+</footer>
+
+<section id="play" hidden>
+  <div id="tags" aria-hidden="true"></div>
+  <div id="cheer" role="status"></div>
+  <canvas id="over" width="190" height="270" title="Tap the map to aim"></canvas>
+  <div id="gauge" aria-hidden="true"><i id="gsweet"></i><i id="gfill"></i><i id="gwant"></i><i id="gneedle"></i></div>
+  <div id="pad"><svg viewBox="-50 -50 100 100" aria-hidden="true"><circle r="15"/><path d="M0 21V38M-8 31L0 39L8 31"/></svg><span>Pull back,<br>flick up</span></div>
+  <div id="ways"><button data-way="flick">Flick</button><button data-way="tap">Timing</button></div>
+  <div id="card"></div>
+  <div id="board" hidden></div>
+  <div id="show" hidden></div>
+  <div id="range" hidden></div>
+  <div id="spread" hidden></div>
+  <button id="details" aria-expanded="false">Scores</button>
+  <div id="wind"><small>Wind</small><svg viewBox="-20 -20 40 40" aria-hidden="true"><path d="M-13 0H11M4 -7L12 0L4 7"/></svg><b></b></div>
+  <div id="swing">
+    <div id="clubs"><button id="less" title="Longer club (A)">◀</button><div><b id="club"></b><small id="reach"></small><small id="flight"></small></div><button id="more" title="Shorter club (D)">▶</button></div>
+    <div id="shapes"><button data-shape="-1">Draw</button><button data-shape="0">Straight</button><button data-shape="1">Fade</button></div>
+    <div id="meter"><div id="sweet"></div><div id="want"></div><div id="fill"></div><div id="needle"></div></div>
+    <button id="hit" class="go">Swing</button>
+    <p id="ask"></p>
+  </div>
+  <button id="quit">Leave hole</button><button id="dim"></button><div id="zoom"><button data-zoom="-1" title="Zoom out (-)" aria-label="Zoom out">−</button><button data-zoom="1" title="Zoom in (+)" aria-label="Zoom in">+</button></div>
+</section>
+</div>
+<dialog id="box"></dialog>
+
+<script src="rules.js"></script>
+<script src="land.js"></script>
+<script src="design.js"></script>
+<script src="plan.js"></script>
+<script src="people.js"></script>
+<script src="manage.js"></script>
+<script src="hall.js"></script>
+<script src="ball.js"></script>
+<script src="live.js"></script>
+<script src="crew.js"></script>
+<script src="sky.js"></script>
+<script src="bonds.js"></script>
+<script src="town.js"></script>
+<script src="club.js"></script>
+<script src="career.js"></script>
+<script src="grounds.js"></script>
+<script src="range.js"></script>
+<script src="azalea.js"></script>
+<script src="legacy.js"></script>
+<script src="golfers.js"></script>
+<script src="pixel.js"></script>
+<script src="hallart.js"></script>
+<script src="groundsart.js"></script>
+<script src="draw.js"></script>
+<script src="stage.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

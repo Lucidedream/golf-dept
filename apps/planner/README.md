@@ -1,0 +1,71 @@
+# Bellwick Course Planner
+
+A golf course management game for the browser, and a place to try ideas before
+they go into the iOS app. Build holes, look after guests, earn stars, and play
+every hole you build. It needs no install or build step.
+
+**Play:** open `index.html` in Edge or Chrome. The course saves itself in that browser.
+
+**Change something:** edit a file and press F5. Your course is kept. Open
+`index.html#sandbox`, or use Menu → Free build, to have everything unlocked and free.
+Turning it off keeps the land and unlocks, so start a new course to go back to normal play.
+The Menu keeps three courses side by side, and can save one as a file to share.
+A new course can be at the Harbour, in the Highlands or on the Dunes. **Sketch** stops the
+clock so you can try things out and only pay if you keep them.
+
+The land is 60 × 60 tiles in 25 plots. You start with four and buy outwards from there. Clubs saved on the older, smaller
+land keep everything and get the new plots around it.
+
+**Playing a hole:** scroll, or press + and −, to zoom. A and D change club, Q and E shape the shot. Rough, sand and trees make
+a shot less certain: it can come out long or short, drift off line, and lose its draw or fade. Long clubs suffer most.
+On the green, darts point downhill: pale is gentle, yellow is clear, red is steep.
+
+**Holes are played in 3D**, on the same land you built; running the club stays on the map. Drag to turn, or tap the small map, to
+aim. Then swing one of two ways: *Flick*, where you pull the ball back to the gold mark and flick up straight, or *Timing*, where you
+tap three times. Pull past the top of the gauge and the ball can go anywhere. *Map view* goes back to the old way of playing.
+
+**Every April** the club is invited to the Azalea Invitational: 18 holes at Azalea Hollow, a tribute
+to golf’s most famous spring course, at its full 7,565 yards, with
+pines between every hole. Four rounds, with the flags moved every day and a blazer
+for the champion. Play it yourself or send a golfer, and go home between rounds if you like. In Free build it is open all year.
+
+**Bellwick remembers.** Holes keep plaques for what happened on them, rivals practise after a defeat and may turn up
+for a private match, and each year ends with a front page and an awards evening. The museum keeps it all.
+
+| File | What it holds |
+| --- | --- |
+| `rules.js` | Tile prices, combos, wishes, contests, stars, fees. Most tuning happens here |
+| `design.js` | Hole grades from D to S, advice, and what-if previews |
+| `land.js` | Curved holes, hills, the smooth edges of the ground, and the classic outlines of greens and fairways |
+| `club.js` | Projects, festivals and their playoffs, ageing turf, monthly history, the story and shared files |
+| `career.js` | The three places, sister clubs, the five chapters after five stars, the forecast, turf policies and the museum |
+| `plan.js` | Area painting, copies, moving buildings, hole names and order, heatmap data |
+| `town.js` | The customer base: six groups of townsfolk, hole styles, invitations and word of mouth |
+| `people.js` | The 14 club golfers: talents, limits, tastes, wishes, training |
+| `manage.js` | Staff, wages, worn turf, shop stock and events |
+| `hall.js` | The clubhouse: furniture, prices, sizes, doors and combos |
+| `ball.js` | Clubs, lies, ball flight, putting and the computer golfers |
+| `live.js` | Guests walking, playing and shopping; length of a month |
+| `crew.js` | The staff: who they are, where they walk, how tired they get |
+| `sky.js` | Weather, the forecast, what it does to play, and course records |
+| `bonds.js` | Friendships, rivalries and grudges between golfers |
+| `grounds.js` | The buildings finished projects put beside the drive, and the golfers who use them |
+| `range.js` | The practice range: its field, what each shot did, the eleven lessons, the coach’s advice and your records |
+| `azalea.js` | The Azalea Invitational: its 18 holes with their true lengths, heights, green contours and daily flags, the four rounds, the field, the prizes, the champion’s blazer and our record there |
+| `legacy.js` | What the club remembers: plaques, holes with a reputation, champions and their scorecards, rivals’ voices, grudges and private matches, hosting, statues, members’ ideas and the yearly paper. Also the sums under the profit goal, and what a new hole does to the others |
+| `golfers.js` | The club golfers, townsfolk, staff and rivals, one letter per pixel. Edit the letters to change a face |
+| `pixel.js` | Poses, trees, flowers, buildings, signs and icons, all drawn in code |
+| `hallart.js` | Clubhouse stalls, furniture, walls, porch and floors |
+| `groundsart.js` | The grandstand, museum, golf school, guest rooms and building sites |
+| `stage.js` | The course, golfers and camera in 3D. It only draws: shots come from `ball.js` |
+| `draw.js` | Ground textures, seasons, the scene from four sides, the map and heatmaps |
+| `app.js` | Mouse, keys, panels, saving and the swing meter |
+| `test.cjs` | Rule checks that need no browser: `node test.cjs`, or `node test.cjs 1/4` for the first quarter |
+
+Guests, contest rivals and you all use the same ball physics. A tile is 30 yards, and a
+step of height makes a hole play about 7 yards longer or shorter.
+
+Everything is painted at low resolution and enlarged by whole numbers, so pixels stay
+square. Azalea Hollow’s routing is based on map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, under the ODbL.
+It is a tribute, not connected with any real club or tournament. All sprites are original, and the characters are redrawn from the iOS art. The
+font is [Jersey 15](https://github.com/scfried/soft-type-jersey), under the licence in `font/OFL.txt`.
