@@ -41,6 +41,8 @@ async function check([name, w, h, insets, inApp]) {
     await press('=Try a few shots'); await sleep(1200);
     for (const view of ['3D', 'map view']) { if (view === 'map view') { await press('#dim'); await sleep(400); } await clear('the range', view); await press('#details'); await clear('the range with its options open', view); await press('#details'); }
     await press('#dim'); await sleep(500);
+    const cleanMeter = () => run("!document.querySelector('#gauge').textContent.trim() && document.querySelector('#gwant').getBoundingClientRect().width > 0");
+    ok('the swing meter shows a target without distances', await cleanMeter());
     // Every club by touch, and a look around that comes back to the same shot
     const bag = []; for (let i = 4; i >= 0; i--) { await press(`[data-club="${i}"]`); await sleep(60); bag.push(await run('App.play.club + ":" + document.querySelector("#club").textContent')); } ok('all five clubs can be picked, each for its own distance', bag.map((q) => q[0]).join('') === '43210' && new Set(bag.map((q) => q.split(':')[1])).size > 2, bag.join(' '));
     const same = () => run('[App.play.angle, App.play.far, App.play.club].join()'), aim = await same(); await press('#look'); await sleep(900); await clear('looking around', '3D'); const gazeAt = () => run('App.deck.view.f.map((n) => n.toFixed(2)).join()'), eye = await gazeAt(); await touch('Start', [w / 2, h / 2]); for (let i = 1; i < 8; i++) await touch('Move', [w / 2 + i * 14, h / 2]); await touch('End'); await sleep(300); ok('a finger turns your head', eye !== (await gazeAt()));
@@ -48,7 +50,85 @@ async function check([name, w, h, insets, inApp]) {
     // The flick itself: across for bend, slow or quick for spin
     const flick = async (across, speed) => { for (let i = 0; i < 90 && (await run('App.play.phase')) !== 'aim'; i++) { await run('if (App.play.phase === "fly") App.play.at = 9999; 0'); await sleep(60); } await press('[data-club="2"]'); await sleep(80); const [x, y, r] = await run("(() => { const q = document.querySelector('#pad').getBoundingClientRect(); return [q.x + q.width / 2, q.y + q.height / 2, q.height]; })()"), down = Math.min(r * 0.8, (h - insets[2] - y) * 0.8); await touch('Start', [x, y]); for (let i = 1; i <= 8; i++) { await touch('Move', [x - (across * down * i) / 8, y + (down * i) / 8]); await sleep(12); } await sleep(120); const seen = await run('App.play.curl'), t = Date.now(); let up = 0; while (up < down) { await sleep(8); up = Math.min(down, (Date.now() - t) * speed); await touch('Move', [x - across * down + across * up, y + down - up]); } await touch('End'); await sleep(60); return [seen, ...(await run('[App.play.shot?.curl ?? null, App.play.shot?.spin ?? null]'))].map((n) => (n === null ? null : +n.toFixed(2))); };
     const slow = await flick(0, 0.55), right = await flick(0.45, 1.6), left = await flick(-0.45, 1.6), quick = await flick(0, 9); ok('a flick across bends the ball, and shows it first', right[0] > 0.2 && right[1] > 0.2 && left[0] < -0.2 && left[1] < -0.2 && slow[1] === 0, JSON.stringify({ right, left, slow })); ok('a quick flick spins more than a slow one', quick[2] > slow[2] + 0.5, JSON.stringify({ quick, slow }));
+    const ironTrail = await run(`(async () => {
+      const deck = App.deck, draw = deck.draw;
+      let trail = false;
+      deck.draw = (s, e, dt) => {
+        draw(s, e, dt);
+        if (e.trail?.length > 1) trail = !e.puttAim && e.trail.at(-1).every((v, i) => v === e.ball[i]) && e.trail.length < e.shot.path.length;
+      };
+      try {
+        while (App.play.phase === 'fly' && App.play.at < 8) await new Promise(requestAnimationFrame);
+        return trail;
+      } finally { deck.draw = draw; }
+    })()`);
+    ok('an iron still leaves a 3D trail up to the moving ball', ironTrail);
     for (let i = 0; i < 90 && (await run('App.play.phase')) !== 'aim'; i++) { await run('if (App.play.phase === "fly") App.play.at = 9999; 0'); await sleep(60); }
+    await run(`document.querySelector('[data-range="lie:green"]').click()`); await sleep(900);
+    await shot('putt address');
+    const follow = await run(`(async () => {
+      const deck = App.deck, { draw, plan } = deck, start = deck.view.eye.slice();
+      let clear = true, preview = false, trace = false, guide = false, visible = true, onMap = true, moved = false;
+      deck.draw = (s, e, dt) => {
+        draw(s, e, dt);
+        clear &&= !e.lines?.length && !e.rings?.length && !e.trail?.length;
+        if (!e.ball) guide ||= e.puttAim > 0;
+        else if (e.at >= 0) clear &&= !e.puttAim;
+        if (!e.ball) return;
+        const [x, y, z] = e.ball, p = deck.spot(x, deck.ground(x, y) + z, y);
+        visible &&= !!p && p[0] > 0 && p[0] < innerWidth && p[1] > 0 && p[1] < innerHeight;
+        if (e.at > 15 && !e.sunk && Math.hypot(deck.view.eye[0] - start[0], deck.view.eye[2] - start[2]) > 0.5) moved = true;
+      };
+      deck.plan = (c, s, e) => {
+        const world = plan(c, s, e);
+        if (!e.ball) preview ||= e.lines?.[0]?.points.length > 1 && e.rings.length > 0;
+        else {
+          trace ||= e.lines?.[0]?.points.length > 1 && e.lines[0].points.length < App.play.shot.path.length;
+          const origin = world(0, 0), inside = ([x, y]) => {
+            const dx = x - origin[0], dy = y - origin[1], dot = dx * (e.ball[0] - origin[0]) + dy * (e.ball[1] - origin[1]);
+            return dot > 0 && dot < dx * dx + dy * dy;
+          };
+          onMap &&= inside(world(c.width, 0)) && inside(world(0, c.height));
+        }
+        return world;
+      };
+      const frame = () => new Promise(requestAnimationFrame);
+      try {
+        await frame(); await frame(); App.hit(1, 0);
+        while (App.play.phase === 'fly' && App.play.at < 42) await frame();
+        return { clear, preview, trace, guide, visible, onMap, moved };
+      } finally { deck.draw = draw; deck.plan = plan; }
+    })()`);
+    ok('a putt shows a 3D guide before contact and no line while rolling', follow.guide && follow.clear, JSON.stringify(follow));
+    ok('the minimap shows the preview and tracks the shot even past the hole', follow.preview && follow.trace && follow.onMap, JSON.stringify(follow));
+    ok('the camera follows a rolling putt and keeps it in view', follow.visible && follow.moved, JSON.stringify(follow));
+    await shot('putt follow');
+    await run('App.play.at = 9999; 0'); await sleep(300);
+    for (const feet of [10, 11]) {
+      const result = await run(`(async () => {
+        const p = App.play, deck = App.deck, [x, y] = G.mid(p.h.cup), frame = () => new Promise(requestAnimationFrame);
+        p.from = [x, y + ${feet} / 20]; p.far = ${feet} / 20; p.angle = -Math.PI / 2;
+        document.querySelector('[data-club="4"]').click(); deck.cut(); await frame(); await frame();
+        const camera = () => [...deck.view.eye, ...deck.spot(x, deck.ground(x, y), y)].join();
+        const start = camera(), draw = deck.draw;
+        let moved = false, elapsed = 0, contact, drop;
+        deck.draw = (s, e, dt) => {
+          draw(s, e, dt); elapsed += dt;
+          if (e.ball && e.at >= 0) contact ??= elapsed;
+          if (e.sunk) drop ??= elapsed;
+        };
+        try {
+          App.hit(0.18, 0);
+          while (p.phase === 'fly' && p.at < p.shot.path.length + 10) {
+            await frame(); moved ||= start !== camera();
+          }
+          return { moved, end: p.shot.end, contact, roll: drop - contact, after: elapsed - drop };
+        } finally { deck.draw = draw; }
+      })()`);
+      ok(`${feet} ft putt ${feet === 10 ? 'holds the aiming view through the drop' : 'follows the ball'}`, result.end === 'holed' && result.moved === (feet > 10), JSON.stringify(result));
+      ok(`${feet} ft putt slows the roll without slowing the stroke or cup drop`, result.contact < 0.32 && result.roll > 1.25 && result.roll < 1.95 && result.after < 0.55, JSON.stringify(result));
+      await shot(`putt ${feet} ft`); await run('App.play.at = 9999; 0'); await sleep(300);
+    }
     await press('#quit'); await sleep(300);
     await run("document.querySelector('#box').close(); delete App.s.welcome; 0"); await sleep(200);
     await run("Object.assign(App.s, { money: 90000, rank: 5, hearts: 500, clock: 0.1 }); App.s.plots.fill(1); App.s.open = Object.keys(G.KINDS); App.s.rev++; document.querySelector('#speed button').click(); 0"); await sleep(300);
@@ -74,7 +154,12 @@ async function check([name, w, h, insets, inApp]) {
     // Playing
     const end = await run("document.querySelector('#hud').getBoundingClientRect().bottom - 4"); await run("App.act('play:' + App.s.holes[0].id)"); await sleep(1200);
     await clear('a hole', '3D');
-    await run("(() => { const p = App.play, c = G.mid(p.h.cup); let q; for (let a = 0; a < 6.3; a += 0.3) { q = [c[0] + Math.cos(a) * 0.8, c[1] + Math.sin(a) * 0.8]; if (G.lieAt(App.s, ...q) === 'green') break; } p.shot = { path: [[...q, 0], [...q, 0]], events: [], end: 'rest', x: q[0], y: q[1], club: 4, shape: 0, miss: 0 }; p.at = 99; p.heard = 0; p.phase = 'fly'; })()"); await sleep(2600); await clear('a putt', '3D'); const hot = await run("document.querySelector('#heat').classList.contains('on')"); await press('#heat'); ok('the slopes can be turned off and on', hot && !(await run("document.querySelector('#heat').classList.contains('on')"))); await press('#heat');
+    await run("(() => { const p = App.play, c = G.mid(p.h.cup); let q; for (let a = 0; a < 6.3; a += 0.3) { q = [c[0] + Math.cos(a) * 0.8, c[1] + Math.sin(a) * 0.8]; if (G.lieAt(App.s, ...q) === 'green') break; } p.shot = { path: [[...q, 0], [...q, 0]], events: [], end: 'rest', x: q[0], y: q[1], club: 4, shape: 0, miss: 0 }; p.at = 99; p.heard = 0; p.phase = 'fly'; })()"); await sleep(2600); await clear('a putt', '3D');
+    ok('the putting meter has no feet labels', await cleanMeter());
+    const cues = () => run("new Promise(resolve => { const draw = App.deck.draw; App.deck.draw = (s, e, ...rest) => { App.deck.draw = draw; resolve([!!e.heat, !!e.slope, !!document.querySelector('#flight').textContent, document.querySelector('#ask').textContent.includes('Blue is low')]); return draw(s, e, ...rest); }; })");
+    await press('#heat'); await clear('a putt without slopes', '3D');
+    ok('slopes off hides colours, arrows and advice', (await cues()).every((v) => !v));
+    await press('#heat'); ok('slopes on restores all cues', (await cues()).every(Boolean));
     await run("(() => { const p = App.play; p.from = G.mid(p.h.tee); p.strokes = 0; p.shot = { path: [[...p.from, 0], [...p.from, 0]], events: [], end: 'rest', x: p.from[0], y: p.from[1], club: 4, shape: 0, miss: 0 }; p.at = 99; p.phase = 'fly'; })()"); await sleep(1500);
     const [px, py] = await run("(() => { const r = document.querySelector('#pad').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()"), full = Math.min(230, (end - py) / 1.1);
     await touch('Start', [px, py]); for (let i = 1; i <= 10; i++) { touch('Move', [px, py + (full * i) / 10]); await sleep(12); } await sleep(150); for (let i = 1; i <= 6; i++) { touch('Move', [px, py + full - i * 12]); await sleep(8); } await touch('End'); await sleep(60);

@@ -25,21 +25,29 @@ staff, books, story), *People* (customers, promotion, festivals) and *Play* (you
 **Playing a hole:** there are five clubs: driver, wood, iron, wedge and putter. The right one is picked for the distance; tap another, or press 1 to 5,
 to change it. Each covers a range of yards, and how far you pull sets the distance. Scroll, or press + and −, to zoom. Rough, sand and trees make
 a shot less certain: it can come out long or short, drift off line, and spin or bend less. Long clubs suffer most.
-On the green, darts point downhill: pale is gentle, yellow is clear, red is steep.
+With *Slopes* on, darts point downhill. In Map view, pale is gentle, yellow is clear, red is steep.
 
 **Holes are played in 3D**, on the same land you built; running the club stays on the map. Drag to turn, or tap the small map, to
 aim. Then swing one of two ways: *Flick*, where you pull the ball back to the gold mark and flick up straight (the lowest point of the pull sets the power, and a full swing always fits the screen), or *Timing*, where you
 tap three times. Pull past the top of the gauge and the ball can go anywhere. *Map view* goes back to the old way of playing.
 
-**The flick shapes the shot.** Flick straight up for a straight ball, or at a slant to bend it that way; pull back to one side and the line shows
-the bend before you swing. A quick flick puts on backspin, so the ball climbs, lands softly and stops, or even comes back. A slow one stays low and
+**The flick shapes the shot.** Flick straight up for a straight ball, or at a slant to bend it that way. The small map previews
+the aim and traces the shot. In 3D, a fading line follows the ball after contact, except on putts.
+With the putter, the golfer turns translucent and a dotted line shows your aim. The line disappears at contact.
+The camera looks straight down the putting line and stays still for putts starting within 10 feet of the cup.
+From farther away it follows the ball low across the green. The roll plays more slowly so you can read the break,
+without changing the power, distance or speed the game uses to decide whether the ball drops.
+Pace at the hole matters: a soft putt can drop at the edge, a firmer one can lip out, and a fast straight putt can
+hit the back rim and hop past. The same stroke arrives faster downhill than uphill.
+A quick flick puts on backspin, so the ball climbs, lands softly and stops, or even comes back. A slow one stays low and
 runs: with a wedge that’s a chip and run. In *Timing*, tapping early or late on the red mark bends the ball, and the spin is always normal.
 
 **How far it runs** comes from the spin, the angle it lands at, and the ground: far on a green, less on a fairway, hardly at all in the rough or
 sand, further when it’s hot or frosty, and much less after rain. `bounce` in `ball.js` is where this happens, for you and for every guest.
 
 **Look around** before you swing, from the ball or from above the green (V and G, or hold the right mouse button). On the green, *Slopes* (H) colours it by height:
-blue is low, red is high, and the small map shows the same.
+blue is low, red is high, and the small map shows the same. Turn *Slopes* off to hide the colours, grid, arrows and putting advice.
+The ball still rolls downhill.
 
 **On a phone** the layout comes from `phone.css`. One finger looks around or paints, two fingers move and zoom the map. Tap *Build* for the
 tools. The places run along the bottom, and step aside while the tools are open. For a hole, a shop or furniture, the first tap shows what it costs and changes, and the second

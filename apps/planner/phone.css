@@ -197,37 +197,40 @@ body.solid #play #zoom { left: 8px; right: auto; }
 body.solid #play #ask { margin: 4px 0 0; min-height: 0; text-align: center; }
 body.solid #play #bag button { min-height: 42px; }
 body.solid #play #swing #clubs b { font-size: 19px; }
-body.solid #play #eyes { right: calc(104px + var(--exit)); top: 78px; }
+body.solid #play {
+  --map-height: min(164px, var(--room) - 190px);
+  --map-width: calc(var(--map-height) * 19 / 27);
+}
+body.solid #play #eyes { right: calc(var(--map-width) + 16px + var(--exit)); top: 78px; }
 body.solid #play #gaze { bottom: 10px; }
 body.solid #play #eyes button { min-height: 32px; }
 body.solid #play #gaze button { min-height: 44px; }
 body.solid #play #range, body.solid #play #board { zoom: 1; max-height: calc(var(--room) - 55px - var(--exit)); }
 body.solid #play:has(#board:not([hidden]), #range:not([hidden])) #details { left: 8px; bottom: 94px; transform: none; padding: 6px 12px; }
 body.solid #play:has(#details[aria-expanded=true]) :is(#pad, #gauge, #ways, #over, #eyes) { visibility: hidden; }
-body.solid #play #over { width: 88px; height: 125px; right: calc(8px + var(--exit)); }
-body.solid #play #wind { right: calc(104px + var(--exit)); }
+body.solid #play #over { width: var(--map-width); height: var(--map-height); right: calc(8px + var(--exit)); }
+body.solid #play #wind { right: calc(var(--map-width) + 16px + var(--exit)); }
 body.solid #play #swing { left: 50%; right: auto; bottom: 8px; padding: 6px 10px; width: min(360px, var(--width) - 380px); }
 body.solid #play #card { left: 8px; max-height: 32vh; }
 /* The pad sits high enough for a full pull below it, and clear of the overhead map. */
 body.solid #play :is(#pad, #ways) { right: 12px; }
-body.solid #play #pad { bottom: clamp(44px, var(--room) - 270px, 130px); }
+body.solid #play #pad { bottom: clamp(44px, var(--room) - var(--map-height) - 144px, 130px); }
 body.solid #play #gauge { bottom: 10px; }
 body.solid #play #ways button { min-height: 32px; padding: 4px 9px; }
 @media (orientation: portrait) {
   /* From the bottom: one row of buttons, the club panel, then the pad. */
+  body.solid #play { --map-height: clamp(125px, var(--room) - var(--exit) - 520px, 180px); }
   body.solid #play #swing { width: calc(100vw - 16px); bottom: 50px; }
   body.solid #play :is(#pad, #gauge) { bottom: 190px; }
   body.solid #play #ways { bottom: 328px; }
   body.solid #play #card { max-width: 40vw; padding: 8px; }
   body.solid #play #over { top: calc(8px + var(--exit)); right: 8px; }
-  body.solid #play #wind { top: calc(138px + var(--exit)); right: 12px; }
-  body.solid #play #eyes { top: calc(208px + var(--exit)); right: 8px; }
+  body.solid #play #wind { top: calc(var(--map-height) + 13px + var(--exit)); right: 12px; }
+  body.solid #play #eyes { top: calc(var(--map-height) + 83px + var(--exit)); right: 8px; }
+  body.solid #play #cheer { right: calc(var(--map-width) + 16px); left: 8px; top: 21%; font-size: clamp(16px, 5vw, 22px); }
   body.solid #play :is(#zoom, #dim, #quit) { bottom: 6px; }
   body.solid #play #dim { left: 90px; }
   body.solid #play #quit { left: 172px; }
   body.solid #play:has(#board:not([hidden]), #range:not([hidden])) #details { left: auto; right: 8px; bottom: 6px; }
 }
-@media (orientation: landscape) { #gticks u:nth-child(2) { font-size: 0; } body.solid #play #eyes { flex-direction: row-reverse; } }
-@media (orientation: landscape) and (max-height: 320px) {
-  body.solid #play #over { height: calc(100vh - 194px); width: calc((100vh - 194px) * 0.7); }
-}
+@media (orientation: landscape) { body.solid #play #eyes { flex-direction: row-reverse; } }
