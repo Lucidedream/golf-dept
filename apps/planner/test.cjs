@@ -793,6 +793,8 @@ const tests = {
     assert.equal(pick(e(-1), open).id, 'strike');
     assert.equal(pick(e(0), open).id, 'chase', 'track the ball from impact');
     assert.equal(pick(e(50 - EARLY), open).id, 'green');
+    for (let at = 0; at < 80; at++) { const q = pick(e(at), open), run = Math.hypot(q.at[0] - q.eye[0], q.at[2] - q.eye[2]); if (q.id === 'chase') assert.ok((q.at[1] - q.eye[1]) / run > -0.25, 'the horizon stays in the picture'); if (q.id === 'green') assert.ok(q.eye[1] < 0.5, 'low beside the green'); }
+    { const bed = (a) => a[1] < 0, free = pick(e(50 - EARLY, { shot: shot() }), { ...open, bare: (a) => !bed(a) }); assert.ok(free.hard && free.eye[2] > 0, 'not from behind a flower bed'); assert.equal(pick(e(50 - EARLY, { shot: shot() }), { ...open, bare: () => false }).id, 'green', 'but rather that than no view at all'); }
     for (const at of [-3, 20, 60]) {
       for (const q of [e(at, { cuts: false }), e(at, { putt: true }), e(at, { eyes: { at: 'ball' } }), e(at, { shot: shot({ events: [[12, 'knock'], [50, 'land']] }) }), e(at, { shot: null })]) assert.equal(pick(q, open), null);
       assert.notEqual(pick(e(at, { shot: shot() }), { ...open, clear: () => false })?.hard, true, 'no cut to a place behind a tree');
