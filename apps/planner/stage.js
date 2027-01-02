@@ -170,9 +170,9 @@
       const cup0 = e.cup, F = [Math.cos(e.angle), 0, Math.sin(e.angle)], R = [-F[2], 0, F[0]], K = e.scale, near = Math.pow(0.8, e.closer || 0), [bx, by] = e.from, wide = size[0] / size[1], tall = wide < 0.8 ? 1.5 : 1; let eye, at, pace = 5;
       const field = Math.tan(0.44 * (wide < 0.8 ? 1.15 : 1));
       const behind = () => {
-        // Keep the tail inside a narrow view and the cap below the scorecard on short screens.
+        // Keep tails and wings inside a narrow view and the cap below the scorecard on short screens.
         const room = e.floor && wide >= 0.8 ? clamp((e.floor - e.cardBottom - 6) / size[1], 0.16, 1) : 1;
-        const fit = G.figure.has(e.player) ? Math.max(1.5 / wide, 0.56 / room) / field : 0;
+        const fit = e.player ? Math.max(1.5 / wide, 0.56 / room) / field : 0;
         if (e.putt) {
           // Sight straight down the putter face. Keep the framing steady when only power changes.
           const zoom = clamp(near, 0.7, 1.5), back = K * Math.max(wide < 0.8 ? 3.6 : 2.9, fit) * zoom;
