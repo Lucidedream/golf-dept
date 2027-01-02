@@ -59,7 +59,7 @@
     if (now.club > club && most(now.club) < far * YARDS) return { text: `The ${name(now.club)} goes ${most(now.club)} yards at most from here. Try the ${name(club)}.`, club };
     if (now.club < club - 1) return { text: `The ${name(now.club)} is more club than you need. Try the ${name(club)}.`, club };
     const mean = (k) => Math.round(last.reduce((n, r) => n + r[k], 0) / 3), side = mean('side'), long = mean('long');
-    if (Math.abs(side) > 8 && Math.abs(side) >= Math.abs(long)) return { text: `You’re finishing about ${Math.abs(side)} yards ${side > 0 ? 'right' : 'left'}. ${set.wind === 'left' || set.wind === 'right' ? 'That’s the wind: aim the same distance the other side of the flag.' : 'Click nearer the middle of the red mark, or aim a little the other way.'}` };
+    if (Math.abs(side) > 8 && Math.abs(side) >= Math.abs(long)) return { text: `You’re finishing about ${Math.abs(side)} yards ${side > 0 ? 'right' : 'left'}. ${set.wind === 'left' || set.wind === 'right' ? 'That’s the wind: aim the same distance the other side of the flag.' : 'Strike nearer the red mark or flick straighter, or aim a little the other way.'}` };
     if (Math.abs(long) > 8) return { text: `You’re about ${Math.abs(long)} yards ${long > 0 ? 'long. Stop the needle just before the gold mark.' : 'short. Let the needle reach the gold mark, or aim past the flag.'}` };
     return { text: 'Close. The same swing again, and wait for the red mark.' };
   }
