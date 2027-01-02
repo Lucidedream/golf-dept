@@ -918,6 +918,8 @@
     }
     const wind = play.at < 0 ? 1 - (1 + play.at / 6) ** 2 : 0;
     q.swing = putt ? puttSwing() : ['power', 'pull', 'strike'].includes(play.phase) ? Math.max(0, play.needle) * 2.2 : play.phase === 'wind' ? 1.76 * (1 - Math.max(0, play.hold) / 0.45) : play.phase === 'fly' ? (play.at < 0 ? (play.power || 0.8) * 2.2 * wind : -Math.min(2.2, play.at * 0.3)) : 0;
+    // The same swing in more detail: how far up, how far down again, and how long since the strike
+    { const h = Math.max(0, play.hold || 0), t = play.phase, power = play.power || 0.8; q.full = ['power', 'pull', 'strike'].includes(t) ? { back: Math.max(0, play.needle) } : t === 'wind' ? { back: 0.95 * Math.min(1, (0.45 - h) / 0.28), down: Math.max(0, 1 - h / 0.15) } : t === 'fly' ? (play.at < 0 ? { back: power, down: Math.min(1, 1 + play.at / 6) } : { after: play.at / 30, power: play.bot ? 1 : power }) : {}; }
     q.mood = play.phase === 'done' ? (play.feat <= G.rate(s, play.h).par ? 'cheer' : 'sad') : ''; return q;
   }
   /** Everything that lies over the 3D picture: distances, calls, the gauge and the map from above. */
