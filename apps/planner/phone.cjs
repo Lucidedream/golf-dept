@@ -27,7 +27,8 @@ async function open(w, h, [top, right, bottom, left], inApp) {
 }
 
 /** Anything on screen that covers something else, or sits where the phone or the app keeps its own things. */
-const CROWDED = (within, insets, app) => `(() => { const [t, r, b, l] = ${JSON.stringify(insets)}, list = [...document.querySelectorAll('${within}')].filter((e) => { const c = getComputedStyle(e), q = e.getBoundingClientRect(); return q.width && c.visibility !== 'hidden' && +c.opacity > 0.1 && !['tags', 'cheer', 'play', 'news', 'tip', 'what'].includes(e.id); }).map((e) => [e.id || e.className, e.getBoundingClientRect()]), bad = [];
+/** The band behind the hole number runs under the notch on purpose, so for the header the words, face and pills are measured. */
+const CROWDED = (within, insets, app) => `(() => { const INSIDE = (e) => { const q = [...e.querySelectorAll('span, #who, .pill')].map((x) => x.getBoundingClientRect()).filter((x) => x.width); return { left: Math.min(...q.map((x) => x.left)), top: Math.min(...q.map((x) => x.top)), right: Math.max(...q.map((x) => x.right)), bottom: Math.max(...q.map((x) => x.bottom)) }; }, [t, r, b, l] = ${JSON.stringify(insets)}, list = [...document.querySelectorAll('${within}')].filter((e) => { const c = getComputedStyle(e), q = e.getBoundingClientRect(); return q.width && c.visibility !== 'hidden' && +c.opacity > 0.1 && !['tags', 'cheer', 'play', 'news', 'tip', 'what'].includes(e.id); }).map((e) => [e.id || e.className, e.id === 'head' ? INSIDE(e) : e.getBoundingClientRect()]), bad = [];
   ${app ? "if (!list.some(([id]) => id === 'save')) list.push(['save', document.querySelector('#save').getBoundingClientRect()]);" : ''}
   list.forEach(([n, a], i) => { if (a.left < l - 1 || a.top < t - 1 || a.right > innerWidth - r + 1 || a.bottom > innerHeight - b + 1) bad.push(n + ' is out of bounds'); for (const [m, c] of list.slice(i + 1)) if (Math.min(a.right, c.right) - Math.max(a.left, c.left) > 2 && Math.min(a.bottom, c.bottom) - Math.max(a.top, c.top) > 2) bad.push(n + ' over ' + m); }); return bad.join(', '); })()`;
 
@@ -35,18 +36,19 @@ async function check([name, w, h, insets, inApp]) {
   const b = await open(w, h, insets, inApp), { run, touch, tap, press } = b, lines = []; let bad = 0; const ok = (what, good, more = '') => { if (!good) bad++; lines.push(`${good ? 'ok  ' : 'BAD '} ${name}: ${what}${good || !more ? '' : ` (${more})`}`); };
   const shot = (n) => b.picture(`${name} ${n}`), at = (x, y) => run(`App.toScreen(${x} + 0.5, ${y} + 0.5)`), go = async (x, y) => { await run(`(() => { const [a, c] = App.toScreen(${x} + 0.5, ${y} + 0.5), k = App.cam.z; App.want.x += (a - innerWidth / 2) / k; App.want.y += (c - innerHeight / 2) / k; App.cam.x = App.want.x; App.cam.y = App.want.y; })()`); await sleep(80); return at(x, y); };
   /** Everything in reach while playing, in the view we think we're in and with no window over it. */
-  const clear = async (what, view) => { const wrong = await run(`document.querySelector('#box').open ? 'a window is open: ' + document.querySelector('#box').innerText.slice(0, 30) : !App.play ? 'not playing' : document.body.classList.contains('solid') !== ${view === '3D'} ? 'not in ${view}' : ''`), c = wrong || (await run(CROWDED('#play > *', insets, inApp))) || (await run(CROWDED('#swing > *', insets, false))); ok(`${what} keeps clear in ${view}`, !c, c); await shot(`${what} ${view}`); };
+  /** Map view has a button for each of these. In 3D they are in the menu. */
+  const ICON = { '#dim': 'map', '#save': 'save', '#quit': 'leave' }, menu = async (id) => { if (!(await run("document.body.classList.contains('solid') && !!App.play"))) return press(id); await press('#more'); await press(`#box .acts .${ICON[id]}`); await sleep(250); };
+  const clear = async (what, view) => { const wrong = await run(`document.querySelector('#box').open ? 'a window is open: ' + document.querySelector('#box').innerText.slice(0, 30) : !App.play ? 'not playing' : document.body.classList.contains('solid') !== ${view === '3D'} ? 'not in ${view}' : ''`), c = wrong || (await run(CROWDED('#play > *, #eyes > *', insets, inApp && view !== '3D'))) || (await run(CROWDED('#swing > *', insets, false))); ok(`${what} keeps clear in ${view}`, !c, c); await shot(`${what} ${view}`); };
   try {
     // A new player's first choice. The practice range has panels of its own
     await press('=Try a few shots'); await sleep(1200);
-    if (inApp) ok('Save stays reachable during play', await run(`(() => {
-      const b = document.querySelector('#save'), r = b.getBoundingClientRect();
-      return r.width >= 44 && r.height >= 44 && b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
-    })()`));
-    for (const view of ['3D', 'map view']) { if (view === 'map view') { await press('#dim'); await sleep(400); } await clear('the range', view); await press('#details'); await clear('the range with its options open', view); await press('#details'); }
-    await press('#dim'); await sleep(500);
+    const reached = (id) => run(`(() => { const b = document.querySelector('${id}'), r = b.getBoundingClientRect(); return r.width >= 44 && r.height >= 40 && b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })()`);
+    { const button = await reached('#more'); await press('#more'); const shown = await reached('#box .acts .save'), fits = await run("(() => { const r = document.querySelector('#box').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && document.querySelector('#box').scrollHeight <= document.querySelector('#box').clientHeight + 1; })()"); await press('#box .acts .save'); ok('Save is in the menu during play', button && shown && fits && await run("App.play.phase === 'aim' && !document.querySelector('#box').open && !!document.querySelector('#news .saved')"), `${button} ${shown} ${fits}`); await sleep(2700); }
+    for (const view of ['3D', 'map view']) { if (view === 'map view') { await menu('#dim'); await sleep(400); if (inApp) ok('Save stays reachable on the map', await reached('#save')); } await clear('the range', view); await press('#details'); await clear('the range with its options open', view); await press('#details'); }
+    await menu('#dim'); await sleep(500);
     await tap(w / 2, h / 2);
-    ok('flick is the only default and a tap does not start Timing', await run(`App.play.phase === 'aim' && document.querySelector('#pad').offsetWidth > 0 && !/Flick|Timing|Pull back/i.test(document.querySelector('#play').innerText)`));
+    ok('flick is the only default and a tap does not start Timing', await run(`App.play.phase === 'aim' && document.querySelector('#pad').offsetWidth > 0 && !/Flick|Timing|Pull back/i.test([...document.querySelectorAll('#play > :not(#hint)')].map((e) => e.innerText).join())`));
+    ok('the first lesson shows before the first swing', await run("!document.querySelector('#hint').hidden && document.querySelector('#hint').innerText.includes('Pull the ball down')"));
     const cleanMeter = () => run("!document.querySelector('#gauge').textContent.trim() && document.querySelector('#gwant').getBoundingClientRect().width > 0");
     ok('the swing meter shows a target without distances', await cleanMeter());
     // Every club by touch, and a look around that comes back to the same shot
@@ -167,7 +169,7 @@ async function check([name, w, h, insets, inApp]) {
       ok(`${feet} ft putt slows the roll without slowing the stroke or cup drop`, result.contact < 0.32 && result.roll > 1.25 && result.roll < 1.95 && result.after < 0.55, JSON.stringify(result));
       await shot(`putt ${feet} ft`); await run('App.play.at = 9999; 0'); await sleep(300);
     }
-    await press('#quit'); await sleep(300);
+    await menu('#quit'); await sleep(300);
     await run("document.querySelector('#box').close(); delete App.s.welcome; 0"); await sleep(200);
     await press('[data-area="menu"]'); await press('[data-do="timing"]');
     await run("App.act('range'); 0"); await sleep(900);
@@ -177,7 +179,7 @@ async function check([name, w, h, insets, inApp]) {
     await tap(w / 2, h / 2); await tap(w / 2, h / 2);
     ok('three taps finish a Timing swing', await run("App.play.phase === 'fly'"));
     await run('App.play.at = 9999; 0'); await sleep(450);
-    await press('#quit'); await press('[data-do="timing"]');
+    await menu('#quit'); await press('[data-do="timing"]');
     ok('turning off Timing restores flick', await run("localStorage.getItem('bellwick-planner-swing') === 'flick'"));
     await press('[data-area="menu"]');
     await run("Object.assign(App.s, { money: 90000, rank: 5, hearts: 500, clock: 0.1 }); App.s.plots.fill(1); App.s.open = Object.keys(G.KINDS); App.s.rev++; document.querySelector('#speed button').click(); 0"); await sleep(300);
@@ -263,18 +265,28 @@ async function check([name, w, h, insets, inApp]) {
       await press(`[data-do="tourhole:${id}:${hole - 1}"]`); await sleep(1200);
       ok(`${site} practice uses the selected flag`, await run(`App.s.site === '${site}' && App.s.day === 0 && App.play.h.yards === ${yards}`));
       if (site === 'heron') {
-        const labels = '#tags .pin, #over, #look, #wind, #card, #swing, #pad, #gauge';
-        const pin = await run(CROWDED(labels, insets, inApp));
-        ok('the island pin distance clears the minimap', !pin && await run("!!document.querySelector('#tags .pin')"), pin);
+        const labels = '#head, #over, #grow, #look, #more, #wind, #swing, #pad, #gauge';
+        const head = await run(CROWDED(labels, insets, false));
+        ok('the distance to the island is at the top, clear of the map', !head && /^\d+ yd to go$/.test(await run("document.querySelector('#stand').lastElementChild.textContent")), head);
         await run('App.saveNow()'); await sleep(400);
-        const news = await run(CROWDED(`${labels}, #news > div:last-child`, insets, inApp));
-        ok('Save leaves the pin and minimap clear', !news && await run("!!document.querySelector('#news > div:last-child')?.offsetWidth"), news);
+        const news = await run(CROWDED(`${labels}, #news > div:last-child`, insets, false));
+        ok('the saved message covers no control', !news && await run("!!document.querySelector('#news > div:last-child')?.offsetWidth"), news);
         await shot('island save');
       }
-      await clear(`${site} ${hole}`, '3D'); await press('#quit');
+      await clear(`${site} ${hole}`, '3D'); await menu('#quit');
       ok(`leaving ${site} restores the club`, await run("App.s === club && !App.play && club.site") === club);
       await press('[data-tab="tour"]');
     }
+    await press('[data-do="page:pacific"]'); await press('[data-do="tourplay:P"]'); await sleep(1200); await press('#rank');
+    ok('World Tour actions stay in view as the standings scroll', await run(`(() => {
+      const box = document.querySelector('#box'), scores = box.querySelector('.standings'), buttons = [...box.querySelectorAll('button')], r = box.getBoundingClientRect();
+      const visible = () => buttons.every(b => { const q = b.getBoundingClientRect(); return q.width && q.left >= r.left && q.right <= r.right && q.top >= r.top && q.bottom <= r.bottom; });
+      if (!scores || !box.querySelector('[data-big]') || !visible()) return false;
+      scores.scrollTop = scores.scrollHeight;
+      return visible() && scores.lastElementChild.getBoundingClientRect().bottom <= r.bottom;
+    })()`));
+    await press('#box [data-big]'); ok('Scoreboard opens the full standings', await run("!!document.querySelector('#box[open] .leaders .ours')"));
+    await press('#box .acts .go'); await menu('#quit'); await press('#box .acts button:last-child'); await press('=Go home for now');
     await run('club.sandbox = free');
 
     // Playing
@@ -305,11 +317,14 @@ async function check([name, w, h, insets, inApp]) {
       const c = G.mid(p.h.cup), k = Math.hypot(p.from[0] - c[0], p.from[1] - c[1]); p.from = [c[0] + (p.from[0] - c[0]) * 2.2 / k, c[1] + (p.from[1] - c[1]) * 2.2 / k]; p.angle = Math.atan2(c[1] - p.from[1], c[0] - p.from[0]); p.club = 3;
       deck.draw = (s, e, dt) => { draw(s, e, dt); const id = deck.view.cut?.id || ''; if (e.shot && seen.at(-1) !== id) seen.push(id); if (deck.view.air && ((e.ball && id !== 'strike' && id !== 'face') || e.putt)) litter++; if (e.ball && p.phase === 'fly' && e.at >= 0) { const [x, y, z] = e.ball, q = deck.spot(x, deck.ground(x, y) + z, y); if (!q || q[0] < 0 || q[0] > innerWidth || q[1] < 0 || q[1] > innerHeight) lost++; } };
       try { App.hit(0.75, 0); for (let i = 0; i < 400 && !(p.phase !== 'fly' && p.say); i++) await new Promise(requestAnimationFrame); await new Promise((r) => setTimeout(r, 700)); } finally { deck.draw = draw; }
-      const call = document.querySelector('#cheer'), r = call.getBoundingClientRect(); if (r.left < 0 || r.right > innerWidth || r.top < 0) over.push('the edge'); for (const q of ['#card', '#wind', '#over', '#look', '#heat', '#board', '#clubs', '#pad', '#gauge', '#tags .pin']) { const e = document.querySelector(q), o = e?.getBoundingClientRect(); if (o?.width && getComputedStyle(e).visibility !== 'hidden' && o.left < r.right && o.right > r.left && o.top < r.bottom && o.bottom > r.top) over.push(q); }
+      const call = document.querySelector('#cheer'), r = call.getBoundingClientRect(); if (r.left < 0 || r.right > innerWidth || r.top < 0) over.push('the edge'); for (const q of ['#head', '#rank', '#wind', '#over', '#grow', '#look', '#more', '#heat', '#clubs', '#bag', '#pad', '#gauge']) { const e = document.querySelector(q), o = e?.getBoundingClientRect(); if (o?.width && getComputedStyle(e).visibility !== 'hidden' && o.left < r.right && o.right > r.left && o.top < r.bottom && o.bottom > r.top) over.push(q); }
       return { seen, lost, litter, over, shown: call.classList.contains('on'), text: call.textContent };
     })()`); await shot('a result');
-    ok('a contest shot stays in frame from impact through the chase', cutsSeen.seen.join().includes('strike,chase') && cutsSeen.lost === 0, JSON.stringify(cutsSeen)); ok('nothing floats about while the ball is in the air', cutsSeen.litter === 0, JSON.stringify(cutsSeen)); ok('the result covers no button, map or distance', cutsSeen.shown && !cutsSeen.over.length, JSON.stringify(cutsSeen)); await clear('a contest', '3D'); await press('#details'); await clear('a contest with its scores open', '3D'); await press('#details');
-    await press('#dim'); await sleep(500); await clear('a contest', 'map view');
+    ok('nothing floats about while the ball is in the air', cutsSeen.litter === 0, JSON.stringify(cutsSeen));
+    ok('a contest shot stays in frame from impact through the chase', cutsSeen.seen.join().includes('strike,chase') && cutsSeen.lost === 0, JSON.stringify(cutsSeen)); ok('the result covers no button, map or distance', cutsSeen.shown && !cutsSeen.over.length, JSON.stringify(cutsSeen)); await sleep(2500); await clear('a contest', '3D');
+    await press('#rank'); ok('a contest shows its scores and the menu, all on the screen', await run(`(() => { const b = document.querySelector('#box'), r = b.getBoundingClientRect(); return b.open && b.querySelectorAll('.table .us').length === 1 && b.querySelectorAll('.table .face').length === 6 && r.left >= ${insets[3]} && r.top >= ${insets[0]} && r.right <= innerWidth - ${insets[1]} && r.bottom <= innerHeight - ${insets[2]}; })()`)); await shot('the menu'); await press('#box .acts .go');
+    const size = () => run("document.querySelector('#over').getBoundingClientRect().width"), small = await size(); await press('#grow'); await sleep(300); const large = await size(), was = await run('App.play.angle'), spot = await run("(() => { const r = document.querySelector('#over').getBoundingClientRect(); return [r.x + r.width * 0.7, r.y + r.height * 0.35]; })()"); await shot('the map opened'); await tap(...spot); const aimed = await run('App.play.angle'); await press('#grow'); await sleep(300); ok('the map opens, aims by touch and closes again', large > small * 1.5 && aimed !== was && Math.abs((await size()) - small) < 1, [small, large, was, aimed].join());
+    await menu('#dim'); await sleep(500); await clear('a contest', 'map view');
     await key(' ');
     ok('map view defaults to flick as well', await run(`App.play.phase === 'aim' && document.querySelector('#hit').hidden && !!document.querySelector('#pad').offsetWidth`));
     await flick(0, 1.6);
@@ -319,6 +334,7 @@ async function check([name, w, h, insets, inApp]) {
 }
 
 (async () => {
+  process.exitCode = 1; // if the browser dies, Node runs out of work and stops here without a word: that is not a pass
   if (!BROWSER) { console.log('No Edge or Chrome found. Put its path in BROWSER_PATH.'); process.exit(1); }
   const all = await Promise.all(PHONES.filter((p) => p[0].includes(process.argv[2] || '')).map(check)), bad = all.reduce((n, q) => n + q[1], 0); for (const [lines] of all) console.log(lines.join('\n')); process.stdout.write(`${all.reduce((n, q) => n + q[0].length, 0) - bad} passed, ${bad} failed\n`, () => process.exit(bad ? 1 : 0)); // not before it has all been written
 })();

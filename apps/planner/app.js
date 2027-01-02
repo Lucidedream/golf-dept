@@ -629,7 +629,7 @@
   }
   function ask(title, html, actions) {
     if (box.open) box.close();
-    box.innerHTML = `<h2></h2>${html}<div class="acts"></div>`; box.querySelector('h2').textContent = title;
+    box.className = ''; box.innerHTML = `<h2></h2>${html}<div class="acts"></div>`; box.querySelector('h2').textContent = title;
     for (const [label, run, cls, off] of actions) { const b = document.createElement('button'); b.textContent = label; b.disabled = !!off; b.className = cls || ''; b.onclick = () => { box.close(); run?.(); }; box.querySelector('.acts').append(b); }
     box.oncancel = (e) => { if (play || actions.length === 1) e.preventDefault(); }; faces(box); if (!box.open) box.showModal(); box.querySelector('.acts .go')?.focus();
   }
@@ -896,7 +896,7 @@
   let closer = 0; // how much nearer or further than usual you like to watch
   function zoom(by) { if (!play || play.fete || play.after) return; if (eyes) { eyes.far = Math.max(0.35, Math.min(1.8, eyes.far * 0.85 ** by)); return; } if (solid()) { closer = Math.max(-3, Math.min(4, closer + by)); return; } const was = want.z; closer += by; frame(); if (want.z === was) closer -= by; }
   // ---- Playing in 3D. The stage only draws: every shot still comes from the same rules as on the map
-  const glass = $('#stage'); let deck = null, deep = read(`${SAVE}-flat`) !== 'on', how = read(`${SAVE}-swing`) === 'tap' ? 'tap' : 'flick', pull = null, turnBy = null, overAt = null, floor = 0, cardBottom = 0, measured = -1, lastCheer = '';
+  const glass = $('#stage'); let deck = null, deep = read(`${SAVE}-flat`) !== 'on', how = read(`${SAVE}-swing`) === 'tap' ? 'tap' : 'flick', pull = null, turnBy = null, overAt = null, floor = 0, newsTop = 0, measured = -1;
   // A phone may take the graphics away while the game is in the background. Play goes on on the map until they are back.
   let lost = false; const regain = (gone) => { lost = gone; if (!gone) deck = null; if (play?.phase === 'pull') { pull = null; play.phase = 'aim'; play.needle = 0; } if (play) hud(); };
   glass.addEventListener('webglcontextlost', (e) => { e.preventDefault(); regain(true); }); glass.addEventListener('webglcontextrestored', () => regain(false));
@@ -944,41 +944,78 @@
     q.swing = putt ? puttSwing() : ['power', 'pull', 'strike'].includes(play.phase) ? Math.max(0, play.needle) * 2.2 : play.phase === 'wind' ? 1.76 * (1 - Math.max(0, play.hold) / 0.45) : play.phase === 'fly' ? (play.at < 0 ? (play.power || 0.8) * 2.2 * wind : -Math.min(2.2, play.at * 0.3)) : 0;
     // The same swing in more detail: how far up, how far down again, and how long since the strike
     { const h = Math.max(0, play.hold || 0), t = play.phase, power = play.power || 0.8; q.full = ['power', 'pull', 'strike'].includes(t) ? { back: Math.max(0, play.needle) } : t === 'wind' ? { back: 0.95 * Math.min(1, (0.45 - h) / 0.28), down: Math.max(0, 1 - h / 0.15) } : t === 'fly' ? (play.at < 0 ? { back: power, down: Math.min(1, 1 + play.at / 6) } : { after: play.at / 30, power: play.bot ? 1 : power }) : {}; }
-    q.cardBottom = cardBottom; q.cuts = cutting(); q.rich = rich;
+    q.cuts = cutting(); q.rich = rich;
     q.mood = play.phase === 'done' ? (play.feat <= G.rate(s, play.h).par ? 'cheer' : 'sad') : ''; return q;
   }
-  /** Everything that lies over the 3D picture: distances, calls, the gauge and the map from above. */
+  const call = G.calls(); let swung3 = read(`${SAVE}-swung`) === 'yes';
+  /** The player's face for the name badge and the map: a picture of the golfer in 3D, taken once behind the scenes. Until there's a clear view of them it's the pixel one. */
+  const portraits = new Map();
+  function portrait(q) {
+    const c = $('#who canvas'), kept = portraits.get(q.player); if (c.dataset.of === q.player && (kept || time - portrait.tried < 4)) return; const g = c.getContext('2d');
+    if (!kept) {
+      portrait.tried = time; deck.draw(s, { ...q, scale: 0.16, putt: false, fixedPutt: false, heat: false, slope: null, puttAim: 0, shot: null, ball: null, trail: null, at: 9999, club: 2, people: [], eyes: null, cuts: true, mood: 'cheer', swing: 0, full: {} }, 0.001);
+      const cut = deck.view.cut, [x, y] = cut?.about || [], tall = (G.figure.size(q.player) / G.figure.SIZE) * 0.18, land = cut && deck.ground(x, y), top = cut?.id === 'face' && deck.spot(x, land + tall * 1.02, y), chin = top && deck.spot(x, land + tall * 0.56, y); deck.cut();
+      g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height);
+      if (chin) { const k = glass.width / innerWidth, r = (chin[1] - top[1]) * 0.56, my = (top[1] + chin[1]) / 2; g.drawImage(glass, (top[0] - r) * k, (my - r) * k, r * 2 * k, r * 2 * k, 0, 0, c.width, c.height); const copy = document.createElement('canvas'); copy.width = c.width; copy.height = c.height; copy.getContext('2d').drawImage(c, 0, 0); portraits.set(q.player, copy); }
+      else { const pixel = document.createElement('canvas'); pixel.dataset.face = play.bot ? play.bot.i : s.you; const hold = document.createElement('div'); hold.append(pixel); faces(hold); g.imageSmoothingEnabled = false; g.drawImage(pixel, 0, 0, c.width, c.height); }
+    } else g.drawImage(kept, 0, 0);
+    c.dataset.of = q.player;
+  }
+  /** Everything that lies over the 3D picture: the calls, the wind, the power bar and the map from above. play.css says where it all goes. */
   function overlay(q, map) {
-    const tags = []; let pin;
-    if (time - measured > 0.2 || measured > time || overlay.phase !== play.phase || overlay.width !== innerWidth || overlay.height !== innerHeight) {
+    const body = document.body, phase = play.phase, still = phase === 'aim' || (!!play.bot && phase !== 'fly' && phase !== 'done'), over = $('#over');
+    if (!still && body.classList.contains('bigmap')) enlarge(false);
+    body.classList.toggle('busy', !still);
+    if (time - measured > 0.2 || measured > time || overlay.phase !== phase || overlay.width !== innerWidth || overlay.height !== innerHeight) {
       measured = time;
-      overlay.width = innerWidth; overlay.height = innerHeight; overlay.phase = play.phase;
+      overlay.width = innerWidth; overlay.height = innerHeight; overlay.phase = phase;
       overlay.inset = phone.matches ? $('#hud').getBoundingClientRect() : { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
       floor = play.bot ? 0 : overlay.inset.bottom - 80;
-      cardBottom = $('#card').getBoundingClientRect().bottom;
+      newsTop = Math.max(...['#head', '#rank', '#talk'].map((id) => $(id).getBoundingClientRect().bottom));
+      overlay.u = parseFloat(getComputedStyle(body).getPropertyValue('--u')) || 1; overlay.long = $('#gauge').clientHeight; { const r = $('#pad').getBoundingClientRect(); overlay.reach = reachOf(r.top + r.height / 2); }
       overlay.controls = [];
-      for (const el of document.querySelectorAll('#card, #board, #range, #wind, #over, #eyes, #swing, #pad, #gauge, #save, #details, #quit, #zoom, #dim')) {
+      for (const el of document.querySelectorAll(still ? '#head, #rank, #talk, #range, #spread, #show, #wind, #over, #look, #heat, #grow, #more, #details, #bag, #clubs, #ask, #pad, #gauge, #hint' : '#gauge, #count, #show')) {
         const r = el.getBoundingClientRect();
-        if (r.width && r.height && !el.classList.contains('away') && getComputedStyle(el).visibility !== 'hidden') overlay.controls.push(r);
+        if (r.width && r.height && getComputedStyle(el).visibility !== 'hidden') overlay.controls.push(r);
       }
+      const big = body.classList.contains('bigmap'), w = over.clientWidth * 2, h = over.clientHeight * 2; if (w && (over.width !== w || over.height !== h)) { over.width = w; over.height = h; } overlay.k = overlay.u * (big ? 1.4 : 1.1);
       overlay.place = true;
     }
-    const mark = (x, y, up, text, kind = '') => {
-      const p = deck.spot(x, deck.ground(x, y) + up, y);
-      if (!p || p[0] <= -40 || p[0] >= innerWidth + 40 || p[1] <= 0) return;
-      if (kind === 'pin') pin = p;
-      tags.push(`<b class="${kind}" style="left:${Math.round(p[0])}px;top:${Math.max(30, Math.round(p[1]))}px">${text}</b>`);
-    };
-    const gap = span(play.from, q.cup); if (!q.shot) mark(...q.cup, deck.view.pinHeight * 1.12, q.putt ? feet(gap) : yards(gap), 'pin'); for (const l of q.labels || []) if (!l.big) mark(l.at[0], l.at[1], 0.1, l.text);
-    const html = tags.join(''); if (html !== overlay.was) { $('#tags').innerHTML = overlay.was = html; overlay.place = true; }
-    $('#wind svg').style.transform = `rotate(${Math.atan2(play.wind[1], play.wind[0]) - play.angle - Math.PI / 2}rad)`; // from where you stand: up is away from you
-    const call = play.say?.text || ''; if (call !== lastCheer) { lastCheer = call; const c = $('#cheer'); if (call) c.textContent = call; c.className = !call ? '' : play.say.good === false ? 'on bad' : 'on'; overlay.place = true; }
-    if (overlay.place) makeRoom(pin);
-    const v = play.phase === 'aim' ? 0 : play.phase === 'strike' ? play.needle : play.phase === 'fly' ? play.power || 0 : play.needle || 0, pos = (n) => `${11 + n * 78}%`; $('#gneedle').style.bottom = pos(Math.max(-0.13, v)); $('#gfill').style.height = `${Math.max(0, play.phase === 'strike' ? play.power : v) * 78}%`; $('#gwant').style.bottom = pos(play.need || 0); $('#gauge').classList.toggle('over', v > 1); $('#gsweet').hidden = play.phase !== 'strike';
-    overAt = deck.plan($('#over'), s, { near: q.putt || eyes?.at === 'green', heat: q.heat, dots: q.shot || play.bot ? [] : (play.marks || []).map((d) => targetPoint(d)), tee: q.tee, cup: q.cup, from: play.from, ball: q.ball, lines: map.lines, rings: map.rings, wide: play.h.bend ? Math.max(0.8, ...G.line(play.h).pts.map((p) => G.offLine(p[0], p[1], q.tee, q.cup).off)) : 0 });
+    const tags = []; for (const l of q.labels || []) { const [x, y] = l.at, p = !l.big && deck.spot(x, deck.ground(x, y) + 0.1, y); if (p && p[0] > -40 && p[0] < innerWidth + 40 && p[1] > 0) tags.push(`<b style="left:${Math.round(p[0])}px;top:${Math.max(30, Math.round(p[1]))}px">${l.text}</b>`); }
+    const html = tags.join(''); if (html !== overlay.was) $('#tags').innerHTML = overlay.was = html;
+    $('#blow').style.transform = `rotate(${Math.atan2(play.wind[1], play.wind[0]) - play.angle}rad)`; // from where you stand: up is away from you
+    const pull3 = phase === 'pull', fly = phase === 'fly' && !!play.shot, tapping = phase === 'power' || phase === 'strike', gap = span(play.from, q.cup);
+    const now = call({ hole: `${play.h.id}|${play.n}|${play.duel ? play.duel.r * 10 + play.duel.k : ''}`, stroke: play.strokes + (fly ? 0 : 1), intro: play.strokes || play.range || fly ? null : [G.called(s, play.h), `Par ${G.rate(s, play.h).par} · ${Math.round(play.h.yards || span(q.tee, q.cup) * G.per(play.h))} yd`], say: play.say, moving: pull3 || fly || tapping, done: phase === 'done', quiet: !!play.range || !!play.bot, togo: play.range ? '' : `${q.putt ? feet(gap) : yards(gap)} to go` }, time), cheer = $('#cheer');
+    if (now !== overlay.call) { overlay.call = now; overlay.place = true; cheer.className = ''; cheer.replaceChildren(); if (now) { const b = document.createElement('b'), more = document.createElement('span'); b.textContent = short(now.text); more.textContent = short(now.more); more.className = 'pill'; cheer.append(b); if (now.more) cheer.append(more); cheer.className = `on fresh ${now.kind}${now.text.length > 17 ? ' long' : ''}`; } }
+    const text = play.bot || now ? '' : tapping ? $('#ask').textContent : phase === 'aim' ? hint() : ''; $('#hint').hidden = !text; if (text && $('#hint p').textContent !== text) { $('#hint p').textContent = text; $('#hint').classList.toggle('plain', text !== PULL); }
+    if (fly && !swung3) { swung3 = true; write(`${SAVE}-swung`, 'yes'); }
+    if (overlay.place) makeRoom();
+    const far = fly && play.at > 2 && !play.bot; $('#count').hidden = !far; if (far) { const d = span(q.ball, play.shot.path[0]), went = short(q.putt ? feet(d) : yards(d)); if ($('#count').textContent !== went) $('#count').textContent = went; }
+    const value = pull3 || phase === 'power' ? Math.max(0, play.needle) : phase === 'strike' || fly ? play.power || 0 : 0, m = G.meter({ long: overlay.long, reach: pull ? pull.reach : overlay.reach, u: overlay.u, value, want: fly ? null : Math.min(1, play.need || 0), curl: pull3 ? play.curl : fly ? play.shot.curl || 0 : 0, tap: how === 'tap', needle: phase === 'strike' ? play.needle : null });
+    $('#gauge').classList.toggle('over', value > 1.005); $('#pad').classList.toggle('over', value > 1.005); if (m.gauge !== overlay.gauge) $('#gauge svg').innerHTML = overlay.gauge = m.gauge; if (m.track !== overlay.track) $('#track').innerHTML = overlay.track = m.track;
+    $('#orb').style.transform = pull3 ? `translate(${m.ball[0]}px, ${m.ball[1]}px)` : '';
+    overAt = deck.plan(over, s, { k: overlay.k, face: $('#who canvas'), near: q.putt || eyes?.at === 'green', heat: q.heat, dots: q.shot || play.bot ? [] : (play.marks || []).map((d) => targetPoint(d)), tee: q.tee, cup: q.cup, from: play.from, ball: q.ball, lines: map.lines, rings: map.rings, wide: play.h.bend ? Math.max(0.8, ...G.line(play.h).pts.map((p) => G.offLine(p[0], p[1], q.tee, q.cup).off)) : 0 });
   }
-  /** Place the pin first, then reserve its space when laying out messages. */
-  function makeRoom(pin) {
+  const short = (text) => text.replace(/ yards?\b/g, ' yd');
+  /** One thing to read before you swing: today's lesson on the range, or how to swing at all. */
+  const hint = () => (play.range?.drill && !play.range.shots.length ? play.range.drill.text : how === 'flick' && !swung3 ? PULL : ''), PULL = 'Pull the ball down, then flick up';
+  function enlarge(on) { document.body.classList.toggle('bigmap', on); $('#grow span').textContent = on ? 'Close' : 'Zoom'; measured = -1; }
+  const ICONS = { map: 'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14', save: 'M12 3v11M7 10l5 5 5-5M4 20h16', leave: 'M14 4H5v16h9M10 12h11M17 8l4 4-4 4' };
+  /** What you seldom need in the middle of a hole: the scores, the pixel map, saving and leaving. */
+  function playMenu() {
+    if (!play || !solid() || box.open) return; const scores = $('#board').hidden ? '' : board.was, r = G.rate(s, play.h), total = sum(play.scores), told = play.range ? '' : [away && !play.range ? away.event.HOLES[play.h.id - 1]?.about : '', ((q) => (q ? `${q[1]}, ${monthOf(q[0])}.` : ''))((play.duel ? G.told(s, play.h) : play.h.tales || []).at(-1))].filter(Boolean).map((text) => `<p>${text}</p>`).join('');
+    const title = scores ? $('#board > b').textContent : play.range ? 'Practice range' : G.called(s, play.h);
+    const info = `<p>${play.range ? G.sky(s).name : `${scores ? `${G.called(s, play.h)}, par ${r.par}` : `Par ${r.par}`} · ${KINDS[lieOf()].name} · ${G.sky(s).name.toLowerCase()}${play.scores.length && !scores ? ` · total ${total}` : ''}`}</p>${told}`;
+    ask(title, scores ? `<div class="standings">${info}<div class="table">${scores}</div></div>` : info,
+      [['Pixel map', flip, 'map'], ['Save', saveNow, 'save'], [$('#quit').textContent, quit, 'leave'], ['Back to the shot', null, 'go']]);
+    const scoreboard = box.querySelector('[data-big]'); if (scoreboard) box.querySelector('.acts').prepend(scoreboard);
+    box.className = 'menu'; box.scrollTop = 0; for (const [k, d] of Object.entries(ICONS)) box.querySelector(`.acts .${k}`).insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`);
+  }
+  /** Changes between the 3D view and the pixel map. */
+  function flip() { gaze(null); enlarge(false); deep = !deep; write(`${SAVE}-flat`, deep ? 'off' : 'on'); if (deck) deck.cut(); frame(); cam.x = want.x; cam.y = want.y; hud(); }
+  addEventListener('pointerdown', (e) => { if (document.body.classList.contains('bigmap') && !e.target.closest?.('#over, #grow')) enlarge(false); }, true);
+  /** Finds room for the news and the big calls, clear of every control. */
+  function makeRoom() {
     overlay.place = false;
     const inset = overlay.inset, blocked = overlay.controls.slice();
     // The nearest free rectangle touches either the preferred position or an obstacle's edge.
@@ -997,33 +1034,24 @@
       }
       return best;
     }
-    if (pin) {
-      const label = $('#tags .pin'), w = label.offsetWidth, h = label.offsetHeight;
-      const r = space(w, h, pin[0] - w / 2, pin[1] - h);
-      if (r) {
-        // Tags use the whole canvas; fixed controls and messages use the inset HUD.
-        label.style.left = `${Math.round(r.left + w / 2)}px`;
-        label.style.top = `${Math.round(r.bottom)}px`;
-        blocked.push(r);
-      }
-    }
     const news = $('#news'), cheer = $('#cheer');
     if (news.childElementCount) {
-      const below = Math.max(cardBottom, $('#board').getBoundingClientRect().bottom) + 10;
-      const r = space(news.offsetWidth, news.offsetHeight, inset.left + 10, below);
+            const r = space(news.offsetWidth, news.offsetHeight, inset.left + 10, newsTop + 10);
       if (r) {
         news.style.setProperty('--news-left', `${r.left - inset.left}px`);
         news.style.setProperty('--under', `${r.top - inset.top}px`);
         blocked.push(r);
       }
     }
-    if (!cheer.className) return;
+    if (!cheer.className || cheer.classList.contains('big')) return;
+    const upright = innerHeight > innerWidth, from = inset.top + (inset.bottom - inset.top) * (upright ? 0.37 : 0.22);
     let spot;
     for (const width of [Math.min(560, inset.right - inset.left - 16), 230, 160]) {
       cheer.style.maxWidth = `${width}px`;
-      const w = cheer.offsetWidth, r = space(w, cheer.offsetHeight, (innerWidth - w) / 2, inset.top + 12);
-      if (r && (!spot || r.top < spot.top)) spot = { ...r, width };
-      if (spot && spot.top < innerHeight * 0.45) break;
+      const w = cheer.offsetWidth, r = space(w, cheer.offsetHeight, (innerWidth - w) / 2, from);
+      const off = r ? Math.hypot(r.left - (innerWidth - w) / 2, r.top - from) : Infinity;
+      if (r && (!spot || off < spot.off)) spot = { ...r, width, off };
+      if (spot && spot.off < innerHeight * 0.2) break;
     }
     if (spot) {
       cheer.style.maxWidth = `${spot.width}px`;
@@ -1104,9 +1132,9 @@
     if (!play) return; if (play.fete) { $('#quit').hidden = $('#pad').hidden = true; return; }
     const r = G.rate(s, play.h), lie = lieOf(), gap = span(play.from, mid(play.h.cup)), total = play.scores.reduce((a, b) => a + b, 0), dist = (d) => (lie === 'green' ? feet(d) : yards(d));
     const c0 = play.range; if (c0) ranging(); $('#quit').textContent = c0 ? 'Leave the range' : play.duel ? 'Leave the playoff' : 'Leave hole'; if (c0) $('#card').innerHTML = `<small>Practice range</small><b>${c0.drill ? c0.drill.name : 'Free practice'}</b>${c0.drill ? c0.drill.text : `${dist(gap)} to the flag · ${c0.shots.length} ball${c0.shots.length === 1 ? '' : 's'} hit`}`; else $('#card').innerHTML = `<small>${play.entry ? play.entry.contest.title || play.entry.contest.name : play.duel ? play.duel.name : away ? `${away.event.venue} practice` : 'Casual round'}${play.holes.length > 1 ? ` · ${play.n + 1} of ${play.holes.length}` : ''}</small><b>${G.called(s, play.h)}, par ${r.par}</b>Stroke ${play.strokes + (play.phase === 'fly' || play.phase === 'done' ? 0 : 1)} · ${dist(gap)} to the flag<br>Lie: ${KINDS[lie].name} · ${G.sky(s).name.toLowerCase()}${play.scores.length ? `<br>Total ${total}` : ''}${s.away && !play.strokes && play.phase !== 'fly' ? `<br><i>${away.event.HOLES[play.h.id - 1].about}</i>` : ''}${!play.strokes && play.phase !== 'fly' && (play.duel ? G.told(s, play.h) : play.h.tales || []).length ? ((q) => `<br><i class="brass">${q[1]}, ${monthOf(q[0])}</i>`)((play.duel ? G.told(s, play.h) : play.h.tales).at(-1)) : ''}${play.h.swirl ? '<br><i class="brass">Swirling wind: it may turn while the ball is in the air</i>' : ''}${(() => { const t = s.sidehill && play.phase !== 'fly' ? G.lean(s, play.from, play.angle) : 0; return Math.abs(t) > 0.02 ? `<br><i class="brass">The ground tips ${t > 0 ? 'left' : 'right'}: aim a little ${t > 0 ? 'right' : 'left'}</i>` : ''; })()}`;
-    clearCard();
+    clearCard(); if (solid()) heading3(r, gap, dist);
     const c = G.CLUBS[play.club], [wx, wy] = play.wind, [a, b] = heading(wx, wy), mph = Math.round(Math.hypot(wx, wy)), showSlope = heat && lie === 'green';
-    bag(c); $('#club').textContent = dist(Math.min(play.far, play.max)); $('#reach').textContent = `${c.name}: ${c.putt ? `up to ${dist(play.max)}` : `${Math.round(leastOf(c, play.max) * G.per(play.h))} to ${dist(play.max)}`}${Math.abs(play.climb) > 0.1 ? ` · plays ${dist(Math.max(0, Math.min(play.far, play.max) + play.climb))} ${play.climb > 0 ? 'uphill' : 'downhill'}` : ''}`;
+    bag(c); $('#club').textContent = (solid() ? short : String)(dist(Math.min(play.far, play.max))); $('#reach').textContent = `${c.name}: ${c.putt ? `up to ${dist(play.max)}` : `${Math.round(leastOf(c, play.max) * G.per(play.h))} to ${dist(play.max)}`}${Math.abs(play.climb) > 0.1 ? ` · plays ${dist(Math.max(0, Math.min(play.far, play.max) + play.climb))} ${play.climb > 0 ? 'uphill' : 'downhill'}` : ''}`;
     if (c.putt) {
       const height = showSlope ? G.elev(s, play.h, ...play.from) : null;
       $('#flight').textContent = height === null ? '' : Math.abs(height) < 0.012 ? 'Level with the hole' : height > 0 ? 'Downhill: go gently' : 'Uphill: hit it firmer';
@@ -1115,22 +1143,32 @@
       $('#flight').textContent = g ? `${lie === 'bunker' ? 'Sand' : G.TREES.has(lie) ? 'Under the trees' : KINDS[lie].name}: give or take ${yards(Math.min(play.far, play.max) * g.far)}, and it spins and bends less` : `Lands about ${yards(air)} out, then rolls ${Math.round(roll * G.per(play.h))}`;
     }
     $('#sweet').style.left = '9%'; $('#sweet').style.width = '6%'; $('#eyes').hidden = !solid() || !!play.bot || play.phase !== 'aim'; $('#heat').hidden = lie !== 'green' && eyes?.at !== 'green'; $('#heat').classList.toggle('on', heat); $('#gaze').hidden = !eyes; for (const b of document.querySelectorAll('[data-gaze]')) b.classList.toggle('on', b.dataset.gaze === eyes?.at);
-    if (!solid()) $('#wind svg').style.transform = `rotate(${Math.atan2(b, a)}rad)`; $('#wind svg').style.opacity = mph ? 1 : 0.2; $('#wind b').textContent = `${mph} mph`;
+    if (!solid()) $('#wind svg').style.transform = `rotate(${Math.atan2(b, a)}rad)`; $('#wind svg').style.opacity = mph ? 1 : 0.2; $('#wind b').textContent = solid() && !mph ? 'Calm' : `${mph} mph`; $('#vane').className = mph ? G.breeze(mph) : 'calm';
     $('#want').style.left = `${12 + 86 * play.need}%`;
     const d3 = solid(), inFlight = play.phase === 'fly' || play.phase === 'done';
     $('#dim').textContent = d3 ? 'Map view' : '3D view'; $('#dim').hidden = inFlight || deck === false;
     $('#quit').hidden = inFlight;
     $('#pad').hidden = how !== 'flick' || !!play.bot || inFlight;
     $('#pad').classList.toggle('held', play.phase === 'pull');
-    $('#gauge').hidden = !!play.bot; $('#gauge').classList.toggle('away', inFlight);
-    $('#swing').classList.toggle('away', d3 && (play.phase === 'pull' || inFlight));
+    $('#gauge').hidden = !!play.bot || play.phase === 'done';
     $('#hit').hidden = how !== 'tap' || d3;
     $('#hit').textContent = { aim: 'Swing', power: 'Power', strike: 'Strike' }[play.phase] || 'Swing';
     $('#hit').disabled = inFlight;
-    $('#details').textContent = play.range ? 'Range' : 'Scores';
-    const advice = play.stop ? `${KINDS[play.stop].name} in the way` : showSlope ? (d3 ? 'Blue is low, red is high.' : 'Darts run downhill. Red is steep.') : '';
+    $('#details span').textContent = play.range ? 'Range' : 'Scores';
+    const tilt = s.sidehill ? G.lean(s, play.from, play.angle) : 0, flight = $('#flight').textContent, rough = !c.putt && G.grip(lie, c);
+    // In 3D there's no card to read, so what matters for this shot is said here, the most useful first
+    const advice = d3 ? [play.stop && `${KINDS[play.stop].name} in the way`, Math.abs(tilt) > 0.02 && `The ground tips ${tilt > 0 ? 'left' : 'right'}: aim a little ${tilt > 0 ? 'right' : 'left'}`, rough && short(flight).replace('give or take', 'lands within'), play.h.swirl && 'Swirling wind: it may turn', showSlope && `${flight}. Blue is low, red is high`].filter(Boolean).slice(0, 2).join('. ') : play.stop ? `${KINDS[play.stop].name} in the way` : showSlope ? 'Darts run downhill. Red is steep.' : '';
     $('#ask').textContent = play.phase === 'aim' && advice ? advice : how === 'tap' ? ({ aim: d3 ? 'Tap to swing' : 'Tap Swing to start', power: 'Tap at gold', strike: 'Tap at red' }[play.phase] || '') : '';
   }
+  /** The strip, the name and the score at the top left in 3D. */
+  function heading3(r, gap, dist) {
+    const put = (e, text) => { if (e.textContent !== text) e.textContent = text; }, [a, b] = $('#strip').children, [c, d] = $('#stand').children, q = play.range, after = play.phase === 'fly' || play.phase === 'done', us = $('#board').hidden ? null : $('#board .us'), at = us?.querySelector('i').textContent || '';
+    put(a, q ? 'Practice range' : `Hole ${s.holes.indexOf(play.h) + 1}`); put(b, q ? '' : `Par ${r.par}`); put($('#who b'), (GUESTS[play.bot ? play.bot.i : s.you] || {}).name || 'You');
+    put(c, q ? (q.drill ? q.drill.name : `${q.shots.length} ball${q.shots.length === 1 ? '' : 's'} hit`) : `Stroke ${play.strokes + (after ? 0 : 1)}`); put(d, short(`${dist(gap)} to go`));
+    $('#rank').hidden = !us; if (us) { put($('#rank span'), $('#board > b').textContent); put($('#rank b'), /\d/.test(at) ? `${ordinal(+at)}, ${us.querySelector('b').textContent}` : 'See scores'); }
+    const talk = [play.call ? `“${play.call}”` : '', play.news].filter(Boolean)[0] || ''; $('#talk').hidden = !us || !talk; put($('#talk'), talk);
+  }
+  const ordinal = (n) => `${n}${['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th'}`;
   const HEADS = ['M6 15a5 4 0 1 0 10 0v-3H11z', 'M7 15.5a4 3 0 1 0 8.5 0V13H11z', 'M9 18.5l6.5-1V12h-2z', 'M7.5 18.5l8-.5V11l-2.5 1z', 'M6 18.5h10V15H6z'];
   /** The five clubs. The one the distance calls for is chosen for you, until you take another. */
   function bag(c) {
@@ -1140,7 +1178,7 @@
     $('#clubs').classList.toggle('putt', !!c.putt);
     const html = clubs.map((i) => {
       const q = G.CLUBS[i], current = i === now, label = compact && current ? `${q.name}: open club bag` : q.name;
-      return `<button data-club="${i}" class="${current ? 'on' : ''}" ${off ? 'disabled' : ''} aria-label="${label}" title="${label}"><svg viewBox="0 0 22 22" aria-hidden="true"><path class="rod" d="M17 1L14.5 13"/><path d="${HEADS[i]}"/></svg><span>${q.name}</span></button>`;
+      return `<button data-club="${i}" class="${current ? 'on' : ''}" ${off ? 'disabled' : ''} aria-label="${label}" title="${label}">${compact ? G.CLUB_ART[i] : `<svg viewBox="0 0 22 22" aria-hidden="true"><path class="rod" d="M17 1L14.5 13"/><path d="${HEADS[i]}"/></svg>`}<span>${q.name}</span></button>`;
     }).join('');
     if (html !== bag.was) $('#bag').innerHTML = bag.was = html;
   }
@@ -1200,7 +1238,7 @@
   }
   function leave() {
     const then = play?.fete?.then || play?.duel?.then;
-    play = null; gaze(null); $('#details').ariaExpanded = 'false';
+    play = null; gaze(null); enlarge(false); $('#details').ariaExpanded = 'false';
     if (swung) { look(swung); swung = 0; }
     if (away) { ({ s, w } = away); away = null; G.fit(s); }
     home(); refresh(); save(); then?.();
@@ -1229,7 +1267,7 @@
   /** The board beside the range: what to practise, and how the last balls went. */
   function ranging() {
     const q = play.range, t = q.set, R = G.RANGE, pick2 = (k, list) => `<div class="opts">${list.map(([v, n]) => `<button data-range="${k}:${v}" class="${String(t[k]) === String(v) ? 'on' : ''}">${n}</button>`).join('')}</div>`, last = q.shots.at(-1), putting = t.lie === 'green', done = away?.s.drills || {}, tip = G.rangeHint(s, t, q.drill, q.shots);
-    const html = `<div class="opts tabs"><button data-range="drill:none" class="${q.drill ? '' : 'on'}">Free practice</button><button data-range="drill:${(G.DRILLS.find((d) => !done[d.id]) || G.DRILLS[0]).id}" class="${q.drill ? 'on' : ''}">Lessons</button></div>${q.drill ? `${[0, 1].map((hard) => `${hard ? '<small>Harder</small>' : ''}<div class="drills">${G.DRILLS.filter((d) => !!d.hard === !!hard).map((d) => `<button data-range="drill:${d.id}" class="${d === q.drill ? 'on' : ''}">${done[d.id] ? '✓ ' : ''}${d.name}</button>`).join('')}</div>`).join('')}<p>${[...Array(5)].map((_, i) => { const r = q.shots.slice(-5)[i]; return `<i class="ball ${r ? (r.good ? 'ok' : 'no') : ''}"></i>`; }).join('')} ${G.going(q.drill, q.shots)} of ${q.drill.need} good</p>` : `<small>From</small>${pick2('lie', Object.entries(R.LIES))}${putting ? '' : `<small>Flag, in yards</small>${pick2('flag', R.FLAGS.map((n) => [n, n]))}<small>Ground</small>${pick2('hill', [[-1, 'Down'], [0, 'Level'], [1, 'Up']])}<small>Wind</small>${pick2('wind', [['none', 'None'], ['head', 'Against'], ['tail', 'Behind'], ['left', 'Left'], ['right', 'Right']])}${t.wind === 'none' ? '' : pick2('blow', [[6, '6 mph'], [12, '12'], [18, '18']])}<small>In the way</small>${pick2('tree', [[0, 'Nothing'], [1, 'A tree']])}`}`}${tip ? `<p class="tip"><b>Coach:</b> ${tip.text}${tip.club !== undefined && tip.club !== play.club ? ` <button data-range="club:${tip.club}">Use the ${G.CLUBS[tip.club].name.toLowerCase()}</button>` : ''}</p>` : ''}
+    const html = `<div class="opts tabs"><button data-range="drill:none" class="${q.drill ? '' : 'on'}">Free practice</button><button data-range="drill:${(G.DRILLS.find((d) => !done[d.id]) || G.DRILLS[0]).id}" class="${q.drill ? 'on' : ''}">Lessons</button></div>${q.drill ? `${[0, 1].map((hard) => `${hard ? '<small>Harder</small>' : ''}<div class="drills">${G.DRILLS.filter((d) => !!d.hard === !!hard).map((d) => `<button data-range="drill:${d.id}" class="${d === q.drill ? 'on' : ''}">${done[d.id] ? '✓ ' : ''}${d.name}</button>`).join('')}</div>`).join('')}<p>${[...Array(5)].map((_, i) => { const r = q.shots.slice(-5)[i]; return `<i class="ball ${r ? (r.good ? 'ok' : 'no') : ''}"></i>`; }).join('')} ${G.going(q.drill, q.shots)} of ${q.drill.need} good</p>${solid() ? `<p>${q.drill.text}</p>` : ''}` : `<small>From</small>${pick2('lie', Object.entries(R.LIES))}${putting ? '' : `<small>Flag, in yards</small>${pick2('flag', R.FLAGS.map((n) => [n, n]))}<small>Ground</small>${pick2('hill', [[-1, 'Down'], [0, 'Level'], [1, 'Up']])}<small>Wind</small>${pick2('wind', [['none', 'None'], ['head', 'Against'], ['tail', 'Behind'], ['left', 'Left'], ['right', 'Right']])}${t.wind === 'none' ? '' : pick2('blow', [[6, '6 mph'], [12, '12'], [18, '18']])}<small>In the way</small>${pick2('tree', [[0, 'Nothing'], [1, 'A tree']])}`}`}${tip ? `<p class="tip"><b>Coach:</b> ${tip.text}${tip.club !== undefined && tip.club !== play.club ? ` <button data-range="club:${tip.club}">Use the ${G.CLUBS[tip.club].name.toLowerCase()}</button>` : ''}</p>` : ''}
       ${last && !putting ? `<table><tr><th>Club</th><th>Carry</th><th>Total</th><th>Side</th></tr>${q.shots.slice(-4).reverse().map((r, i) => `<tr class="${i ? '' : 'ours'}"><td>${G.CLUBS[r.club].name}${((n) => (n && n !== 'Pure strike' ? `<small> ${n.toLowerCase()}</small>` : ''))(G.flickName(G.CLUBS[r.club], r.curl, r.spin))}</td><td>${r.carry}</td><td>${r.total}</td><td>${Math.abs(r.side) < 1 ? '0' : `${Math.abs(r.side)} ${r.side > 0 ? 'R' : 'L'}`}</td></tr>`).join('')}</table>` : ''}`;
     if (html !== ranging.was) $('#range').innerHTML = ranging.was = html; scatter();
   }
@@ -1437,7 +1475,7 @@
     else if (d.show) show(d.show); else if (d.big) bigBoard();
     else if (d.do) act(d.do); else if (d.tool) { setTool(d.tool); if (d.tool === 'undo') save(); } else if (d.unlock) offer(d.unlock); else if (d.group) { group = d.group; if (KINDS[tool] && KINDS[tool].group !== group) tool = 'look'; if (b.classList.contains('in')) { const [u, v] = App.toScreen(G.hallSize(s)[0] / 2, -G.hallSize(s)[1] / 2); if (u < 100 || v < 100 || u > innerWidth - 100 || v > innerHeight - 220) see(); } buildBar(); } else if (d.speed) setSpeed(+d.speed); else if (d.tab) { pick = null; tab = d.tab; panel(true); }
     else if (d.area) { const same = areaOf(pick?.type || tab) === d.area; pick = null; tab = same ? null : AREAS[d.area][0][0]; panel(true); }
-    else if (b.id === 'shut') { pick = null; tab = null; panel(true); } else if (d.club) pickClub(+d.club); else if (b.id === 'look') gaze('ball'); else if (b.id === 'heat') slopes(); else if (d.gaze) { gaze(d.gaze === 'back' ? null : d.gaze); hud(); } else if (d.range) setRange(d.range); else if (d.zoom) zoom(+d.zoom); else if (b.id === 'dim') { gaze(null); deep = !deep; write(`${SAVE}-flat`, deep ? 'off' : 'on'); if (deck) deck.cut(); frame(); cam.x = want.x; cam.y = want.y; hud(); } else if (b.id === 'quit') quit(); else if (b.id === 'spin') spin();
+    else if (b.id === 'shut') { pick = null; tab = null; panel(true); } else if (d.club) pickClub(+d.club); else if (b.id === 'look') gaze('ball'); else if (b.id === 'heat') slopes(); else if (d.gaze) { gaze(d.gaze === 'back' ? null : d.gaze); hud(); } else if (d.range) setRange(d.range); else if (d.zoom) zoom(+d.zoom); else if (b.id === 'dim') flip(); else if (b.id === 'more' || b.id === 'rank') playMenu(); else if (b.id === 'grow') enlarge(!document.body.classList.contains('bigmap')); else if (b.id === 'quit') quit(); else if (b.id === 'spin') spin();
     if (!box.open && !b.closest('#panel')) view.focus({ preventScroll: true });
   });
 
@@ -1489,7 +1527,7 @@
     if (!play) { const m = (dt * 620) / want.z; if (keys.has('a') || keys.has('arrowleft')) want.x -= m; if (keys.has('d') || keys.has('arrowright')) want.x += m; if (keys.has('w') || keys.has('arrowup')) want.y -= m; if (keys.has('s') || keys.has('arrowdown')) want.y += m; }
     if (away?.landing && play?.h) { away.landing = false; cam.x = want.x; cam.y = want.y; } // we arrive at the tee, not by way of the whole map
     const ease = 1 - Math.exp(-dt * (play ? 5 : 12)); for (const k of ['x', 'y']) cam[k] += (want[k] - cam[k]) * ease; cam.z = Math.max(1, Math.round(want.z * ratio())) / ratio(); // whole pixels only
-    const d3 = solid(); if (glass.hidden === d3) { glass.hidden = !d3; document.body.classList.toggle('solid', d3); if (d3) deck.cut(); } if (d3) { const map = playScene(), q = solidScene(map); deck.draw(s, q, dt); overlay(q, map); } else G.scene(ctx, size, cam, w, play ? playScene() : manageScene());
+    const d3 = solid(); if (glass.hidden === d3) { glass.hidden = !d3; document.body.classList.toggle('solid', d3); if (d3) deck.cut(); } if (d3) { const map = playScene(), q = solidScene(map); portrait(q); deck.draw(s, q, dt); overlay(q, map); } else G.scene(ctx, size, cam, w, play ? playScene() : manageScene());
     if (now - slow > 250) { slow = now; bar(); panel(); map(); watchful(); }
     if (now - kept >= AUTOSAVE_MS) { kept = now; save(); }
     requestAnimationFrame(loop);
@@ -1499,7 +1537,7 @@
   globalThis.App = { save, saveNow, look, get lens() { return lens; }, get stamp() { return stamp; }, get sketch() { return sketch; }, places, get tool() { return tool; }, get s() { return s; }, get w() { return w; }, get play() { return play; }, cam, want, act, tap, swing, hit, get deck() { return deck; }, tell, start, setTool, toScreen: (x, y, z = 0) => { const [a, b] = iso(x, y, z); return [(a - cam.x) * cam.z + size[0] / 2, (b - G.rise(s, x, y) - cam.y) * cam.z + size[1] / 2]; } };
   if (phone.matches) mapOn = false;
   tab = 'home';
-  refresh(); faces(document); document.fonts?.load('20px "Jersey 15"'); requestAnimationFrame(loop);
+  refresh(); faces(document); for (const f of ['20px "Jersey 15"', '700 20px K2D', '800 20px K2D']) document.fonts?.load(f); requestAnimationFrame(loop);
   if (!read(`${SAVE}-met`)) { write(`${SAVE}-met`, '1'); ask('Welcome to Bellwick', '<canvas class="face" data-face="0"></canvas><canvas class="face" data-face="1"></canvas><canvas class="face" data-face="2"></canvas><canvas class="face" data-face="3"></canvas><p>One plain hole, four loyal golfers, and land enough for eighteen. <b>Build</b> holes, dress them, look after the people who come, and <b>play</b> every hole you make.</p><h3>Where will it be?</h3>' + cards(), [['Try a few shots first', () => { settleIn(); practise(); }], ['Start building', () => settleIn(), 'go']]); choosing(); }
   /** The first choice of all: a place. Nothing has been built yet, so a fresh one can take its place. */
   function settleIn() { if (site0 !== s.site && !s.month && s.clock < 0.1 && s.holes.length === 1) start(G.fresh(undefined, site0)); }

@@ -770,6 +770,23 @@ const tests = {
       for (const power of [0.2, 0.6, 1]) { let was = null; const steps = [...Array.from({ length: 41 }, (_, i) => ({ back: (power * i) / 40 })), ...Array.from({ length: 40 }, (_, i) => ({ back: power, down: (i + 1) / 41 })), ...Array.from({ length: 80 }, (_, i) => ({ after: i / 160, power }))]; for (const swing of steps) { const p = F.pose({ who, clock: 0, swing }).tip; if (was) assert.ok(Math.hypot(...p.map((n, k) => n - was[k])) < 0.5, `${who} ${power} ${JSON.stringify(swing)}`); was = p; } }
     }
   },
+  'the big calls in 3D come one at a time, and a swing clears them'() {
+    require('./controls.js'); const next = G.calls(), q = { hole: 'a', stroke: 1, intro: ['First Light', 'Par 4'], say: null, moving: false, done: false, togo: '120 yards to go' }, text = (more, time) => next(Object.assign(q, more), time)?.text;
+    assert.equal(text({}, 0), 'First Light'); assert.equal(text({}, 2), 'First Light'); assert.equal(text({}, 2.5), undefined, 'the first stroke needs no call of its own');
+    assert.equal(text({ moving: true }, 3), undefined); assert.equal(text({ say: { text: 'Bites!', good: true } }, 3.5), 'Bites!', 'a call during the flight shows');
+    const landed = next(Object.assign(q, { moving: false, stroke: 2, say: { text: 'Pure strike. On the fairway', good: true } }), 4); assert.equal(landed.text, 'Pure strike'); assert.equal(landed.more, 'On the fairway · 120 yards to go');
+    assert.equal(text({ say: null }, 5), 'Pure strike', 'it stays for its own time'); assert.equal(text({}, 6), 'Stroke 2'); assert.equal(text({ moving: true }, 6.1), undefined, 'a swing clears it');
+    const bad = next(Object.assign(q, { moving: false, stroke: 4, say: { text: 'Splash! One-stroke penalty', good: false } }), 7); assert.deepEqual([bad.text, bad.more, bad.kind], ['Splash!', 'One-stroke penalty', 'bad']);
+    const end = next(Object.assign(q, { done: true, say: { text: 'Birdie!', good: true } }), 8); assert.equal(end.kind, 'big'); assert.equal(text({ say: null }, 30), 'Birdie!', 'what you made stays up'); assert.equal(text({ hole: 'b', stroke: 1, done: false, intro: ['Hole 2', 'Par 3'] }, 31), 'Hole 2');
+    const quiet = G.calls(); quiet({ hole: 'r', stroke: 1, quiet: true }, 0); assert.equal(quiet({ hole: 'r', stroke: 2, quiet: true }, 1), null, 'nobody counts on the range');
+  },
+  'the power bar fills, leans with the shot and shows the red mark only for Timing'() {
+    require('./controls.js'); const at = (q) => G.meter({ long: 100, reach: 200, u: 1, want: 0.5, ...q }), rest = at({});
+    assert.ok(!rest.gauge.includes('fill') && !rest.gauge.includes('sweet') && !rest.gauge.includes('needle')); assert.deepEqual(rest.ball, [0, 0]); assert.equal((rest.gauge.match(/<circle/g) || []).length, 4); assert.equal((rest.track.match(/<circle/g) || []).length, 4);
+    const half = at({ value: 0.5, curl: 1 }); assert.ok(half.gauge.includes('class="fill"')); assert.ok(half.ball[0] < 0 && half.ball[1] === 100, 'the ball goes down, and away from the side it will bend to');
+    assert.ok(at({ tap: true, value: 0.7, needle: 0.2 }).gauge.includes('needle')); assert.ok(at({ tap: true }).gauge.includes('sweet')); assert.ok(!/NaN|undefined/.test(JSON.stringify([rest, half, at({ want: null, value: 1.1 })]))); assert.equal(G.CLUB_ART.length, G.CLUBS.length);
+    assert.deepEqual([0, 7, 8, 14, 15, 30].map(G.breeze), ['light', 'light', 'brisk', 'brisk', 'strong', 'strong']);
+  },
   'camera cuts come in order, keep out of the trees and can be turned off'() {
     require('./cameras.js'); const { pick, EARLY } = G.cameras, open = { ground: () => 0, field: 0.47, wide: 1.6, clear: () => true }, path = Array.from({ length: 80 }, (_, i) => [Math.min(5, i * 0.09), 0, i < 50 ? Math.sin((i / 50) * Math.PI) : 0]), shot = (more = {}) => ({ path, events: [[50, 'land']], end: 'rest', ...more });
     const e = (at, more) => { const q = { cuts: true, scale: 0.16, angle: 0, from: [0, 0], cup: [5.4, 0.2], player: null, club: 1, shot: shot(), at, ...more }; q.ball = q.shot && q.shot.path[Math.max(0, Math.min(79, at))]; return q; }, seen = []; for (let at = -6; at < 90; at++) { const id = pick(e(at), open).id; if (seen.at(-1) !== id) seen.push(id); } assert.deepEqual(seen, ['strike', 'chase', 'green']);

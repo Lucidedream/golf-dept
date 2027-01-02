@@ -80,7 +80,7 @@ WebKit, touch feel or native file handling.
 | Check | What to verify on the phone |
 | --- | --- |
 | Launch and build | Open offline, pan and zoom, build a hole and reach every tool. Rotate both ways; keep controls clear of the cutout and home indicator. |
-| Play | Aim, use Flick and Timing, putt and leave the hole. Check that the ball, flag, meter and Save button remain visible. Try Map view as the fallback to WebGL2. |
+| Play | Aim, use Flick and Timing, putt and leave the hole. Check that the ball, flag and power bar remain visible, and that **Menu** opens and saves. Try Map view as the fallback to WebGL2. |
 | Resume | Tap **Save** and check the game stays open. Background and reopen, then use **Menu → Exit** and return. Confirm the same club, cash and layout. For changes to saves, import an older JSON into a spare slot and export it again. |
 
 ## 3. Report, retest and merge

@@ -178,7 +178,7 @@
       const field = Math.tan(0.44 * (wide < 0.8 ? 1.15 : 1));
       const behind = () => {
         // Keep tails and wings inside a narrow view and the cap below the scorecard on short screens.
-        const room = e.floor && wide >= 0.8 ? clamp((e.floor - e.cardBottom - 6) / size[1], 0.16, 1) : 1;
+        const room = e.floor && wide >= 0.8 ? clamp((e.floor - 6) / size[1], 0.16, 1) : 1;
         const fit = e.player ? Math.max(1.5 / wide, 0.56 / room) / field : 0;
         if (e.putt) {
           // Sight straight down the putter face. Keep the framing steady when only power changes.
@@ -407,27 +407,31 @@
     /** The hole from above, turned so that play runs up the picture. Returns how to read a point on it. */
     function plan(c, s, e) {
       const b = fresh(s), q = c.getContext('2d'), M = 12; if (!b.plan) { const im = document.createElement('canvas'), W = b.N * M, n = CELLS / M; im.width = im.height = W; const x = im.getContext('2d'), d = x.createImageData(W, W), K2 = { r: rgb(b.C.deep), f: rgb(b.C.fair), g: rgb(b.C.green), s: [0.98, 0.9, 0.7], w: [0.2, 0.6, 0.9], t: rgb(b.C.leaf).map((v) => v * 0.8) }; for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) { const p = ((j * n + STRIP * CELLS) * b.W + i * n) * 4, A = b.A, k = A[p + 3] > 127 ? K2.w : A[p + 2] > 127 ? K2.s : A[p + 1] > 127 ? K2.g : A[p] > 127 || b.B[p] > 127 ? K2.f : b.B[p + 2] > 110 ? K2.t : K2.r; d.data.set([k[0] * 255, k[1] * 255, k[2] * 255, 255], (j * W + i) * 4); } x.putImageData(d, 0, 0); b.plan = im; }
-      const [tx, ty] = e.near ? e.from : e.tee, [cx, cy] = e.cup, W = c.width, H = c.height, dx = cx - tx, dy = cy - ty, L = Math.hypot(dx, dy) || 1, turn = -Math.PI / 2 - Math.atan2(dy, dx), cos = Math.cos(turn), sin = Math.sin(turn), mx = (tx + cx) / 2, my = (ty + cy) / 2;
-      let z = e.near ? Math.min((H - 96) / Math.max(L, 0.8), 105) : Math.min((H - 46) / Math.max(L, 2), e.wide ? (W / 2 - 16) / Math.max(e.wide, 0.8) : 99, 60);
+      const k = e.k || 1, [tx, ty] = e.near ? e.from : e.tee, [cx, cy] = e.cup, W = c.width, H = c.height, dx = cx - tx, dy = cy - ty, L = Math.hypot(dx, dy) || 1, turn = -Math.PI / 2 - Math.atan2(dy, dx), cos = Math.cos(turn), sin = Math.sin(turn), mx = (tx + cx) / 2, my = (ty + cy) / 2;
+      let z = e.near ? Math.min((H - 96 * k) / Math.max(L, 0.8), 105 * k) : Math.min((H - 52 * k) / Math.max(L, 2), e.wide ? (W / 2 - 16 * k) / Math.max(e.wide, 0.8) : 99 * k, 60 * k);
       // Fit the current stroke, not the last five practice shots or the part still to come.
       const fit = ([x, y]) => {
         const across = Math.abs((x - mx) * cos - (y - my) * sin), along = Math.abs((x - mx) * sin + (y - my) * cos);
-        z = Math.min(z, (W / 2 - 16) / across, (H / 2 - 22) / along);
+        z = Math.min(z, (W / 2 - 16 * k) / across, (H / 2 - 24 * k) / along);
       };
       e.lines[0]?.points.forEach(fit); if (e.ball) fit(e.ball);
       const to = (x, y) => [W / 2 + ((x - mx) * cos - (y - my) * sin) * z, H / 2 + 6 + ((x - mx) * sin + (y - my) * cos) * z];
       q.setTransform(1, 0, 0, 1, 0, 0); q.fillStyle = b.s.coast ? '#197fa3' : b.s.away ? b.C.deep : '#2f9be0'; q.fillRect(0, 0, W, H); q.translate(W / 2, H / 2 + 6); q.rotate(turn); q.scale(z, z); q.translate(-mx, -my); q.imageSmoothingEnabled = true; q.drawImage(b.plan, 0, 0, b.N, b.N); if (e.heat && b.sheet) q.drawImage(b.sheet.im, b.sheet.x0, b.sheet.y0, b.sheet.wide, b.sheet.wide); q.setTransform(1, 0, 0, 1, 0, 0);
-      q.lineCap = 'round';
+      q.lineCap = q.lineJoin = 'round';
       // Paint older practice shots underneath the current preview or the ball's actual path.
       for (let i = e.lines.length - 1; i >= 0; i--) {
-        const line = e.lines[i], live = e.ball && i === 0;
+        const line = e.lines[i], live = i === 0;
         q.beginPath(); line.points.forEach(([x, y], j) => q[j ? 'lineTo' : 'moveTo'](...to(x, y)));
-        if (live) q.lineTo(...to(...e.ball));
-        q.lineWidth = live ? 4 : 3; q.strokeStyle = line.colour; q.setLineDash(live ? [] : [2, 6]); q.stroke();
+        if (live && e.ball) q.lineTo(...to(...e.ball));
+        q.setLineDash(live ? [] : [2 * k, 6 * k]); if (live) { q.lineWidth = 6.5 * k; q.strokeStyle = '#0b3b3266'; q.stroke(); } q.lineWidth = (live ? 4 : 3) * k; q.strokeStyle = live ? '#12e2bd' : line.colour; q.stroke();
       }
       q.setLineDash([]);
-      for (const p of e.dots || []) { q.beginPath(); q.arc(...to(...p), 3.5, 0, TAU); q.fillStyle = '#ffffff'; q.strokeStyle = '#26343a'; q.lineWidth = 1.5; q.fill(); q.stroke(); } for (const r of e.rings) { q.beginPath(); q.arc(...to(r.x, r.y), Math.max(5, r.r * z), 0, TAU); q.lineWidth = 2.5; q.strokeStyle = '#ff5a33'; q.fillStyle = '#ffe36a66'; q.fill(); q.stroke(); }
-      const [a, d] = to(cx, cy); q.fillStyle = '#ffffff'; q.fillRect(a - 1, d - 17, 2.5, 17); q.fillStyle = '#f0402c'; q.beginPath(); q.moveTo(a + 1, d - 18); q.lineTo(a + 13, d - 13); q.lineTo(a + 1, d - 8); q.fill(); const [u, v] = to(...(e.ball || e.from)); q.beginPath(); q.arc(u, v, 5, 0, TAU); q.fillStyle = '#ffffff'; q.strokeStyle = '#26343a'; q.lineWidth = 2; q.fill(); q.stroke();
+      // The same four marks as the power bar: a quarter, half, three quarters and a full swing
+      const round = (p, r, fill, edge, wide) => { q.beginPath(); q.arc(...to(...p), r * k, 0, TAU); if (fill) { q.fillStyle = fill; q.fill(); } q.strokeStyle = edge; q.lineWidth = wide * k; q.stroke(); };
+      (e.dots || []).forEach((p, i) => round(p, i === 3 ? 5.5 : 4, i === 3 ? '#ffc91f' : '#ffffff', '#0b3b32aa', 1.5)); for (const r of e.rings) round([r.x, r.y], Math.max(9, (r.r * z) / k), '#ffffff2e', '#ffffff', 2.5);
+      const [a, d] = to(cx, cy); q.fillStyle = '#16241f'; q.beginPath(); q.ellipse(a, d, 6 * k, 3.5 * k, 0, 0, TAU); q.fill(); q.fillRect(a - 1.25 * k, d - 20 * k, 2.5 * k, 20 * k); q.fillStyle = '#f5278d'; q.fillRect(a, d - 21 * k, 16 * k, 11 * k);
+      if (e.ball || !e.face) round(e.ball || e.from, 6, '#ffffff', '#16241f', 2);
+      else { const [u, v] = to(...e.from), r = 12 * k; q.save(); q.beginPath(); q.arc(u, v, r, 0, TAU); q.clip(); q.drawImage(e.face, u - r, v - r, r * 2, r * 2); q.restore(); round(e.from, 12, '', '#ffffff', 2.2); }
       return (x, y) => { const X = (x - W / 2) / z, Y = (y - H / 2 - 6) / z; return [mx + X * cos + Y * sin, my - X * sin + Y * cos]; };
     }
     return { draw, plan, spot, ground: (x, y) => (built ? built.ground(x, y) : 0), cut: () => { view.set = false; }, view, get size() { return { models: ready.size, land: built?.n || 0 }; } };
