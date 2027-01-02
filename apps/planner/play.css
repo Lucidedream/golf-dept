@@ -118,7 +118,7 @@ dialog.menu .table { margin: 10px 0 0; } dialog.menu .table > b { display: none;
   :root { --map-width: 116px; --map-height: 138px; }
   body.solid #play #ask:not(:empty) { right: calc(100% + 10 * var(--u)); bottom: 0; max-width: calc(250 * var(--u)); }
   body.solid #play #look { bottom: calc(40 * var(--u)); } body.solid #play #more { bottom: 0; } body.solid #play:has(#range) #details { left: var(--edge); right: auto; bottom: calc(80 * var(--u)); }
-  body.solid #play #gauge:not([hidden]) { left: calc(24.5% - 8 * var(--u)); bottom: 20%; height: 37%; } body.solid #play #pad:not([hidden]) { left: calc(100% - 192 * var(--u)); top: 44%; }
+  body.solid #play #gauge:not([hidden]) { left: calc(100% - 274 * var(--u)); bottom: 24%; height: 37%; } body.solid #play #pad:not([hidden]) { left: calc(100% - 192 * var(--u)); top: 44%; }
   body.solid #play #rank:not([hidden]) { width: calc(24.5% - 38 * var(--u)); } body.solid #play #hint { left: calc(50% + 14 * var(--u)); top: calc(10 * var(--u)); translate: -50% 0; width: max-content; }
   body.solid #play #show { inset: auto calc(138 * var(--u)) 8px calc(24.5% - 18 * var(--u)); width: fit-content; min-width: 0; max-width: none; margin: 0 auto; } body.solid #play #cheer.big b { font-size: calc(44 * var(--u)); } body.solid #play #cheer.big { bottom: 5% !important; }
   body.solid dialog.menu:has(.us)[open] { width: min(640px, calc(100% - 24px)); display: grid; grid-template-columns: 1fr 1fr; column-gap: 16px; align-content: start; } dialog.menu:has(.us) > :not(.acts) { grid-column: 1; } dialog.menu:has(.us) .acts { grid-column: 2; grid-row: 1 / span 9; align-content: start; margin: 0; } dialog.menu .table div { height: 32px; } body.solid dialog.menu { padding: 14px 18px; }
@@ -134,10 +134,9 @@ dialog.menu .table { margin: 10px 0 0; } dialog.menu .table > b { display: none;
 @media (orientation: landscape) and (max-width: 999px), (orientation: landscape) and (max-height: 599px) { body.solid #play:has(#range:not([hidden])):has(#details[aria-expanded=true]) #range:not([hidden]) { inset: 8px auto 8px calc(120 * var(--u)); max-height: none; } }
 @media (min-width: 1000px) and (min-height: 600px) {
   :root { --u: 1.5px; --map-width: 230px; --map-height: 276px; --edge: 28px; }
-  body.solid #play #pad:not([hidden]) { left: calc(100% - 430px); top: 55%; } body.solid #play #swing { inset: auto var(--edge) 24px auto; width: 230px; } body.solid #play #gauge:not([hidden]) { left: calc(17% - 12px); bottom: 14%; }
+  body.solid #play #pad:not([hidden]) { left: calc(100% - 430px); top: 55%; } body.solid #play #swing { inset: auto var(--edge) 24px auto; width: 230px; } body.solid #play #gauge:not([hidden]) { left: calc(100% - 322px); bottom: 27%; }
   body.solid #play #rank:not([hidden]) { width: 250px; } body.solid #play #talk:not([hidden]) { display: block; top: 312px; width: 250px; } body.solid #play #more { bottom: 12px; } body.solid #play #look { bottom: 64px; } body.solid #play #show { inset: auto 0 24px; max-width: 560px; }
   body.solid #play #range:not([hidden]) { display: block; left: var(--edge); top: 232px; width: 318px; max-height: calc(100vh - 366px); padding: 14px 16px; } body.solid #play #spread:not([hidden]) { display: block; right: 290px; top: 12px; max-height: 44vh; overflow: auto; }
-  body.solid:has(#range:not([hidden])) #play #gauge:not([hidden]) { left: calc(100% - 322px); bottom: 27%; }
 }
 @media (prefers-reduced-motion: reduce) { body.solid #play #cheer.fresh b { animation: none; } }
 /* Sideways the name is already at the top left, and the room is needed */

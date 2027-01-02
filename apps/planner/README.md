@@ -36,7 +36,7 @@ aim. Pull the ball back to the yellow arrows and flick up straight. The lowest p
 Pull past the top of the gauge and the ball can go anywhere. For a three-tap swing instead, turn on *Menu → Settings → Timing swing*.
 The choice applies to both 3D and Map view and is saved on this device.
 
-The bar beside the golfer fills as you pull, and leans over when the shot will bend. Its four dots are the four on the small map: a quarter,
+The power bar fills as you pull, and leans over when the shot will bend. Its four dots are the four on the small map: a quarter,
 half, three quarters and a full swing. The wind arrow is blue when light, yellow when stronger and pink when strong, and points where the ball
 will be pushed. While you swing and while the ball flies, everything else steps aside. *Zoom* opens the small map. *Menu* has the scores, the
 pixel map, *Save* and the way out.

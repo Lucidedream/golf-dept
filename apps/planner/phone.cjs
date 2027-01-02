@@ -323,6 +323,7 @@ async function check([name, w, h, insets, inApp]) {
 }
 
 (async () => {
+  process.exitCode = 1; // if the browser dies, Node runs out of work and stops here without a word: that is not a pass
   if (!BROWSER) { console.log('No Edge or Chrome found. Put its path in BROWSER_PATH.'); process.exit(1); }
   const all = await Promise.all(PHONES.filter((p) => p[0].includes(process.argv[2] || '')).map(check)), bad = all.reduce((n, q) => n + q[1], 0); for (const [lines] of all) console.log(lines.join('\n')); process.stdout.write(`${all.reduce((n, q) => n + q[0].length, 0) - bad} passed, ${bad} failed\n`, () => process.exit(bad ? 1 : 0)); // not before it has all been written
 })();
