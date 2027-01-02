@@ -302,7 +302,7 @@ private struct SwingPairView: View {
                     panel("This swing", current, frame: frames?.0, timing: timing)
                     panel("Reference", reference, frame: frames?.1, timing: reference.segment.timing)
                 }
-                Slider(value: Binding(get: { position }, set: seek)) { Text("Linked video position") }
+                Slider(value: Binding(get: { position }, set: { seek($0) })) { Text("Linked video position") }
                     .labelsHidden()
                 HStack {
                     Button {
