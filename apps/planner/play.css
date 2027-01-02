@@ -107,6 +107,10 @@ body.solid dialog small { color: #66726f; } body.solid dialog:not(.menu) > h2 + 
 dialog.menu .acts { display: grid; gap: 8px; margin-top: 12px; justify-content: stretch; } body.solid dialog.menu .acts button { display: flex; align-items: center; gap: 12px; } body.solid dialog.menu .acts .go { justify-content: center; } dialog.menu .acts svg { width: 21px; height: 21px; fill: none; stroke: var(--teal); stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
 dialog.menu .table { margin: 10px 0 0; } dialog.menu .table > b { display: none; } dialog.menu .table > small { display: block; margin: 0 4px 6px; font-size: 14px; } dialog.menu .table div { display: grid; grid-template-columns: 20px 28px 1fr auto; gap: 9px; align-items: center; height: 36px; padding: 0 14px 0 10px; border-radius: 99px; } dialog.menu .table .us { background: var(--aqua); } body.solid dialog.menu .table div b { color: inherit; } dialog.menu .table .us { color: #06382f; } dialog.menu .table i { font-style: normal; } dialog.menu .table .face { width: 28px; height: 28px; margin: 0; border-radius: 50%; } dialog.menu .table p { margin: 8px 4px 0; } dialog.menu .table button { width: 100%; margin-top: 8px; }
 
+body.solid dialog.menu[open]:has(.standings) { display: grid; grid-template-rows: auto 1fr auto; }
+dialog.menu .standings { overflow: auto; overscroll-behavior: contain; }
+body.solid dialog.menu .acts [data-big] { justify-content: center; }
+
 @media (orientation: portrait) {
   body.solid #play #swing { inset: auto auto calc(8 * var(--u)) var(--edge); } body.solid #play #ask:not(:empty) { left: 0; bottom: calc(100% + 8px); max-width: min(calc(290 * var(--u)), 90vw); }
   body.solid #play #look { left: calc(174 * var(--u)); bottom: calc(42 * var(--u)); } body.solid #play #more { left: calc(174 * var(--u)); bottom: 0; } body.solid #play:has(#range) #details { left: auto; right: var(--edge); bottom: 0; }
@@ -121,7 +125,8 @@ dialog.menu .table { margin: 10px 0 0; } dialog.menu .table > b { display: none;
   body.solid #play #gauge:not([hidden]) { left: calc(100% - 274 * var(--u)); bottom: 24%; height: 37%; } body.solid #play #pad:not([hidden]) { left: calc(100% - 192 * var(--u)); top: 44%; }
   body.solid #play #rank:not([hidden]) { width: calc(24.5% - 38 * var(--u)); } body.solid #play #hint { left: calc(50% + 14 * var(--u)); top: calc(10 * var(--u)); translate: -50% 0; width: max-content; }
   body.solid #play #show { inset: auto calc(138 * var(--u)) 8px calc(24.5% - 18 * var(--u)); width: fit-content; min-width: 0; max-width: none; margin: 0 auto; } body.solid #play #cheer.big b { font-size: calc(44 * var(--u)); } body.solid #play #cheer.big { bottom: 5% !important; }
-  body.solid dialog.menu:has(.us)[open] { width: min(640px, calc(100% - 24px)); display: grid; grid-template-columns: 1fr 1fr; column-gap: 16px; align-content: start; } dialog.menu:has(.us) > :not(.acts) { grid-column: 1; } dialog.menu:has(.us) .acts { grid-column: 2; grid-row: 1 / span 9; align-content: start; margin: 0; } dialog.menu .table div { height: 32px; } body.solid dialog.menu { padding: 14px 18px; }
+  body.solid dialog.menu[open]:has(.standings) { width: min(640px, calc(100% - 24px)); grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr; column-gap: 16px; }
+  dialog.menu:has(.standings) .acts { grid-column: 2; grid-row: 1 / -1; align-content: start; margin: 0; } dialog.menu .table div { height: 32px; } body.solid dialog.menu { padding: 14px 18px; }
 }
 /* Short screens: the opened map takes the room of the swing, which waits until it closes */
 @media (orientation: landscape) and (max-height: 599px) { body.solid.bigmap #play :is(#pad, #swing) { visibility: hidden; } }

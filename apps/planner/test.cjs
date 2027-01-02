@@ -710,7 +710,14 @@ const tests = {
   'every season and site has colours for what grows in 3D'() {
     require('./look.js'); const plants = [...G.LEAFY].filter((k) => k !== 'bloom'); assert.ok(plants.length > 5);
     for (const site of [...Object.keys(G.SITES), ...G.TOUR.map((a) => a.site)]) for (let month = 0; month < 12; month++) { const c = G.coatOf({ site, month }); for (const k of plants) assert.match(c.leaf[k] || '', /^#[0-9a-f]{6}$/, `${k}, ${site}, month ${month}`); for (const k of ['r1', 'r2', 'r3', 'fair', 'green']) assert.ok(c[k]?.every(Number.isFinite), `${k}, ${site}`); }
-    for (const cover of [0, 0.5, 1]) assert.ok(Object.values(G.moodOf(cover)).flat().every(Number.isFinite));
+    for (const cover of [0, 0.5, 1]) for (const hour of [undefined, 0, 0.2, 1 / 3, 2 / 3, 0.9, 1]) { assert.ok(Object.values(G.moodOf(cover, hour)).flat().every(Number.isFinite)); assert.ok(G.sunOf(hour)[1] > 0.25, 'the sun is never so low that shade covers a whole green'); }
+  },
+  'petals and snow drift the way the wind blows, however light it is'() {
+    require('./look.js'); for (const wind of [[-0.75, 0], [0.5, -0.5], [0, 8], [-12, 3]]) { const [x, y, z] = G.adrift(wind, 0.03); assert.ok(y < 0); assert.ok(Math.abs(x * wind[1] - z * wind[0]) < 1e-9 && x * wind[0] + z * wind[1] > 0, String(wind)); } assert.equal(Math.hypot(...G.adrift([0, 0], 0)), 0);
+  },
+  'the light moves from morning to evening through a round'() {
+    require('./look.js'); const day = (n) => Array.from({ length: n }, (_, i) => G.hourOf('midday', n, i)); for (const n of [3, 6, 9, 18]) { const d = day(n); assert.equal(d[0], 0); assert.equal(d.at(-1), 1); assert.ok(d.every((h, i) => !i || h > d[i - 1])); } assert.deepEqual(day(2), [2 / 3, 1]);
+    assert.equal(G.hourOf('midday', 1, 0), 1 / 3); assert.equal(G.hourOf('nonsense', 1, 0), 2 / 3, 'an unknown choice is the afternoon'); assert.equal(G.hourOf('morning', 1, 0, true), 1, 'a playoff ends the day');
   },
   'the 3D stage steps aside where the browser cannot draw it'() {
     require('./buildings.js'); require('./stage.js'); assert.equal(G.stage({ getContext: () => null }), null);
