@@ -28,11 +28,23 @@
   /** Everything about the colours of a course in its season. */
   function coatOf(s) { const k = seasonOf(s), snow = k === 'winter' && s.site !== 'dunes' ? 1 : 0, w = WOODS[k].map(lin); return { ...GRASS[k], ...(snow ? {} : PLACE[s.site]), ...(k === 'winter' && !snow ? { fair: GRASS.autumn.fair, green: GRASS.autumn.green } : {}), leaf: LEAVES[k], snow, wood1: w[0], wood2: w[1], wood3: w[2], petals: k === 'spring' || k === 'summer' ? 1 : 0, tint: { reeds: { autumn: [1.5, 0.95, 0.6], winter: [1.75, 1.05, 1.1] }[k], rock: snow ? [1.3, 1.3, 1.36] : undefined }, season: k }; }
 
-  // The sun stands ahead and to the right of every hole, where it flatters it most
-  const SUN = unit([0.74, 0.56, -0.40]), FINE = { sunCol: [2.15, 1.78, 1.24], skyAmb: [0.38, 0.56, 0.90], lowAmb: [0.26, 0.30, 0.20], zenith: [0.06, 0.24, 0.68], horizon: [0.34, 0.62, 0.98], glow: [1.25, 0.92, 0.55], cloudLit: [1.42, 1.32, 1.18], cloudDark: [0.60, 0.72, 0.94], fogCol: [0.33, 0.55, 0.88], fogSun: [0.86, 0.78, 0.62] },
+  // Four lights through the day, each for a clear sky. sun: how far to the right, up, and back behind you. It is mostly ahead, where it flatters a hole most. haze: how soon things fade with distance. grey: what becomes of an overcast sky at that hour
+  const AFTERNOON = { sun: [0.74, 0.56, -0.40], haze: 0.0072, warmth: 0.55, bright: 0.80, grey: [1, 1, 1], sunCol: [2.15, 1.78, 1.24], skyAmb: [0.38, 0.56, 0.90], lowAmb: [0.26, 0.30, 0.20], zenith: [0.06, 0.24, 0.68], horizon: [0.34, 0.62, 0.98], glow: [1.25, 0.92, 0.55], cloudLit: [1.42, 1.32, 1.18], cloudDark: [0.60, 0.72, 0.94], fogCol: [0.33, 0.55, 0.88], fogSun: [0.86, 0.78, 0.62] },
+    HOURS = [
+      { sun: [-0.62, 0.36, -0.60], haze: 0.0112, warmth: 0.75, bright: 0.84, grey: [0.97, 0.95, 0.94], sunCol: [2.55, 1.88, 1.14], skyAmb: [0.50, 0.64, 0.94], lowAmb: [0.32, 0.33, 0.25], zenith: [0.16, 0.44, 0.92], horizon: [1.30, 0.95, 0.54], glow: [1.60, 1.08, 0.58], cloudLit: [1.72, 1.42, 1.08], cloudDark: [0.98, 0.80, 0.74], fogCol: [0.60, 0.74, 0.93], fogSun: [1.36, 1.06, 0.70] },
+      { sun: [0.34, 0.86, 0.38], haze: 0.0078, warmth: 0.20, bright: 0.76, grey: [1.04, 1.04, 1.03], sunCol: [2.15, 2.00, 1.72], skyAmb: [0.40, 0.60, 0.96], lowAmb: [0.28, 0.33, 0.22], zenith: [0.035, 0.20, 0.72], horizon: [0.32, 0.61, 1.00], glow: [0.90, 0.90, 0.80], cloudLit: [1.50, 1.48, 1.44], cloudDark: [0.54, 0.66, 0.88], fogCol: [0.34, 0.58, 0.92], fogSun: [0.70, 0.80, 0.90] },
+      AFTERNOON,
+      { sun: [0.46, 0.30, -0.80], haze: 0.0098, warmth: 0.95, bright: 0.93, grey: [0.86, 0.79, 0.84], sunCol: [2.85, 1.60, 0.82], skyAmb: [0.66, 0.64, 0.96], lowAmb: [0.38, 0.33, 0.28], zenith: [0.15, 0.22, 0.60], horizon: [1.42, 0.64, 0.30], glow: [1.95, 0.90, 0.38], cloudLit: [1.75, 1.00, 0.72], cloudDark: [0.66, 0.42, 0.62], fogCol: [0.58, 0.46, 0.66], fogSun: [1.50, 0.80, 0.44] },
+    ], TIMES = { morning: 0, midday: 1 / 3, afternoon: 2 / 3, evening: 1 },
     DULL = { sunCol: [0.42, 0.42, 0.42], skyAmb: [0.74, 0.82, 0.92], lowAmb: [0.36, 0.39, 0.38], zenith: [0.36, 0.44, 0.55], horizon: [0.62, 0.69, 0.77], glow: [0.10, 0.10, 0.10], cloudLit: [0.82, 0.86, 0.92], cloudDark: [0.40, 0.46, 0.55], fogCol: [0.56, 0.64, 0.72], fogSun: [0.60, 0.66, 0.72] };
-  /** The light for a sky covered by so much cloud. */
-  const moodOf = (cover) => { const t = smooth(0.35, 0.95, cover), o = {}; for (const k in FINE) o[k] = mix(FINE[k], DULL[k], t); return { ...o, fogK: lerp(0.0072, 0.026, t), warm: lerp(0.55, 0, t), expose: lerp(0.80, 0.86, t), amount: lerp(-0.45, 0.98, smooth(0.05, 0.9, cover)), cloudy: 0.42 * (1 - t) }; };
+  /** How petals and snow are carried in a second: only ever the way the wind blows, as people read the wind by them. */
+  const adrift = (wind, fall) => [wind[0] * 0.012, -fall, wind[1] * 0.012];
+  /** The time of day on a hole, from 0 in the morning to 1 in the evening. A round starts in the morning and ends in the evening, and so does a playoff. light: what you chose for a hole on its own. */
+  const hourOf = (light, holes, n, late) => late ? 1 : holes < 2 ? TIMES[light] ?? TIMES.afternoon : holes < 3 ? (n ? 1 : TIMES.afternoon) : clamp(n / (holes - 1));
+  /** Where the sun is at that time, seen from the tee. */
+  const between = (hour, k) => { const q = clamp(hour) * 3, i = Math.min(2, Math.floor(q)), a = HOURS[i][k], b = HOURS[i + 1][k], t = q - i; return a.length ? mix(a, b, t) : lerp(a, b, t); }, sunOf = (hour = TIMES.afternoon) => unit(between(hour, 'sun'));
+  /** The light for a sky covered by so much cloud, at that time of day. */
+  const moodOf = (cover, hour = TIMES.afternoon) => { const t = smooth(0.35, 0.95, cover), o = {}, grey = between(hour, 'grey'); for (const k in DULL) o[k] = mix(between(hour, k), DULL[k].map((n, i) => n * grey[i]), t); return { ...o, fogK: lerp(between(hour, 'haze'), 0.026, t), warm: lerp(between(hour, 'warmth'), 0, t), expose: lerp(between(hour, 'bright'), 0.86, t), amount: lerp(-0.45, 0.98, smooth(0.05, 0.9, cover)), cloudy: 0.42 * (1 - t) }; };
 
   // ---- What the graphics card runs
   const head = (q) => `#version 300 es
@@ -236,8 +248,8 @@
 
     // ---- The sky: a rough one at once, then a fine one in strips, a strip to a frame, so that nothing stops to wait for it
     const rough = { w: 512, h: 256 }, fine = { w: Q.sky[0], h: Q.sky[1] }; for (const q of [rough, fine]) { q.t = tex(q.w, q.h, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, null, { wrap: 'across' }); q.f = into(q.t, gl.COLOR_ATTACHMENT0); } let skyKey = null, strip = 99; const STRIPS = 24;
-    function paintSky(cover) {
-      const key = Math.round(cover * 20), paint = (q, a, b) => { gl.bindFramebuffer(gl.FRAMEBUFFER, q.f); gl.viewport(0, 0, q.w, q.h); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, a, q.w, b - a); gl.disable(gl.DEPTH_TEST); use('sky', moodOf(cover), { sun: SUN, time: 0, eye: [0, 0, 0] }); full(); gl.enable(gl.DEPTH_TEST); gl.disable(gl.SCISSOR_TEST); gl.bindFramebuffer(gl.FRAMEBUFFER, null); };
+    function paintSky(cover, hour) {
+      const key = `${Math.round(cover * 20)}|${hour}`, paint = (q, a, b) => { gl.bindFramebuffer(gl.FRAMEBUFFER, q.f); gl.viewport(0, 0, q.w, q.h); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, a, q.w, b - a); gl.disable(gl.DEPTH_TEST); use('sky', moodOf(cover, hour), { sun: sunOf(hour), time: 0, eye: [0, 0, 0] }); full(); gl.enable(gl.DEPTH_TEST); gl.disable(gl.SCISSOR_TEST); gl.bindFramebuffer(gl.FRAMEBUFFER, null); };
       if (key !== skyKey) { skyKey = key; strip = 0; paint(rough, 0, rough.h); } else if (strip < STRIPS) { paint(fine, Math.floor((strip / STRIPS) * fine.h), Math.floor(((strip + 1) / STRIPS) * fine.h)); strip++; } return strip < STRIPS ? rough.t : fine.t;
     }
 
@@ -278,7 +290,7 @@
     /** Petals, leaves or snow on the wind round the eye. Returns how many. wind: in miles an hour, scale: the height of the picture over its field of view. */
     function motes(sets, { season, snow, wind, dt, scale }) {
       const q = AIRBORNE[season === 'winter' && !snow ? 'summer' : season] || AIRBORNE.summer; moteV ||= vao([[buf(new Float32Array(420 * 4).map(() => rnd())), 4, [[0, 4, 0]]]]);
-      [wind[0] * 0.012 + 0.012, -q.fall, wind[1] * 0.012 - 0.008].forEach((v, i) => { carried[i] = (carried[i] + v * Math.min(dt, 0.1)) % (BOX[i] * 1000); });
+      adrift(wind, q.fall).forEach((v, i) => { carried[i] = (carried[i] + v * Math.min(dt, 0.1)) % (BOX[i] * 1000); });
       use('motes', ...sets, { drift: carried, box: BOX, scale, grow: q.grow, kind: q.kind, hue1: q.hue1, hue2: q.hue2 }); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.bindVertexArray(moteV); const n = Math.round(q.many * (small ? 0.75 : 1)); gl.drawArrays(gl.POINTS, 0, n); gl.depthMask(true); gl.disable(gl.BLEND); return n;
     }
     const dome = (sets, v) => { gl.depthMask(false); use('dome', ...sets, v); full(); gl.depthMask(true); };
@@ -286,5 +298,5 @@
     const hills = (z, w, h, old) => { if (old) gl.deleteTexture(old); return tex(w, h, gl.R32F, gl.RED, gl.FLOAT, z, { near: true }); };
     return { use, tex, full, leaves, distance, blades, motes, dome, figure, paintSky, fromSun, shading, hills, wide, near, grainT, leafPic, small, ways: [1.7 / Q.wide, 2.6 / Q.near], slower: (n) => { share = n; } };
   }
-  Object.assign(G, { look, BLOOMS, LEAFY: new Set(Object.keys(CROWNS)), coatOf, moodOf, lin, SUN });
+  Object.assign(G, { look, BLOOMS, LEAFY: new Set(Object.keys(CROWNS)), coatOf, moodOf, sunOf, hourOf, adrift, lin });
 })();
