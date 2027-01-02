@@ -222,7 +222,7 @@ body.solid #play {
   --map-right: calc(8px + var(--exit));
 }
 body.solid #play #cheer { font-size: clamp(16px, 2.4vw + 8px, 22px); padding: 6px 15px 7px; }
-body.solid.playing #news { top: var(--under, 120px); }
+body.solid.playing #news { width: min(220px, 55vw); }
 body.solid #play #eyes { right: calc(var(--map-width) + 16px + var(--exit)); top: 78px; }
 body.solid #play #gaze { bottom: 10px; }
 body.solid #play #eyes button { min-height: 32px; }

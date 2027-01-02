@@ -262,6 +262,15 @@ async function check([name, w, h, insets, inApp]) {
       await press(`[data-do="page:${site}"]`); await press('[data-do="tourday:0"]');
       await press(`[data-do="tourhole:${id}:${hole - 1}"]`); await sleep(1200);
       ok(`${site} practice uses the selected flag`, await run(`App.s.site === '${site}' && App.s.day === 0 && App.play.h.yards === ${yards}`));
+      if (site === 'heron') {
+        const labels = '#tags .pin, #over, #look, #wind, #card, #swing, #pad, #gauge';
+        const pin = await run(CROWDED(labels, insets, inApp));
+        ok('the island pin distance clears the minimap', !pin && await run("!!document.querySelector('#tags .pin')"), pin);
+        await run('App.saveNow()'); await sleep(400);
+        const news = await run(CROWDED(`${labels}, #news > div:last-child`, insets, inApp));
+        ok('Save leaves the pin and minimap clear', !news && await run("!!document.querySelector('#news > div:last-child')?.offsetWidth"), news);
+        await shot('island save');
+      }
       await clear(`${site} ${hole}`, '3D'); await press('#quit');
       ok(`leaving ${site} restores the club`, await run("App.s === club && !App.play && club.site") === club);
       await press('[data-tab="tour"]');
@@ -291,12 +300,12 @@ async function check([name, w, h, insets, inApp]) {
     const cutsSeen = await run(`(async () => {
       const deck = App.deck, draw = deck.draw, p = App.play, seen = [], over = []; let lost = 0;
       const c = G.mid(p.h.cup), k = Math.hypot(p.from[0] - c[0], p.from[1] - c[1]); p.from = [c[0] + (p.from[0] - c[0]) * 2.2 / k, c[1] + (p.from[1] - c[1]) * 2.2 / k]; p.angle = Math.atan2(c[1] - p.from[1], c[0] - p.from[0]); p.club = 3;
-      deck.draw = (s, e, dt) => { draw(s, e, dt); const id = deck.view.cut?.id || ''; if (e.shot && seen.at(-1) !== id) seen.push(id); if (e.ball && p.phase === 'fly' && e.at > 12) { const [x, y, z] = e.ball, q = deck.spot(x, deck.ground(x, y) + z, y); if (!q || q[0] < 0 || q[0] > innerWidth || q[1] < 0 || q[1] > innerHeight) lost++; } };
+      deck.draw = (s, e, dt) => { draw(s, e, dt); const id = deck.view.cut?.id || ''; if (e.shot && seen.at(-1) !== id) seen.push(id); if (e.ball && p.phase === 'fly' && e.at >= 0) { const [x, y, z] = e.ball, q = deck.spot(x, deck.ground(x, y) + z, y); if (!q || q[0] < 0 || q[0] > innerWidth || q[1] < 0 || q[1] > innerHeight) lost++; } };
       try { App.hit(0.75, 0); for (let i = 0; i < 400 && !(p.phase !== 'fly' && p.say); i++) await new Promise(requestAnimationFrame); await new Promise((r) => setTimeout(r, 700)); } finally { deck.draw = draw; }
       const call = document.querySelector('#cheer'), r = call.getBoundingClientRect(); if (r.left < 0 || r.right > innerWidth || r.top < 0) over.push('the edge'); for (const q of ['#card', '#wind', '#over', '#look', '#heat', '#board', '#clubs', '#pad', '#gauge', '#tags .pin']) { const e = document.querySelector(q), o = e?.getBoundingClientRect(); if (o?.width && getComputedStyle(e).visibility !== 'hidden' && o.left < r.right && o.right > r.left && o.top < r.bottom && o.bottom > r.top) over.push(q); }
       return { seen, lost, over, shown: call.classList.contains('on'), text: call.textContent };
     })()`); await shot('a result');
-    ok('a contest shot cuts from the strike to the chase', cutsSeen.seen.join().includes('strike,chase') && cutsSeen.lost < 4, JSON.stringify(cutsSeen)); ok('the result covers no button, map or distance', cutsSeen.shown && !cutsSeen.over.length, JSON.stringify(cutsSeen)); await clear('a contest', '3D'); await press('#details'); await clear('a contest with its scores open', '3D'); await press('#details');
+    ok('a contest shot stays in frame from impact through the chase', cutsSeen.seen.join().includes('strike,chase') && cutsSeen.lost === 0, JSON.stringify(cutsSeen)); ok('the result covers no button, map or distance', cutsSeen.shown && !cutsSeen.over.length, JSON.stringify(cutsSeen)); await clear('a contest', '3D'); await press('#details'); await clear('a contest with its scores open', '3D'); await press('#details');
     await press('#dim'); await sleep(500); await clear('a contest', 'map view');
     await key(' ');
     ok('map view defaults to flick as well', await run(`App.play.phase === 'aim' && document.querySelector('#hit').hidden && !!document.querySelector('#pad').offsetWidth`));

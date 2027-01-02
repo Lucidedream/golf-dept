@@ -771,9 +771,15 @@ const tests = {
     }
   },
   'camera cuts come in order, keep out of the trees and can be turned off'() {
-    require('./cameras.js'); const { pick, STRIKE, EARLY } = G.cameras, open = { ground: () => 0, field: 0.47, wide: 1.6, clear: () => true }, path = Array.from({ length: 80 }, (_, i) => [Math.min(5, i * 0.09), 0, i < 50 ? Math.sin((i / 50) * Math.PI) : 0]), shot = (more = {}) => ({ path, events: [[50, 'land']], end: 'rest', ...more });
+    require('./cameras.js'); const { pick, EARLY } = G.cameras, open = { ground: () => 0, field: 0.47, wide: 1.6, clear: () => true }, path = Array.from({ length: 80 }, (_, i) => [Math.min(5, i * 0.09), 0, i < 50 ? Math.sin((i / 50) * Math.PI) : 0]), shot = (more = {}) => ({ path, events: [[50, 'land']], end: 'rest', ...more });
     const e = (at, more) => { const q = { cuts: true, scale: 0.16, angle: 0, from: [0, 0], cup: [5.4, 0.2], player: null, club: 1, shot: shot(), at, ...more }; q.ball = q.shot && q.shot.path[Math.max(0, Math.min(79, at))]; return q; }, seen = []; for (let at = -6; at < 90; at++) { const id = pick(e(at), open).id; if (seen.at(-1) !== id) seen.push(id); } assert.deepEqual(seen, ['strike', 'chase', 'green']);
-    assert.equal(pick(e(STRIKE - 1), open).id, 'strike'); assert.equal(pick(e(50 - EARLY), open).id, 'green'); for (const at of [-3, 20, 60]) { for (const q of [e(at, { cuts: false }), e(at, { putt: true }), e(at, { eyes: { at: 'ball' } }), e(at, { shot: shot({ events: [[2, 'knock'], [50, 'land']] }) }), e(at, { shot: null })]) assert.equal(pick(q, open), null); assert.notEqual(pick(e(at, { shot: shot() }), { ...open, clear: () => false })?.hard, true, 'no cut to a place behind a tree'); }
+    assert.equal(pick(e(-1), open).id, 'strike');
+    assert.equal(pick(e(0), open).id, 'chase', 'track the ball from impact');
+    assert.equal(pick(e(50 - EARLY), open).id, 'green');
+    for (const at of [-3, 20, 60]) {
+      for (const q of [e(at, { cuts: false }), e(at, { putt: true }), e(at, { eyes: { at: 'ball' } }), e(at, { shot: shot({ events: [[12, 'knock'], [50, 'land']] }) }), e(at, { shot: null })]) assert.equal(pick(q, open), null);
+      assert.notEqual(pick(e(at, { shot: shot() }), { ...open, clear: () => false })?.hard, true, 'no cut to a place behind a tree');
+    }
     for (const end of ['water', 'out']) assert.equal(pick(e(60, { shot: shot({ end }) }), open).id, 'chase'); assert.equal(pick(e(60, { cup: [20, 0], shot: shot() }), open).id, 'chase', 'far from the flag we stay with the ball'); assert.equal(pick(e(9999, { mood: 'cheer' }), open).id, 'face'); for (const at of [-6, 0, 9, 10, 40, 79]) { const q = pick(e(at), open); assert.ok([...q.eye, ...q.at, ...q.about, q.lens, q.pace].every(Number.isFinite)); }
   },
   'everyone who can appear in 3D has a body of their own'() {
