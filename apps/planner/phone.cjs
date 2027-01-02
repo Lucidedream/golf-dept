@@ -191,7 +191,7 @@ async function check([name, w, h, insets, inApp]) {
     await run("App.setTool('undo'); 0");
     ok('one undo restores the entire landscape and cash', (await money()) === cash && (await run('App.s.grid.join()')) === before);
     await run("App.setTool('bunker'); 0"); await press('#brushForm');
-    p = await go(fx + 6, fy + 1); await touch('Start', p); await touch('Move', await at(fx + 4, fy)); await touch('End'); await sleep(250);
+    p = await go(fx + 6, fy + 1); await touch('Start', p); await touch('Move', await at(fx + 4, fy)); await sleep(150); await touch('End'); await sleep(250); // a finger that lifts at full speed is a fling, and the browser drops the tap after it
     ok('a dragged area waits for confirmation', (await price()) === '120 G' && (await money()) === cash, await price());
     await press('#confirm');
     ok('an area is one purchase', (await money()) === cash - 120);
