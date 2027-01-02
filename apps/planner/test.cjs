@@ -782,6 +782,12 @@ const tests = {
     }
     for (const end of ['water', 'out']) assert.equal(pick(e(60, { shot: shot({ end }) }), open).id, 'chase'); assert.equal(pick(e(60, { cup: [20, 0], shot: shot() }), open).id, 'chase', 'far from the flag we stay with the ball'); assert.equal(pick(e(9999, { mood: 'cheer' }), open).id, 'face'); for (const at of [-6, 0, 9, 10, 40, 79]) { const q = pick(e(at), open); assert.ok([...q.eye, ...q.at, ...q.about, q.lens, q.pace].every(Number.isFinite)); }
   },
+  'water mirrors what stands above it, and only ponds in view'() {
+    require('./finish.js'); const m = new Float32Array([1, 0, 0, 0, 0, 1.6, 0, 0, 0, 0, -1, -1, 0, -1.6, -0.04, 0]), level = 0.2, o = G.mirrored(m, level), at = (q, [x, y, z]) => [0, 1, 2, 3].map((r) => q[r] * x + q[4 + r] * y + q[8 + r] * z + q[12 + r]), near = (a, b) => assert.ok(Math.abs(a - b) < 1e-5, `${a} ${b}`);
+    for (const [x, y, z] of [[0.4, 0.9, -3], [-2, 0.5, -8], [1, 3, -20]]) { const a = at(o, [x, y, z]), b = at(m, [x, 2 * level - y, z]); near(a[0], b[0]); near(a[1], b[1]); near(a[3], b[3]); assert.ok(a[2] > -a[3] && a[2] < a[3], 'what stands above the water is seen'); } for (const y of [0.2, 0.1, -1]) { const a = at(o, [0, y, -4]); assert.ok(a[2] < -a[3], 'the surface and what lies under it are not'); }
+    const ray = [2, 4, 9].map((t) => at(o, [0, 2 * level - 1 + t * 0.5, -t])).filter((q) => q[2] > -q[3]).map((q) => q[2] / q[3]); assert.ok(ray.length > 1 && ray.every((d, i) => !i || d > ray[i - 1]), 'nearer things hide further ones');
+    const pond = (x, level = 0) => ({ level, at: [[x, 0], [x, 1], [x, -1]] }), ahead = pond(5), behind = pond(-5), eye = [0, 1, 0]; assert.equal(G.pondIn([behind, ahead], eye, [1, 0, 0], 0.8), ahead); assert.equal(G.pondIn([behind], eye, [1, 0, 0], 0.8), null); assert.equal(G.pondIn([pond(5, 2)], eye, [1, 0, 0], 0.8), null, 'not from under it'); assert.equal(G.pondIn([pond(60), ahead], eye, [1, 0, 0], 0.8), ahead); assert.equal(G.pondIn([], eye, [1, 0, 0], 0.8), null);
+  },
   'everyone who can appear in 3D has a body of their own'() {
     require('./golfers.js'); require('./cast.js'); const plain = G.castOf('Caddie').who; for (const k of Object.keys(G.BODIES)) { const q = G.castOf(k).who; assert.ok(q, k); if (k !== 'Caddie') assert.notEqual(q, plain, k); } assert.equal(G.castOf('nobody').who, plain);
   },
