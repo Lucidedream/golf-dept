@@ -172,7 +172,7 @@
     const look = (eye, at) => { const f = unit(sub(at, eye)), r = unit(cross(f, [0, 1, 0])), u = cross(r, f); view.f = f; view.r = r; view.u = u; return new Float32Array([r[0], u[0], -f[0], 0, r[1], u[1], -f[1], 0, r[2], u[2], -f[2], 0, -dot(r, eye), -dot(u, eye), dot(f, eye), 1]); };
     /** Where a point in the world falls on the screen, or null when it's behind us. */
     const spot = (x, y, z) => { const c = [0, 1, 3].map((r) => sight[r] * x + sight[4 + r] * y + sight[8 + r] * z + sight[12 + r]); return c[2] > 0 ? [(c[0] / c[2] * 0.5 + 0.5) * size[0], (0.5 - c[1] / c[2] * 0.5) * size[1], c[2]] : null; };
-    function film(e, dt, ground) {
+    function film(e, dt, ground, put) {
       const cup0 = e.cup, F = [Math.cos(e.angle), 0, Math.sin(e.angle)], R = [-F[2], 0, F[0]], K = e.scale, near = Math.pow(0.8, e.closer || 0), [bx, by] = e.from, wide = size[0] / size[1], tall = wide < 0.8 ? 1.5 : 1; let eye, at, pace = 5;
       const field = Math.tan(0.44 * (wide < 0.8 ? 1.15 : 1));
       const behind = () => {
@@ -193,7 +193,10 @@
         const on = Math.min(e.far, K * 9), t = [bx + F[0] * on, 0, by + F[2] * on]; t[1] = lerp(ground(bx, by), ground(t[0], t[2]), 0.75) - K * 0.35;
         return [p, t];
       };
-      if (e.fixedPutt) {
+      // A cut of its own, or null for the usual view. We jump when a cut starts or ends, and glide everywhere else
+      e.near = near; const clear = (a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy || 1; for (const id in put) { const tree = TREES.has(id), wide2 = tree ? 0.4 : id === 'club' ? 2.4 : KINDS[id]?.group === 'Shops' || KINDS[id]?.tall > 0.4 ? 0.45 : 0; if (wide2) for (const q of put[id]) { const x = q.x - a[0], y = q.z - a[1], t = clamp((x * dx + y * dy) / l, 0, 1); if (Math.hypot(x - dx * t, y - dy * t) < wide2) return false; } } return true; };
+      const cut = G.cameras?.pick(e, { ground, field, wide, clear }) || null, jump = (cut?.id || '') !== (view.cut?.id || '') && !!(cut?.hard || view.cut?.hard); view.cut = cut; if (jump) { view.set = false; view.up = undefined; view.lens = cut?.lens || 1; }
+      if (cut) { ({ eye, at, pace } = cut); } else if (e.fixedPutt) {
         // Keep the entire address view, including its HUD offset, unless the viewport changes.
         if (view.set && view.wide === wide) return;
         view.set = false;
@@ -221,11 +224,11 @@
         else { const back = 1.15 * near * tall, end = clamp((e.at - p.length * 0.55) / (p.length * 0.45), 0, 1), q = back * (1 - end * 0.35); eye = [x - U[0] * q + U[2] * 0.12, 0, y - U[2] * q - U[0] * 0.12]; eye[1] = Math.max(ground(eye[0], eye[2]) + 0.16, lerp(g + 0.3, ground(x, y) + 0.55, end)); at = [x + U[0] * 0.5, lerp(g, ground(x, y), 0.4), y + U[2] * 0.5]; pace = 3.2; }
       } else [eye, at] = behind();
       if (!view.set || Math.hypot(...sub(view.eye, eye)) > (e.ball ? 99 : 14)) { view.eye = eye; view.at = at; view.set = true; } const k = 1 - Math.exp(-dt * pace); view.eye = view.eye.map((n, i) => n + (eye[i] - n) * k); view.at = view.at.map((n, i) => n + (at[i] - n) * Math.min(1, k * 1.25)); view.eye[1] = Math.max(view.eye[1], ground(view.eye[0], view.eye[2]) + 0.06);
-      view.lens = lerp(view.lens || 1, e.eyes?.at === 'ball' ? e.eyes.far * 1.15 : 1, k); const t = field * view.lens, n = 0.02, f = 420; proj = new Float32Array([1 / (t * wide), 0, 0, 0, 0, 1 / t, 0, 0, 0, 0, -(f + n) / (f - n), -1, 0, 0, -2 * f * n / (f - n), 0]); const place = look(view.eye, view.at); sight = times(proj, place);
+      view.lens = lerp(view.lens || 1, e.eyes?.at === 'ball' ? e.eyes.far * 1.15 : cut?.lens || 1, k); const t = field * view.lens, n = 0.02, f = 420; proj = new Float32Array([1 / (t * wide), 0, 0, 0, 0, 1 / t, 0, 0, 0, 0, -(f + n) / (f - n), -1, 0, 0, -2 * f * n / (f - n), 0]); const place = look(view.eye, view.at); sight = times(proj, place);
       // Release the panel offset at impact. A steep launch can outrun the smoothed camera.
-      const flying = e.ball && e.shot && !e.putt && e.at >= 0, [hx, hy, height = 0] = e.ball || e.from;
+      const flying = !cut?.hard && e.ball && e.shot && !e.putt && e.at >= 0, [hx, hy, height = 0] = e.ball || e.from;
       const here = spot(hx, ground(hx, hy) + (flying ? height : 0), hy);
-      const want = !flying && here && e.floor && !e.eyes ? clamp((here[1] - e.floor) / size[1] * 2, 0, 0.9) : 0;
+      const want = !flying && !cut?.hard && here && e.floor && !e.eyes ? clamp((here[1] - e.floor) / size[1] * 2, 0, 0.9) : 0;
       view.up = lerp(view.up ?? want, want, 1 - Math.exp(-dt * 4));
       if (flying && here) view.up = Math.min(view.up, 2 * (here[1] / size[1] - 0.12));
       proj[9] = -view.up; sight = times(proj, place); view.t = t; view.wide = wide;
@@ -293,7 +296,7 @@
     /** e: everything about this moment of play. See `solidScene` in app.js. */
     function draw(s, e, dt) {
       const b = fresh(s), dpr = Math.min(devicePixelRatio || 1, 2) * pace(dt); size = [innerWidth, innerHeight]; const w = Math.round(size[0] * dpr), h = Math.round(size[1] * dpr); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-      const { ground, C } = b, time = e.time, K = e.scale; film(e, dt, ground); const [ax, az] = e.mow, S = G.SUN, sun = unit([-az * S[0] - ax * S[2], S[1], ax * S[0] - az * S[2]]), ex = view.eye[0], ez = view.eye[2], F = view.f, flatF = Math.hypot(F[0], F[2]) || 1, site = s.away ? 'azalea' : s.site || 'harbour', skyPic = look3.paintSky(e.cover);
+      const { ground, C } = b, time = e.time, K = e.scale; film(e, dt, ground, b.put); const [ax, az] = e.mow, S = G.SUN, sun = unit([-az * S[0] - ax * S[2], S[1], ax * S[0] - az * S[2]]), ex = view.eye[0], ez = view.eye[2], F = view.f, flatF = Math.hypot(F[0], F[2]) || 1, site = s.away ? 'azalea' : s.site || 'harbour', skyPic = look3.paintSky(e.cover);
       const [fx, fy] = e.from, up = K * 0.012 + 0.0015, cup = e.cup, ball = e.ball || [fx, fy, 0], stance = add([fx, ground(fx, fy), fy], [Math.sin(e.angle), 0, -Math.cos(e.angle)], K * (e.player ? G.figure.reach(e.player, e.club) : 0.66));
       // Each foot finds its own ground. At the edge of a pond it goes in over the sole
       let wading = null; const feet = e.player ? [-1, 1].map((i) => { const q = K * G.figure.size(e.player), x = stance[0] + (Math.cos(e.angle) * 0.205 * i - Math.sin(e.angle) * 0.1) * q, y = stance[2] + (Math.sin(e.angle) * 0.205 * i + Math.cos(e.angle) * 0.1) * q, wet = G.lieAt(s, x, y) === 'pond'; if (wet) wading = [x, y]; return ground(x, y) - (wet ? K * 0.07 : 0); }) : [0, 0]; if (e.player) stance[1] = (feet[0] + feet[1]) / 2;
@@ -308,7 +311,7 @@
       // Shadows. The whole hole's are drawn once; only those round the golfer are drawn again for every frame
       const casts = (view2, at, r, flat2, then) => { const u = { cam: view2.cam, right: view2.right, top: view2.top }; gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); for (const [id, list] of Object.entries(b.put)) { const close = list.filter((q) => Math.abs(q.x - at[0]) < r && Math.abs(q.z - at[2]) < r); if (!close.length) continue; now = look3.use('solidDark', light, u); copies(model(id, MODELS[id] || ANY), close, EYE4, TREES.has(id) ? 1 : 0); look3.leaves('leafDark', id, close, view.eye, [light, u], flat2); } now = look3.use('solidDark', light, u); pass = ['figureDark', light, u]; then?.(); };
       const spanned = Math.hypot(cup[0] - e.tee[0], cup[1] - e.tee[1]), darkKey = `${e.hole}|${ax.toFixed(3)}|${e.cup}`; if (b.dark?.key !== darkKey) { const r = clamp(spanned / 2 + 12, 16, 30), x = (cup[0] + e.tee[0]) / 2, y = (cup[1] + e.tee[1]) / 2, at = [x, ground(x, y), y], q = look3.fromSun(sun, at, r, 60, look3.wide.n); look3.shading(look3.wide, () => casts(q, at, r + 3, 1)); b.dark = { key: darkKey, tex: q.tex }; }
-      const gaze = e.eyes?.at === 'green' ? [cup[0], cup[1]] : e.eyes ? [ex + F[0] * 1.4, ez + F[2] * 1.4] : e.ball ? ball : [fx + F[0] * 0.7, fy + F[2] * 0.7], reach = e.ball && !e.putt ? 3.2 : 2.3, mid3 = [gaze[0], ground(gaze[0], gaze[1]), gaze[1]], close3 = look3.fromSun(sun, mid3, reach, 20, look3.near.n); light.sv0 = b.dark.tex; light.sv1 = close3.tex;
+      const gaze = view.cut?.hard ? view.cut.about : e.eyes?.at === 'green' ? [cup[0], cup[1]] : e.eyes ? [ex + F[0] * 1.4, ez + F[2] * 1.4] : e.ball ? ball : [fx + F[0] * 0.7, fy + F[2] * 0.7], reach = e.ball && !e.putt ? 3.2 : 2.3, mid3 = [gaze[0], ground(gaze[0], gaze[1]), gaze[1]], close3 = look3.fromSun(sun, mid3, reach, 20, look3.near.n); light.sv0 = b.dark.tex; light.sv1 = close3.tex;
       look3.shading(look3.near, () => casts(close3, mid3, reach + 2.2, undefined, () => { people(mid3, reach + 1); player(); }));
 
       gl.viewport(0, 0, w, h); gl.clearColor(0.6, 0.75, 0.9, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
@@ -337,7 +340,7 @@
 
       // Everything standing
       if (view.eye[1] - ground(ex, ez) < 3) look3.blades([light], view.eye, F);
-      const bx = ball[0] - ex, bz = ball[1] - ez, bl = bx * bx + bz * bz || 1, leafy = [], hides = (q) => { const x = q.x - ex, z = q.z - ez, t = clamp((x * bx + z * bz) / bl, 0, 1); return Math.hypot(x - bx * t, z - bz * t) < 0.42; };
+      const [sx, sz] = view.cut?.hard ? view.cut.about : ball, bx = sx - ex, bz = sz - ez, bl = bx * bx + bz * bz || 1, leafy = [], hides = (q) => { const x = q.x - ex, z = q.z - ez, t = clamp((x * bx + z * bz) / bl, 0, 1); return Math.hypot(x - bx * t, z - bz * t) < 0.42; };
       for (const [id, list] of Object.entries(b.put)) { const tree = TREES.has(id), seen = list.filter((q) => { const x = q.x - ex, z = q.z - ez, d = (x * F[0] + z * F[2]) / flatF; if (d < -1.5 || x * x + z * z > (tree ? 4900 : id === 'club' ? 9999 : 700)) return false; const o = Math.abs(x * F[2] - z * F[0]) / flatF; return o < (d + 1.5) * view.t * view.wide * 1.25 + 1.5 && !(KINDS[id]?.tall > 0.4 && hides(q)); }); if (!seen.length) continue; if (G.LEAFY.has(id)) leafy.push([id, seen]); if (id === 'bloom') continue; now = look3.use('solid', light); copies(model(id, MODELS[id] || ANY), tree ? seen.filter((q) => Math.hypot(q.x - ex, q.z - ez) < 34) : seen, EYE4, tree ? 1 : 0); }
       gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); for (const [id, seen] of leafy) look3.leaves('leaf', id, seen, view.eye, [light]); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE); now = look3.use('solid', light);
       const pinDistance = Math.hypot(cup[0] - ex, cup[1] - ez);

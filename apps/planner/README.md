@@ -126,6 +126,7 @@ for a private match, and each year ends with a front page and an awards evening.
 | `figure.js` | How golfers in 3D are built and how they move: the swing, a putt, waiting, happy or sad. Everyone shares the same shoes, gloves and five clubs, and the crowd gets a lighter version |
 | `cast.js` | What each golfer, rival, member of staff and villager looks like in 3D: shape, colours, hat and face |
 | `buildings.js` | The clubhouse and the stalls in 3D |
+| `cameras.js` | Which view to show during a full shot in 3D: the strike, the chase, the landing by the flag and the golfer's face. Putts, the practice range and "Camera cuts" turned off keep the usual view |
 | `stage.js` | The course, golfers and camera in 3D. It only draws: shots come from `ball.js`, colours and light from `look.js` |
 | `draw.js` | Ground textures, seasons, the scene from four sides, the map and heatmaps |
 | `index.html`, `style.css`, `phone.css` | Shared controls, desktop styling and phone layouts in both orientations |
