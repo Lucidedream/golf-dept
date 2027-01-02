@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Bellwick look mock</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view"></canvas>
+<img id="today" alt="Bellwick as it looks today" hidden>
+<img id="map" alt="The pixel-art map, as it is today" hidden>
+<div id="card"><b id="title">Hole 4, par 3</b><span id="note">126 yards over the lake</span></div>
+<div id="result" hidden></div>
+<div id="bar">
+  <button id="shot" type="button">Play the shot</button>
+  <div id="scenes" role="group" aria-label="Views"></div>
+  <div id="lights" role="group" aria-label="Light"></div>
+</div>
+<button id="before" type="button">Today’s game</button>
+<script src="land.js"></script>
+<script src="shaders.js"></script>
+<script src="golfer.js"></script>
+<script src="ui.js"></script>
+<script src="main.js"></script>
+</body>
+</html>
