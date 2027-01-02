@@ -215,9 +215,40 @@
     const h = s.holes.find((q) => q.id === id); if (!h || !(part === 'green' ? GREENS : FAIRWAYS)[k]) return no('Choose a shape'); const p = part === 'green' ? planGreen(s, h, k, flip) : planFairway(s, h, k, flip, h, wide); if (!p.ok) return p;
     for (const [x, y, q] of p.cells) s.grid[at(x, y)] = q; h[part === 'green' ? 'green' : 'fair'] = p.next; G.spend(s, 'building', p.cost); s.rev++; return p;
   }
-  /** Holes from before there were outlines, and what giving them one would cost. */
-  const unshaped = (s) => G.memo(s, 'unshaped', () => s.holes.map((h, i) => { if (h.green && (h.fair || par3(h))) return null; const o = outlines(i, h), g = !h.green && planGreen(s, h, o.green.k, o.green.flip), f = !h.fair && o.fair && planFairway(s, h, o.fair.k, o.fair.flip), fits = g && g.count >= 7; return fits || f ? { id: h.id, green: fits && o.green, fair: f && o.fair, cost: (fits ? g.cost : 0) + (f ? f.cost : 0) } : null; }).filter(Boolean));
-  function shapeAll(s) { const list = unshaped(s), cost = list.reduce((n, q) => n + q.cost, 0), was = s.money; if (!list.length) return no('Every hole has its shape'); if (!s.sandbox && s.money < cost) return no(`This needs ${cost} G`); const done = new Set(); for (let n = 0; n < 3; n++) for (const q of unshaped(s)) { const a = q.green && cut(s, q.id, 'green', q.green.k, q.green.flip).ok, b = q.fair && cut(s, q.id, 'fair', q.fair.k, q.fair.flip).ok; if (a || b) done.add(q.id); } return { ok: true, count: done.size, cost: Math.round(was - s.money) }; }
+  // One cut can change the price or feasibility of the next. Quote the finished layout without touching the club.
+  const shapePlan = (s) => G.memo(s, 'unshaped', () => {
+    if (s.holes.every((h) => h.green && (h.fair || par3(h)))) return { list: [] };
+    const draft = G.trial(s), changes = new Map();
+    for (let pass = 0; pass < 3; pass++) {
+      const rev = draft.rev;
+      draft.holes.forEach((h, i) => {
+        if (h.green && (h.fair || par3(h))) return;
+        const o = outlines(i, h);
+        for (const part of ['green', 'fair']) {
+          if (h[part] || !o[part]) continue;
+          const p = cut(draft, h.id, part, o[part].k, o[part].flip);
+          if (!p.ok) continue;
+          const change = changes.get(h.id) || { id: h.id, cost: 0 };
+          change[part] = p.next; change.cost += p.cost; changes.set(h.id, change);
+        }
+      });
+      if (draft.rev === rev) break;
+    }
+    return { list: [...changes.values()], grid: draft.grid };
+  });
+  const unshaped = (s) => shapePlan(s).list;
+  function shapeAll(s) {
+    const { list, grid } = shapePlan(s), cost = list.reduce((n, q) => n + q.cost, 0);
+    if (!list.length) return no('Every hole has its shape');
+    if (!s.sandbox && s.money < cost) return no(`This needs ${cost} G`);
+    for (const q of list) {
+      const h = s.holes.find((h) => h.id === q.id);
+      if (q.green) h.green = q.green;
+      if (q.fair) h.fair = q.fair;
+    }
+    s.grid = grid; G.spend(s, 'building', cost); s.rev++;
+    return { ok: true, count: list.length, cost: s.sandbox ? 0 : cost };
+  }
   /** Drops any outline in a save that makes no sense. */
   function soundShapes(s) { const spot = (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isInteger) && inside(...p); for (const h of s.holes) { if (h.bend2 && !(h.bend && spot(h.bend2))) delete h.bend2; const { green: g, fair: f } = h; if (g && !(Object.hasOwn(GREENS, g.k) && spot(g.at) && Number.isFinite(g.turn))) delete h.green; if (f && !(Object.hasOwn(FAIRWAYS, f.k) && spot(f.tee) && spot(f.cup) && (!f.bend || spot(f.bend)) && (!f.bend2 || (f.bend && spot(f.bend2))) && [undefined, -1, 1].includes(f.wide))) delete h.fair; } return true; }
 

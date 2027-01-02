@@ -23,7 +23,7 @@
     const next = s.holes[i + 1], prev = s.holes[i - 1];
     // Routing: the walk to the next tee, or home to the clubhouse from the last green
     const walk = span(b, next ? mid(next.tee) : [3.5, 0]);
-    const order = s.holes.length > 3 ? 'let the Holes tab suggest an order' : 'change the order'; if (next) set('routing', 100 - Math.max(0, walk - 4) * 6, `It’s a ${yards(walk)}-yard walk to hole ${i + 2}. Start that hole nearer this flag, or ${order}.`);
+    const order = s.holes.length > 3 ? 'let Holes, under Course, suggest an order' : 'change the order'; if (next) set('routing', 100 - Math.max(0, walk - 4) * 6, `It’s a ${yards(walk)}-yard walk to hole ${i + 2}. Start that hole nearer this flag, or ${order}.`);
     else set('routing', 100 - Math.max(0, walk - 9) * 3.5, `The last flag is ${yards(walk)} yards from the clubhouse. Finish nearer the door.`);
     // Variety: length, par and direction
     const pars = s.holes.map((q) => G.rate(s, q).par), lacks = [3, 4, 5].filter((p) => !pars.includes(p)), common = pars.filter((p) => p === r.par).length > s.holes.length / 2, before = prev && G.rate(s, prev);

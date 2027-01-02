@@ -94,7 +94,7 @@
     return news;
   }
   /** Said when a season opens that somebody has been waiting for. */
-  function fairNews(s) { if (s.month % 3) return []; const ready = FAIRS.filter((f, n) => f.season === seasonOf(s) && crowd(s, n).length >= 3); return ready.length ? [{ title: `${SEASON[seasonOf(s)][0].toUpperCase()}${SEASON[seasonOf(s)].slice(1)} is here`, text: `Time for the ${join(ready.map((f) => f.name))}? See Promote.` }] : []; }
+  function fairNews(s) { if (s.month % 3) return []; const ready = FAIRS.filter((f, n) => f.season === seasonOf(s) && crowd(s, n).length >= 3); return ready.length ? [{ title: `${SEASON[seasonOf(s)][0].toUpperCase()}${SEASON[seasonOf(s)].slice(1)} is here`, text: `Time for the ${join(ready.map((f) => f.name))}? See Festivals, under People.` }] : []; }
   function adoptClub(s) {
     s.projects = s.projects || {}; s.fairs = s.fairs || {}; s.gifts = s.gifts || {}; s.fair = s.fair || null; s.log = s.log || []; s.sold = s.sold || {};
     // What an older save did before anyone was keeping count is not news

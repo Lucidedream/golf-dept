@@ -4,10 +4,14 @@
   const $ = (q) => document.querySelector(q), SAVE = 'bellwick-planner';
   const view = $('#view'), ctx = view.getContext('2d'), box = $('#box');
   const phone = matchMedia($('#phone').media);
-  if (window.webkit?.messageHandlers?.bellwickExport) document.documentElement.classList.add('club-app');
+  if (window.webkit?.messageHandlers?.bellwickExport) {
+    document.documentElement.classList.add('club-app');
+    $('#hud').append($('#save')); // The management bar is hidden while playing a hole.
+  }
   const gold = (n) => Math.round(n).toLocaleString('en-US');
   const read = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
-  const write = (k, v) => { try { localStorage.setItem(k, v); } catch { /* Private windows cannot save. */ } };
+  const write = (k, v) => { try { localStorage.setItem(k, v); return true; } catch { return false; } };
+  let developerSpeeds = read(`${SAVE}-developer-speeds`) === 'on';
 
   // Three courses can be kept side by side. The first has always lived under the plain name.
   const slotKey = (n) => (n ? `${SAVE}-slot${n + 1}` : SAVE); let slot = Math.max(0, Math.min(2, +read(`${SAVE}-slot`) || 0));
@@ -31,9 +35,24 @@
   home(); Object.assign(cam, want);
 
   function sandbox(on) { s.sandbox = on; if (on) { s.open = Object.keys(KINDS).filter((k) => KINDS[k].group); s.plots.fill(1); s.rev++; } }
-  const save = () => { if (!sketch && !away) write(slotKey(slot), JSON.stringify(s)); };
+  const save = () => !sketch && !away && write(slotKey(slot), JSON.stringify(s));
+  function saveNow() {
+    if (sketch) return grumble('Finish the sketch before saving');
+    const saved = away ? keepClub() : save();
+    if (!saved) return grumble('Couldn’t save this course. Check device storage.');
+    tell(`Course ${slot + 1} saved`, play || away ? 'Club saved, not the shot in progress.' : '');
+    return true;
+  }
+  let saveFeedback;
+  $('#save').onclick = () => {
+    const icon = $('#save canvas');
+    clearTimeout(saveFeedback);
+    if (!saveNow()) return G.drawBadge(icon, 'save');
+    G.drawBadge(icon, 'saved');
+    saveFeedback = setTimeout(() => G.drawBadge(icon, 'save'), 1400);
+  };
   /** Puts this course away and takes out another. */
-  function swapSlot(n, next) { if (n === slot || sketch) return; const was = next || G.restore(read(slotKey(n)) || ''); if (!was) return places(`Course ${n + 1}: where will it be?`, (site) => swapSlot(n, G.fresh(undefined, site)), 'Cancel'); save(); slot = n; write(`${SAVE}-slot`, n); start(was); tab = s.month || s.clock ? 'menu' : 'goals'; refresh(); }
+  function swapSlot(n, next) { if (n === slot || sketch) return; const was = next || G.restore(read(slotKey(n)) || ''); if (!was) return places(`Course ${n + 1}: where will it be?`, (site) => swapSlot(n, G.fresh(undefined, site)), 'Cancel'); save(); slot = n; write(`${SAVE}-slot`, n); start(was); tab = 'home'; refresh(); }
   /** Asks which place to build in. */
   let site0 = 'harbour';
   const views = {}; // each place as it looks on the first day
@@ -96,15 +115,26 @@
   const MONTHS = ['March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December', 'January', 'February'];
   let seasonShown = '';
   function bar() {
-    $('#stars').textContent = '★'.repeat(s.rank) + '☆'.repeat(5 - s.rank); $('#date').textContent = `${MONTHS[s.month % 12]}, year ${Math.floor(s.month / 12) + 1}`;
-    $('#month i').style.width = `${s.clock * 100}%`; $('#money').textContent = s.sandbox ? 'Free build' : `${gold(purse())} G`; $('#money').classList.toggle('low', purse() < 0 && !s.sandbox); sketchBar();
+    $('#stars').textContent = '★'.repeat(s.rank) + '☆'.repeat(5 - s.rank);
+    const month = MONTHS[s.month % 12], year = Math.floor(s.month / 12) + 1, week = Math.min(4, 1 + Math.floor(s.clock * 4));
+    $('#date').textContent = phone.matches ? `${month.slice(0, 3)} · Y${year}` : `${month}, year ${year}`;
+    $('#week').textContent = `Week ${week}`;
+    $('#calendar').title = `${month}, year ${year} · Week ${week} of 4`;
+    $('#sandTop').style.transform = `scaleY(${1 - s.clock})`;
+    $('#sandBottom').style.transform = `scaleY(${s.clock})`;
+    $('#money').textContent = s.sandbox ? 'Free build' : `${gold(purse())} G`; $('#money').classList.toggle('low', purse() < 0 && !s.sandbox); sketchBar();
     $('#hearts').textContent = gold(s.hearts); if (seasonShown !== G.season(s)) { seasonShown = G.season(s); G.drawBadge($('#season'), seasonShown); buildBar(); } $('#guests').textContent = `${w.on.length}/${s.guests.filter((g) => g.known).length}`;
     const now = G.skyId(s), soon = G.upNext(s), said = `${now}|${soon}|${G.season(s)}`; if (bar.sky !== said) { bar.sky = said; G.drawSky($('#sky canvas'), now); $('#sky b').textContent = G.SKIES[now].name; $('#sky small').textContent = soon === now ? 'and staying' : `then ${G.SKIES[soon].name.toLowerCase()}`; $('#sky').title = `Next month: ${G.forecast(s, s.month + 1).map((k) => G.SKIES[k].name.toLowerCase()).join(', ')}`; }
-    for (const b of document.querySelectorAll('#speed button')) b.classList.toggle('on', +b.dataset.speed === speed);
+    for (const b of document.querySelectorAll('#speed button')) {
+      b.hidden = +b.dataset.speed > 2 && !developerSpeeds;
+      b.classList.toggle('on', +b.dataset.speed === speed);
+    }
+    // The count waits while a finger is down, so painting stays smooth
+    const due = away ? 0 : held ? bar.due : G.todo(s, true).length; if (bar.due !== due) { bar.due = due; $('#due').textContent = due; $('#due').hidden = !due; $('#due').title = `${due} thing${due === 1 ? '' : 's'} to see to`; }
   }
 
   // ---- Sketching: build freely with time stopped, then pay for it or throw it away
-  const LOAN = 1e8, purse = () => s.money - (sketch && !s.sandbox ? LOAN : 0), SAFE = new Set(['hole', 'guest', 'tab', 'page', 'cut', 'wide', 'greens', 'bend', 'bend2', 'straight', 'tee', 'cup', 'name', 'order', 'carry', 'close', 'tidy', 'see', 'furnish', 'shift', 'turn', 'drop', 'sketch', 'album', 'wayto']);
+  const LOAN = 1e8, purse = () => s.money - (sketch && !s.sandbox ? LOAN : 0), SAFE = new Set(['hole', 'guest', 'tab', 'page', 'cut', 'wide', 'greens', 'bend', 'bend2', 'straight', 'tee', 'cup', 'name', 'order', 'carry', 'close', 'tidy', 'see', 'furnish', 'shift', 'turn', 'drop', 'sketch', 'album', 'wayto', 'build', 'more']);
   const copyOf = () => ({ bronze: { ...s.bronze }, grid: [...s.grid], high: s.high && [...s.high], hall: JSON.stringify(s.hall), holes: JSON.stringify(s.holes), stock: JSON.stringify(s.stock), money: s.money, building: s.books.building, year: s.year.building, nextId: s.nextId });
   function sketching(what) {
     if (what === 'start') { if (play || sketch) return; sketch = { was: copyOf(), undo, base: G.appraise(s), spent: new Map() }; undo = []; if (!s.sandbox) s.money += LOAN; pick = null; tab = 'plan'; }
@@ -263,13 +293,28 @@
   }
   const timeline = (marks) => `<ul class="story">${marks.map(([m, t]) => `<li><small>${monthOf(m)}</small><br>${t}</li>`).join('')}</ul>`;
   const sprite = (k, n) => `<canvas data-sprite="${k}/${n}"></canvas>`, SEASONS = ['Spring', 'Summer', 'Autumn', 'Winter'];
+  // Five places and the menu. Each opens on its first page, and keeps the rest along the top of the panel
+  const AREAS = { home: [['home', 'To do'], ['goals', 'Goals']], course: [['holes', 'Holes'], ['combos', 'Combos'], ['projects', 'Projects']], club: [['club', 'Clubhouse'], ['staff', 'Staff'], ['books', 'Books'], ['story', 'Story']], people: [['members', 'Customers'], ['promote', 'Promote'], ['fairs', 'Festivals']], play: [['rounds', 'Your holes'], ['contests', 'Contests'], ['azalea', 'Azalea']], menu: [['menu', 'Menu']] };
+  /** Pages opened from another page, or by choosing something on the course, and where they belong. */
+  const UNDER = { hole: 'holes', plot: 'course', shop: 'course', place: 'projects', piece: 'club', jobs: 'staff', museum: 'story', guest: 'members', send: 'contests' };
+  const areaOf = (name) => { const at = UNDER[name] || name; return Object.hasOwn(AREAS, at) && !AREAS[at].some(([k]) => k === at) ? at : Object.keys(AREAS).find((a) => AREAS[a].some(([k]) => k === at)); };
+  let allJobs = false; const TAGS = ['Now', 'This month', 'Idea'];
   const PAGES = {
+    home() {
+      const jobs = G.todo(s), top = allJobs ? jobs : jobs.slice(0, 3), star = G.nextStar(s), asks = s.guests.filter((g) => g.request === 1).length, ch = G.chapter(s), b = s.books, made = Object.values(b).reduce((n, v) => n + v, 0);
+      const row = (q, i) => `<div class="row todo l${q.level}"><div>${i && top[i - 1].level === q.level && top[i - 1].id !== 'first' ? '' : `<em>${q.id === 'first' ? 'Start here' : TAGS[q.level]}</em>`}<b>${q.head}</b><small>${q.why}</small></div>${button(q.act, q.label, q.go ? 'go' : '')}</div>`;
+      return `<h2 class="plain">${jobs[0]?.id === 'first' ? 'First steps' : jobs[0] && !jobs[0].level ? 'Needs doing' : 'What next?'}</h2>${top.map(row).join('') || '<p>All is well. Let the month run, build something, or play a round.</p>'}${jobs.length > 3 ? button('more', allJobs ? 'Show fewer' : `Show ${jobs.length - 3} more`) : ''}
+        <h3>${s.rank < 5 ? `Road to ${'★'.repeat(s.rank + 1)}` : star.of ? `Laurel ${s.laurels.length + 1}` : 'A laurel year'}</h3>${star.of ? `<b>${star.met} of ${star.of} done</b>${gauge(star.met, star.of)}${star.left.slice(0, 3).map((g) => `<div class="row"><div>${g.text}<small>${g.need === 1 ? 'Still to do' : `${gold(g.have)} of ${gold(g.need)}`}</small></div>${button(...g.way)}</div>`).join('')}` : '<p>This year’s laurel is won.</p>'}
+        ${ch ? `<p>Chapter ${ch.n + 1}, ${ch.name}: ${ch.goals.filter((g) => g.have >= g.need).length} of ${ch.goals.length} done.</p>` : ''}${asks || star.left.length > 3 || ch ? `<div class="acts">${button('tab:goals', asks ? `Goals and ${asks} guest wish${asks > 1 ? 'es' : ''}` : 'All goals')}</div>` : ''}
+        <h3>${MONTHS[s.month % 12]} so far</h3>${nums(['Money', `<span class="${made < 0 ? 'down' : ''}">${made < 0 ? '−' : '+'}${gold(Math.abs(made))}</span>`], ['Joy', G.mood(s)], ['Here now', w.on.length])}`;
+    },
+    rounds: () => `<h2>Play your course</h2><p>Every hole you build can be played, in 3D or on the map.</p><div class="acts">${button('round', s.holes.length > 1 ? `Play all ${s.holes.length}` : 'Play it', 'go')}${button('range', 'Practice range')}</div>${s.holes.map((h) => { const r = G.rate(s, h); return `<div class="row">${mark(G.design(s, h).grade)}<div><b>${G.called(s, h)}</b><small>Par ${r.par}, ${r.yards} yards${h.best ? ` · best ${h.best}` : ''}</small></div>${button(`play:${h.id}`, 'Play', 'go')}</div>`; }).join('')}`,
     fairs() {
-      const now = Math.floor((s.month % 12) / 3), year = Math.floor(s.month / 12); return `<h2>Festival calendar</h2>${G.duelHole(s) && !s.fairEnd ? `<div class="row"><div><b>The last playoff</b><small>${G.FAIRS.find((f) => f.id === s.duel.id)?.name}, ${monthOf(s.duel.m)}</small></div>${button('replay', 'Watch it again')}</div>` : ''}<div class="year">${SEASONS.map((n, k) => `<div class="${k === now ? 'now' : ''}"><b>${n}</b>${G.FAIRS.filter((f) => f.season === k).map((f) => `<small>${f.name}${s.fairs[f.id] === year ? ' ✓' : ''}</small>`).join('')}</div>`).join('')}</div><p>${gold(G.fairCost(s))} G and ${G.hearts(G.FAIR_HEARTS)} each. A festival lasts to the end of the month, lifts its group’s joy and ends with a winner. The first of each leaves the club something for good.</p>${[0, 1, 2, 3].map((k) => (now + k) % 4).map((k) => G.FAIRS.map((f, n) => [f, n]).filter(([f]) => f.season === k).map(([f, n]) => { const off = G.fairOff(s, n), past = s.fairLog.filter((q) => q.id === f.id).at(-1); return `<div class="row"><div><b>${f.name}${G.gift(s, f.id) ? ' ★' : ''}</b><small>${SEASONS[k]} · ${G.GROUPS[n].name} · ${f.text}</small><small>${G.gift(s, f.id) ? `${f.gift}: ` : 'First time: '}${f.does}</small>${past ? `<small>Last won by ${GUESTS[past.win].name}, ${monthOf(past.m)}</small>` : ''}</div>${button(`fair:${n}`, off || 'Hold it', 'go', off)}</div>`; }).join('')).join('')}<div class="acts">${button('tab:promote', 'Back to Promote')}</div>`;
+      const now = Math.floor((s.month % 12) / 3), year = Math.floor(s.month / 12); return `<h2>Festival calendar</h2>${G.duelHole(s) && !s.fairEnd ? `<div class="row"><div><b>The last playoff</b><small>${G.FAIRS.find((f) => f.id === s.duel.id)?.name}, ${monthOf(s.duel.m)}</small></div>${button('replay', 'Watch it again')}</div>` : ''}<div class="year">${SEASONS.map((n, k) => `<div class="${k === now ? 'now' : ''}"><b>${n}</b>${G.FAIRS.filter((f) => f.season === k).map((f) => `<small>${f.name}${s.fairs[f.id] === year ? ' ✓' : ''}</small>`).join('')}</div>`).join('')}</div><p>${gold(G.fairCost(s))} G and ${G.hearts(G.FAIR_HEARTS)} each. A festival lasts to the end of the month, lifts its group’s joy and ends with a winner. The first of each leaves the club something for good.</p>${[0, 1, 2, 3].map((k) => (now + k) % 4).map((k) => G.FAIRS.map((f, n) => [f, n]).filter(([f]) => f.season === k).map(([f, n]) => { const off = G.fairOff(s, n), past = s.fairLog.filter((q) => q.id === f.id).at(-1); return `<div class="row"><div><b>${f.name}${G.gift(s, f.id) ? ' ★' : ''}</b><small>${SEASONS[k]} · ${G.GROUPS[n].name} · ${f.text}</small><small>${G.gift(s, f.id) ? `${f.gift}: ` : 'First time: '}${f.does}</small>${past ? `<small>Last won by ${GUESTS[past.win].name}, ${monthOf(past.m)}</small>` : ''}</div>${button(`fair:${n}`, off || 'Hold it', 'go', off)}</div>`; }).join('')).join('')}`;
     },
     museum() {
       const all = s.album.length, i = Math.max(-1, Math.min(all - 1, shelf ?? -1)), q = i < 0 ? { ...G.picture(s, 'Today') } : s.album[i], wins = G.CONTESTS.filter((c) => s.won[c.id]), keep = G.FAIRS.map((f, n) => [f, n, s.fairLog.filter((z) => z.id === f.id)]).filter(([, , z]) => z.length);
-      return `<h2>Club museum</h2><div class="acts">${button('tab:story', 'Back to the story')}</div><h3>The course through the years</h3><canvas class="album" data-pic="${i}" title="${q.m}|${s.rev}"></canvas><b>${q.label}</b><p>${monthOf(q.m)} · ${q.holes.length} hole${q.holes.length > 1 ? 's' : ''} · ${'★'.repeat(q.rank) || 'no stars'} · design ${q.score} · ${q.people} customers</p><div class="acts">${button(`album:${i < 0 ? all - 1 : i - 1}`, 'Earlier', '', all && i !== 0 ? '' : 'This is the oldest')}${button(`album:${i + 1 >= all ? -1 : i + 1}`, 'Later', '', i < 0 ? 'This is today' : '')}</div>
+      return `<h2>Club museum</h2><h3>The course through the years</h3><canvas class="album" data-pic="${i}" title="${q.m}|${s.rev}"></canvas><b>${q.label}</b><p>${monthOf(q.m)} · ${q.holes.length} hole${q.holes.length > 1 ? 's' : ''} · ${'★'.repeat(q.rank) || 'no stars'} · design ${q.score} · ${q.people} customers</p><div class="acts">${button(`album:${i < 0 ? all - 1 : i - 1}`, 'Earlier', '', all && i !== 0 ? '' : 'This is the oldest')}${button(`album:${i + 1 >= all ? -1 : i + 1}`, 'Later', '', i < 0 ? 'This is today' : '')}</div>
         ${all > 1 ? `<div class="reel">${s.album.map((z, n) => `<button class="bare ${n === i ? 'on' : ''}" data-do="album:${n}" title="${z.label}"><canvas data-pic="${n}"></canvas><small>${z.m ? `${MONTHS[z.m % 12].slice(0, 3)}, yr ${Math.floor(z.m / 12) + 1}` : 'Start'}</small></button>`).join('')}</div>` : ''}
         <h3>Wall of champions</h3>${(() => { const q = G.champions(s); return q.length ? `<div class="wall">${q.slice(0, 12).map((c) => `<button data-do="photo:${q.indexOf(c)}" title="See how it was won">${photo(c.i, c.tier, c.m)}<b>${GUESTS[c.i].name}</b><small>${c.what}</small><small>${c.total} strokes, ${monthOf(c.m)}</small></button>`).join('')}</div>${q.length > 12 ? `<p>And ${q.length - 12} more before them.</p>` : ''}` : '<p>Win a cup, and the winner’s photograph hangs here.</p>'; })()}
         ${s.papers.length ? `<h3>The Bellwick Post</h3>${[...s.papers].reverse().map((p, n) => `<div class="row"><div><b>${p.title}</b><small>Year ${p.y}${p.awards[0] ? ` · golfer of the year: ${GUESTS[p.awards[0][1]].name}` : ''}</small></div>${button(`paper:${s.papers.length - 1 - n}`, 'Read')}</div>`).join('')}` : ''}
@@ -346,10 +391,13 @@
       return `<h2>Books</h2><table><tr><th></th><th>Now</th><th>Last month</th><th>Year</th></tr>${Object.entries(names).map(([k, n]) => `<tr><td>${n}</td><td>${gold(s.books[k])}</td><td>${s.last ? gold(s.last[k] || 0) : '–'}</td><td>${gold(s.year[k])}</td></tr>`).join('')}<tr class="ours"><td>Total</td><td>${gold(sum(s.books))}</td><td>${s.last ? gold(sum(s.last)) : '–'}</td><td>${gold(sum(s.year))}</td></tr></table><p>Upkeep is ${gold(G.upkeep(s))} G a month.</p>${ahead}${s.log.length > 1 ? (() => { const top = Math.max(1, ...s.log.slice(-24).flatMap((q) => [q.sales, q.costs])), col = (k) => s.log.map((q) => [q.m, q[k]]), least = G.RANKS[s.rank]?.happy?.[0]; return `<h3>Month by month</h3>${chart('Sales', col('sales'), { top })}${chart('Running costs', col('costs'), { top })}${chart(`Joy${least ? `, with the ${least} you need` : ''}`, col('joy'), { top: 100, line: least })}${chart('Customers', col('people'), { top: GUESTS.length })}${chart('Course design', col('course'), { top: 100 })}<p>Up to two years. Point at a bar for its month.</p>`; })() : '<p>Charts of sales, joy and customers appear here after two months.</p>'}
         <h3>Club ranking</h3><table>${G.ranking(s).map((c, i) => `<tr class="${c.ours ? 'ours' : ''}"><td>${i + 1}. ${c.name}</td><td>${c.score}</td></tr>`).join('')}</table><p>Results are announced at the end of each February.</p>`;
     },
-    menu: () => `<h2>Menu</h2><div class="row"><div><b>Free build</b><small>Everything unlocked, no costs, all land. Turning it off keeps the land and unlocks.</small></div>${button('sandbox', s.sandbox ? 'Turn off' : 'Turn on')}</div><div class="row"><div><b>Sound</b></div>${button('sound', sound ? 'Turn off' : 'Turn on')}</div><div class="row"><div><b>Start again</b><small>Deletes course ${slot + 1}.</small></div>${button('fresh', 'New course')}</div>
+    menu: () => `<h2>Menu</h2>${window.webkit?.messageHandlers?.bellwickExit ? `<div class="row"><div><b>Return to Clubhouse</b><small>Save course ${slot + 1} and leave Bellwick.</small></div>${button('exit', 'Exit')}</div>` : ''}
+      <h3>Settings</h3><div class="row"><div><b>Sound</b></div>${button('sound', sound ? 'Turn off' : 'Turn on')}</div>
+      <div class="row"><div><b>Developer speeds</b><small>Add 3x and 8x to the time controls.</small></div>${button('devspeed', developerSpeeds ? 'Turn off' : 'Turn on')}</div>
+      <div class="row"><div><b>Free build</b><small>Everything unlocked, no costs, all land. Turning it off keeps the land and unlocks.</small></div>${button('sandbox', s.sandbox ? 'Turn off' : 'Turn on')}</div><div class="row"><div><b>Start again</b><small>Deletes course ${slot + 1}.</small></div>${button('fresh', 'New course')}</div>
       <h3>Your courses</h3>${[0, 1, 2].map((n) => { const q = n === slot ? s : G.restore(read(slotKey(n)) || ''); return `<div class="row"><div><b>Course ${n + 1}</b><small>${q ? `${G.siteOf(q).name} · ${q.holes.length} hole${q.holes.length > 1 ? 's' : ''} · ${'★'.repeat(q.rank) || 'no stars'} · year ${Math.floor(q.month / 12) + 1}` : 'Empty'}</small></div>${n === slot ? '<small>Open now</small>' : button(`slot:${n}`, q ? 'Open' : 'Start here', 'go')}</div>`; }).join('')}<div class="row"><div><b>Found a sister club</b><small>A new club in another place, paid for by this one: ${gold(G.SISTER.money)} G and ${G.hearts(G.SISTER.hearts)}</small></div>${button('sister', s.rank < 5 ? 'Needs ★★★★★' : 'Choose a place', 'go', s.sandbox ? 'Turn off free build first' : G.sisterOff(s))}</div><div class="row"><div><b>Share</b><small>Save this course as a file, or open one from a friend.</small></div><div style="flex:none;display:grid;gap:4px">${button('download', 'Save file')}${button('upload', 'Open file')}</div></div>
-      ${phone.matches || touch ? '<h3>Touch controls</h3><p>Drag to look around. Pinch to zoom, or use + and −. Swipe the club tabs and building tools sideways for more. Tap Done to put a tool down.</p><p>While you build, one finger paints and two fingers move the map. For a hole, a shop or furniture, tap a spot to see what it costs and changes, then tap it again or press the button. Hold a button to read what it does.</p><p>In 3D, drag to aim, then pull the ball back to the gold mark and flick up. For Timing, tap to start, then tap at the gold mark for power and the red mark for accuracy. In Map view, tap Swing to start.</p><p>Your courses save automatically on this device.</p>' :
-      '<h3>Keys</h3><p>Space pauses. 1, 2 and 3 set the speed. WASD moves the view. Right-drag moves it while you build. Hold Shift and drag to fill an area. Click Area again to change its shape.</p><p>Playing golf: 1 to 5 choose a club, or A and D for the next one. V looks around, G shows the green, and H colours its slopes. Q and E walk round the course. M shows the map. R turns furniture and copies. Ctrl+Z undoes building. Esc puts a tool down.</p><p>The course saves itself in this browser.</p>'}`,
+      ${phone.matches || touch ? '<h3>Touch controls</h3><p>Drag to look around. Pinch to zoom, or use + and −. Swipe the building tools sideways for more. Tap Done to put a tool down.</p><p>While you build, one finger paints and two fingers move the map. For a hole, a shop or furniture, tap a spot to see what it costs and changes, then tap it again or press the button. Hold a button to read what it does.</p><p>In 3D, drag to aim, then pull the ball back to the gold mark and flick up. For Timing, tap to start, then tap at the gold mark for power and the red mark for accuracy. In Map view, tap Swing to start.</p><p>Your courses save automatically on this device.</p>' :
+      '<h3>Keys</h3><p>Space pauses. 1 and 2 set the speed. Developer speeds also enable 3 and 8. WASD moves the view. Right-drag moves it while you build. Hold Shift and drag to fill an area. Click Area again to change its shape.</p><p>Playing golf: 1 to 5 choose a club, or A and D for the next one. V looks around, G shows the green, and H colours its slopes. Q and E walk round the course. M shows the map. R turns furniture and copies. Ctrl+Z undoes building. Esc puts a tool down.</p><p>The course saves itself in this browser.</p>'}`,
     /** A building beside the drive, and who is using it. */
     place() {
       const id = pick.id, p = G.PROJECTS.find((q) => q.id === id), now = s.tally || {}, was = s.tallied || {}, going = s.projects[id], foot = `<div class="acts">${button('tab:projects', 'All projects')}</div>`, times = (n, one, many = `${one}s`) => `${gold(n || 0)} ${n === 1 ? one : many}`, faced = (q) => `<div class="crowd">${q.map((i) => `<button class="bare" data-do="guest:${i}" title="${GUESTS[i].name}">${face(i)}</button>`).join('')}</div>`;
@@ -387,12 +435,13 @@
     shop() { const id = G.kind(s, pick.x, pick.y), k = KINDS[id]; if (!G.building(id)) return PAGES.goals(); const shift = button(`carry:${pick.x}:${pick.y}`, `Move, ${G.moveCost(id)} G`, 'go'); if (id === 'monument') { const who = s.bronze[`${pick.x},${pick.y}`]; return `<h2>${GUESTS[who].name}</h2>${photo(who, undefined, s.month)}<p>A champion of Bellwick, in bronze. Worth ${k.scenery} scenery to any hole within three tiles. Upkeep is ${k.up} G a month.</p><div class="acts">${shift}${button(`guest:${who}`, 'Meet them')}</div>`; } if (!k.serves) return `<h2>${k.name}</h2><p>${k.hint}. Worth ${k.scenery} scenery to any hole within three tiles.</p><div class="acts">${shift}</div>`; const b = G.boost(s, pick.x, pick.y); return `<h2>${k.name}</h2>${nums(['Price', `${Math.round(k.price * b * G.prestige(s))} G`], k.shop ? ['In stock', `${Math.max(0, G.stockOf(s, pick))}/${G.SHELF}`] : ['Upkeep', `${k.up} G`], ['Combo', b > 1 ? `+${Math.round((b - 1) * 100)}%` : '–'])}<p>${k.hint}. Guests look within 16 tiles between holes. Upkeep is ${k.up} G a month.</p><div class="acts">${k.shop ? refill(pick) : ''}${shift}</div>`; },
     plot() { const no = s.plots[pick.p]; return no ? PAGES.goals() : `<h2>Land for sale</h2><p>12 × 12 tiles, enough for two or three more holes.</p>${G.beside(s, pick.p) ? `<div class="acts">${button(`buy:${pick.p}`, `Buy for ${gold(G.plotPrice(s))} G`, 'go')}</div>` : '<p class="note">It doesn’t touch our land yet. Buy the plots between first.</p>'}`; },
   };
-  let shown = '', held = false, turnedTo = '';
+  let shown = '', held = false, turnedTo = '', subsNow = '';
   function panel(force) {
     const name = pick ? pick.type : tab; $('#panel').hidden = !name || !!play;
-    for (const b of document.querySelectorAll('#tabs button')) b.classList.toggle('on', b.dataset.tab === tab && !pick);
+    const area = name && areaOf(name), subs = (AREAS[area] || []).length > 1 ? AREAS[area].map(([k, n]) => `<button data-tab="${k}" class="${k === (UNDER[name] || name) ? 'on' : ''}">${n}</button>`).join('') : ''; if (subsNow !== subs) $('#subs').innerHTML = subsNow = subs;
+    for (const b of document.querySelectorAll('#tabs button')) b.classList.toggle('on', b.dataset.area === area);
     if (!name || (held && !force)) return;
-    const html = PAGES[name](), page = pick ? Object.values(pick).join() : tab; if (page !== turnedTo) { turnedTo = page; $('#panel').scrollTop = 0; } if (html === shown) return;
+    const html = PAGES[name](), page = pick ? Object.values(pick).join() : tab; if (page !== turnedTo) { turnedTo = page; $('#page').scrollTop = 0; } if (html === shown) return;
     const focus = document.activeElement?.dataset?.do; $('#page').innerHTML = shown = html; faces($('#page')); if (focus) document.querySelector(`#page [data-do="${focus}"]`)?.focus();
   }
   function refresh() { shown = ''; buildBar(); bar(); panel(true); document.body.classList.toggle('playing', !!play); document.body.classList.toggle('fete', !!play?.fete); for (const q of ['#bar', '#purse', '#tabs', '#build', '#tip']) $(q).hidden = !!play; map(); tip(); $('#play').hidden = !play; }
@@ -402,10 +451,20 @@
     const [name, a, b, c3] = line.split(':'), id = +a; let r = null; if (sketch && !SAFE.has(name)) return grumble('Finish the sketch first: build it, or throw it away'); if (name === 'sketch') return sketching(a);
     if (name === 'hole') { open({ type: 'hole', id }); const h = s.holes.find((q) => q.id === id), [x, y] = iso(...G.pointOn(h, 0.5)); want.x = x; want.y = y; }
     else if (name === 'guest') open({ type: 'guest', i: id });
-    else if (name === 'tab') { pick = null; tab = a; }
+    else if (name === 'tab') { pick = null; tab = a; } else if (name === 'more') allJobs = !allJobs; else if (name === 'offer') return offer(a);
+    else if (name === 'build') {
+      pick = null; tab = null;
+      if (a === 'hole') { group = 'Course'; setTool('hole'); }
+      else { group = a; tool = 'look'; setTimeout(() => $(`#groups [data-group="${a}"]`)?.scrollIntoView({ block: 'nearest', inline: 'center' })); }
+      if (phone.matches) tools(true);
+    }
     else if (name === 'play') return beginRound([s.holes.find((h) => h.id === id)]);
     else if (name === 'round') return beginRound([...s.holes]);
-    else if (name === 'cut') { const [part, k, flip] = b.split('/'); remember('Green and fairway shapes'); r = G.cut(s, id, part, k, +flip); if (!r.ok) undo.pop(); } else if (name === 'greens') { remember('Green and fairway shapes'); r = G.shapeAll(s); if (!r.ok) undo.pop(); else tell('Classic shapes', `${r.count} hole${r.count > 1 ? 's' : ''} for ${gold(r.cost)} G. Undo puts them back.`); }
+    else if (name === 'cut') { const [part, k, flip] = b.split('/'); remember('Green and fairway shapes'); r = G.cut(s, id, part, k, +flip); if (!r.ok) undo.pop(); }
+    else if (name === 'greens') {
+      if (tab === 'home' && !G.todo(s).some((q) => q.act === 'greens')) return act('tab:holes');
+      remember('Green and fairway shapes'); r = G.shapeAll(s); if (!r.ok) undo.pop(); else tell('Classic shapes', `${r.count} hole${r.count > 1 ? 's' : ''} for ${gold(r.cost)} G. Undo puts them back.`);
+    }
     else if (name === 'wide') { const h = s.holes.find((q) => q.id === id); remember('Green and fairway shapes'); r = G.cut(s, id, 'fair', h.fair.k, h.fair.flip, +b); if (!r.ok) undo.pop(); } else if (name === 'page') open({ type: a }); else if (name === 'album') { shelf = id; } else if (name === 'relaydue') { r = G.relayDue(s); if (r.ok) tell('Fresh turf', `${r.count} hole${r.count > 1 ? 's' : ''} relaid for ${gold(r.cost)} G.`); } else if (name === 'autorelay') { s.autoRelay = s.autoRelay ? 0 : 1; } else if (name === 'turfby') { s.autoRelay = a === 'off' ? 0 : 1; if (s.autoRelay) s.turfBy = a; } else if (name === 'turfkeep') { s.turfKeep = id; } else if (name === 'replay') return replay(); else if (name === 'sister') return sister();
     else if (name === 'bend' || name === 'bend2') { tool = 'look'; tee = null; moving = { id, part: name }; buildBar(); } else if (name === 'straight') { remember('Bends'); r = G.bendHole(s, id, null); if (!r.ok) undo.pop(); } else if (name === 'relay') { r = G.relay(s, id); if (r.ok) tell('Fresh turf', 'Good for another fifteen months.'); }
     else if (name === 'project') { r = G.startProject(s, a); if (r.ok) tell(r.project.name, s.projects[a] ? `Work begins. ${s.projects[a]} months to go.` : 'Finished.', 'big'); } else if (name === 'fair') { r = G.holdFair(s, id); if (r.ok) { if (!G.gift(s, r.fair.id)) { save(); return fairOpen(id); } tell(`The ${r.fair.name} is on`, `${r.fair.text}. It ends with the month.`, 'big'); } }
@@ -443,6 +502,14 @@
       if (r.ok && name === 'enter') return beginRound(r.holes, r);
     } else if (name === 'sandbox') sandbox(!s.sandbox);
     else if (name === 'sound') { sound = !sound; write(`${SAVE}-sound`, sound ? 'on' : 'off'); }
+    else if (name === 'devspeed') {
+      developerSpeeds = !developerSpeeds;
+      write(`${SAVE}-developer-speeds`, developerSpeeds ? 'on' : 'off');
+      if (!developerSpeeds && speed > 2) setSpeed(1);
+    } else if (name === 'exit') {
+      if (saveNow()) window.webkit?.messageHandlers?.bellwickExit?.postMessage('exit');
+      return;
+    }
     else if (name === 'fresh') places('Start a new course?', (site) => start(G.fresh(undefined, site)), 'Keep this course', `<p><b>This deletes course ${slot + 1}, the one you have open.</b> There is no way back. The Menu also has room for two more courses.</p>`);
     if (phone.matches && moving) { pick = null; tab = null; }
     if (r && !r.ok) grumble(r.why); else if (r) beep('place');
@@ -459,7 +526,7 @@
     box.oncancel = (e) => e.preventDefault(); box.querySelector('.acts').classList.add('list');
   }
   function welcome() {
-    delete s.welcome; save(); ask('Bellwick has grown up', `<p>Running the club now takes people. You start with ${s.staff.green} greenkeeper${s.staff.green === 1 ? '' : 's'} and ${s.staff.hand} stall hand${s.staff.hand === 1 ? '' : 's'}; see the <b>Staff</b> tab.</p><p>Turf wears, shelves empty, and now and then something happens that needs your answer.</p><p>Every golfer has a talent, a taste and limits of their own. Choose one to get to know them.</p>`, [['Carry on', null, 'go']]);
+    delete s.welcome; save(); ask('Bellwick has grown up', `<p>Running the club now takes people. You start with ${s.staff.green} greenkeeper${s.staff.green === 1 ? '' : 's'} and ${s.staff.hand} stall hand${s.staff.hand === 1 ? '' : 's'}; see <b>Staff</b>, under Club.</p><p>Turf wears, shelves empty, and now and then something happens that needs your answer.</p><p>Every golfer has a talent, a taste and limits of their own. Choose one to get to know them.</p>`, [['Carry on', null, 'go']]);
   }
   /** Brings the clubhouse into view. */
   function see() { const [a, b] = G.hallSize(s); [want.x, want.y] = iso(a / 2, -b / 2); want.x += 40; want.y += 20; }
@@ -682,7 +749,7 @@
   }
   /** How the club got here, told once the fireworks are over. */
   function tale() {
-    const q = chronicle(); ask('The story of Bellwick', `${q.html}${timeline(q.marks)}<p>It is all kept in the <b>Story</b> tab. Five stars is where the long career begins: five chapters, starting with a Masters of our own. See <b>Goals</b>.</p>`, [['Keep playing', () => { tab = 'goals'; refresh(); }, 'go']]); box.querySelector('.story').classList.add('long'); box.scrollTop = 0;
+    const q = chronicle(); ask('The story of Bellwick', `${q.html}${timeline(q.marks)}<p>It is all kept in <b>Story</b>, under Club. Five stars is where the long career begins: five chapters, starting with a Masters of our own. See <b>Goals</b>, under Home.</p>`, [['Keep playing', () => { tab = 'goals'; refresh(); }, 'go']]); box.querySelector('.story').classList.add('long'); box.scrollTop = 0;
   }
   function teeOff() {
     play.mood = null; if (!play.extra) play.call = '';
@@ -1091,7 +1158,8 @@
     if (tool === 'hole') {
       if (!tee) { if (!G.owned(s, x, y) || G.building(G.kind(s, x, y)) || G.pinned(s, x, y)) return grumble('The tee needs clear land you own'); tee = [x, y]; beep('place'); return tip(); }
       remember('New holes'); const r = G.addHole(s, tee, [x, y]); if (!r.ok) { undo.pop(); return grumble(r.why); }
-      tee = null; tool = 'look'; beep('place'); open({ type: 'hole', id: s.holes.at(-1).id }); refresh(); return save();
+      tee = null; tool = 'look'; if (phone.matches && toolsOpen()) tools(false);
+      beep('place'); open({ type: 'hole', id: s.holes.at(-1).id }); refresh(); return save();
     }
     const [pa, pb] = toView(...point), from = fromView(pa + 0.45, pb + 0.45).map(Math.floor);
     if (tool === 'carry') { const item = G.itemAt(s, ...from) || G.itemAt(s, x, y), spot = [from, [x, y]].find((q) => G.inside(...q) && G.building(G.kind(s, ...q))); if (item) return act(`shift:${s.hall.items.indexOf(item)}`); if (spot) return act(`carry:${spot[0]}:${spot[1]}`); return grumble('There’s nothing to move there'); }
@@ -1118,7 +1186,7 @@
     if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); if (!play) { undoLast(); save(); } return; } if (e.ctrlKey || e.metaKey) return;
     if ((k === ' ' || k === 'enter') && !typing && !e.repeat) { e.preventDefault(); return play ? tap() : k === ' ' && setSpeed(speed ? 0 : 1); }
     if (play) { if (k === '+' || k === '=') zoom(1); if (k === '-') zoom(-1); if (k === 'a') swap(-1); if (k === 'd') swap(1); if (k >= '1' && k <= '5') take(+k - 1); if (k === 'v') gaze(eyes ? null : 'ball'); if (k === 'g') gaze(eyes?.at === 'green' ? null : 'green'); if (k === 'h') slopes(); if (k === 'escape') { if (eyes) { gaze(null); hud(); } else quit(); } if (k.startsWith('arrow')) { e.preventDefault(); keys.add(k); } return; }
-    if (k === 'escape') { if (moving || tool !== 'look') setTool('look'); else { pick = null; tab = null; panel(true); } } if (k === 'r' && (indoors() || tool === 'stamp')) spin(); if (k === 'q') look(1); if (k === 'e') look(-1); if (k === 'm') { mapOn = !mapOn; map(); } if (k === '1') setSpeed(1); if (k === '2') setSpeed(3); if (k === '3') setSpeed(8); keys.add(k);
+    if (k === 'escape') { if (moving || tool !== 'look') setTool('look'); else { pick = null; tab = null; panel(true); } } if (k === 'r' && (indoors() || tool === 'stamp')) spin(); if (k === 'q') look(1); if (k === 'e') look(-1); if (k === 'm') { mapOn = !mapOn; map(); } if (['1', '2', '3', '8'].includes(k)) setSpeed(+k); keys.add(k);
   });
   addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase())); addEventListener('blur', () => keys.clear());
   function spin() { if (tool === 'stamp') { stamp = G.turned(stamp); beep('place'); return tip(); } turn = turn ? 0 : 1; beep('place'); tip(); }
@@ -1131,7 +1199,10 @@
     if (!G.settled()) return; toMap = G.chart($('#chart'), w, cam, size, lens); // while the land is still being painted, the last picture stays
   }
   { const c = $('#chart'), go = (e) => { if (!e.buttons || !toMap) return; const r = c.getBoundingClientRect(); [want.x, want.y] = toMap(((e.clientX - r.left) * c.width) / r.width, ((e.clientY - r.top) * c.height) / r.height); map(); }; c.addEventListener('pointerdown', (e) => { c.setPointerCapture(e.pointerId); go(e); }); c.addEventListener('pointermove', go); }
-  const setSpeed = (n) => { speed = n; bar(); };
+  const setSpeed = (n) => {
+    if (![0, 1, 2].includes(n) && !(developerSpeeds && [3, 8].includes(n))) return;
+    speed = n; bar();
+  };
   const toolsOpen = () => $('#buildToggle').ariaExpanded === 'true';
   function tools(open) {
     $('#buildToggle').ariaExpanded = String(open);
@@ -1153,13 +1224,14 @@
   document.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) { const q = touch && e.target.closest('[title]:not(canvas)'); if (q) note(q); return; } const d = b.dataset;
     if (d.scale) return scaleMap(+d.scale);
-    if (phone.matches && (d.tab || b.id === 'fold' || d.do === 'sketch:start')) {
+    if (phone.matches && (d.area || d.tab || b.id === 'fold' || d.do === 'sketch:start')) {
       tools(false);
       if (b.id !== 'fold') { mapOn = false; map(); }
     }
     if (b.id === 'area') { area = { false: 'natural', natural: 'round', round: 'square', square: false }[area]; if (area && !paintable()) { tool = 'fairway'; group = 'Course'; moving = null; } buildBar(); } else if (b.id === 'left') look(1); else if (b.id === 'right') look(-1); else if (b.id === 'fold') { mapOn = !mapOn; map(); } else if (d.lens) { lens = lens === d.lens ? null : d.lens; map(); }
     else if (d.show) show(d.show); else if (d.big) bigBoard();
-    else if (d.do) act(d.do); else if (d.tool) { setTool(d.tool); if (d.tool === 'undo') save(); } else if (d.unlock) offer(d.unlock); else if (d.group) { group = d.group; if (KINDS[tool] && KINDS[tool].group !== group) tool = 'look'; if (b.classList.contains('in')) { const [u, v] = App.toScreen(G.hallSize(s)[0] / 2, -G.hallSize(s)[1] / 2); if (u < 100 || v < 100 || u > innerWidth - 100 || v > innerHeight - 220) see(); } buildBar(); } else if (d.speed) setSpeed(+d.speed); else if (d.tab) { const same = tab === d.tab && !pick; pick = null; tab = same ? null : d.tab; panel(true); }
+    else if (d.do) act(d.do); else if (d.tool) { setTool(d.tool); if (d.tool === 'undo') save(); } else if (d.unlock) offer(d.unlock); else if (d.group) { group = d.group; if (KINDS[tool] && KINDS[tool].group !== group) tool = 'look'; if (b.classList.contains('in')) { const [u, v] = App.toScreen(G.hallSize(s)[0] / 2, -G.hallSize(s)[1] / 2); if (u < 100 || v < 100 || u > innerWidth - 100 || v > innerHeight - 220) see(); } buildBar(); } else if (d.speed) setSpeed(+d.speed); else if (d.tab) { pick = null; tab = d.tab; panel(true); }
+    else if (d.area) { const same = areaOf(pick?.type || tab) === d.area; pick = null; tab = same ? null : AREAS[d.area][0][0]; panel(true); }
     else if (b.id === 'shut') { pick = null; tab = null; panel(true); } else if (d.club) take(+d.club); else if (b.id === 'look') gaze('ball'); else if (b.id === 'heat') slopes(); else if (d.gaze) { gaze(d.gaze === 'back' ? null : d.gaze); hud(); } else if (d.range) setRange(d.range); else if (d.zoom) zoom(+d.zoom); else if (d.way) { how = d.way; write(`${SAVE}-swing`, how); hud(); } else if (b.id === 'dim') { gaze(null); deep = !deep; write(`${SAVE}-flat`, deep ? 'off' : 'on'); if (deck) deck.cut(); frame(); cam.x = want.x; cam.y = want.y; hud(); } else if (b.id === 'quit') quit(); else if (b.id === 'spin') spin();
     if (!box.open && !b.closest('#panel')) view.focus({ preventScroll: true });
   });
@@ -1218,9 +1290,9 @@
   }
   addEventListener('pagehide', save);
   document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
-  globalThis.App = { save, look, get lens() { return lens; }, get stamp() { return stamp; }, get sketch() { return sketch; }, places, get tool() { return tool; }, get s() { return s; }, get w() { return w; }, get play() { return play; }, cam, want, act, tap, swing, hit, get deck() { return deck; }, tell, start, setTool, toScreen: (x, y, z = 0) => { const [a, b] = iso(x, y, z); return [(a - cam.x) * cam.z + size[0] / 2, (b - G.rise(s, x, y) - cam.y) * cam.z + size[1] / 2]; } };
+  globalThis.App = { save, saveNow, look, get lens() { return lens; }, get stamp() { return stamp; }, get sketch() { return sketch; }, places, get tool() { return tool; }, get s() { return s; }, get w() { return w; }, get play() { return play; }, cam, want, act, tap, swing, hit, get deck() { return deck; }, tell, start, setTool, toScreen: (x, y, z = 0) => { const [a, b] = iso(x, y, z); return [(a - cam.x) * cam.z + size[0] / 2, (b - G.rise(s, x, y) - cam.y) * cam.z + size[1] / 2]; } };
   if (phone.matches) mapOn = false;
-  if (!phone.matches && (!read(slotKey(slot)) || !s.month && !s.clock)) tab = 'goals';
+  tab = 'home';
   refresh(); faces(document); document.fonts?.load('20px "Jersey 15"'); requestAnimationFrame(loop);
   if (!read(`${SAVE}-met`)) { write(`${SAVE}-met`, '1'); ask('Welcome to Bellwick', '<canvas class="face" data-face="0"></canvas><canvas class="face" data-face="1"></canvas><canvas class="face" data-face="2"></canvas><canvas class="face" data-face="3"></canvas><p>One plain hole, four loyal golfers, and land enough for eighteen. <b>Build</b> holes, dress them, look after the people who come, and <b>play</b> every hole you make.</p><h3>Where will it be?</h3>' + cards(), [['Try a few shots first', () => { settleIn(); practise(); }], ['Start building', () => settleIn(), 'go']]); choosing(); }
   /** The first choice of all: a place. Nothing has been built yet, so a fresh one can take its place. */

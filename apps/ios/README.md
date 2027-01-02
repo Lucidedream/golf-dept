@@ -305,7 +305,8 @@ portraits and outfits without changing the app icons.
 to test a planner branch in Clubhouse Preview without copying the game into Swift.
 
 Open **Clubhouse → Play Bellwick** to build and run a club or play a hole
-in full screen. Tap **×** in the top corner to return to Clubhouse.
+in full screen. Tap the **Save** disk in the top corner to save the current club and keep playing.
+Use **Menu → Exit** to save and return to Clubhouse.
 The app bundles `apps/planner` as the `planner` folder and runs it offline in
 WebKit. The game uses its own three local save slots, not the scorecard,
 course library or X4 sync. The club autosaves once a minute,
