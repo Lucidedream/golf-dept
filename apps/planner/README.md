@@ -18,6 +18,10 @@ clock so you can try things out and only pay if you keep them.
 The land is 60 × 60 tiles in 25 plots. You start with four and buy outwards from there. Clubs saved on the older, smaller
 land keep everything and get the new plots around it.
 
+**Running the club:** *Home* lists what needs doing, most pressing first, with a button that does it or takes you there, and how close the next
+star is. The number on Home counts what is going wrong now. Everything else is in four places: *Course* (holes, combos, projects), *Club* (clubhouse,
+staff, books, story), *People* (customers, promotion, festivals) and *Play* (your holes, contests, Azalea Hollow). What counts as needing doing is decided in `todo.js`.
+
 **Playing a hole:** there are five clubs: driver, wood, iron, wedge and putter. The right one is picked for the distance; tap another, or press 1 to 5,
 to change it. Each covers a range of yards, and how far you pull sets the distance. Scroll, or press + and −, to zoom. Rough, sand and trees make
 a shot less certain: it can come out long or short, drift off line, and spin or bend less. Long clubs suffer most.
@@ -38,7 +42,7 @@ sand, further when it’s hot or frosty, and much less after rain. `bounce` in `
 blue is low, red is high, and the small map shows the same.
 
 **On a phone** the layout comes from `phone.css`. One finger looks around or paints, two fingers move and zoom the map. Tap *Build* for the
-tools and swipe the office tabs sideways. For a hole, a shop or furniture, the first tap shows what it costs and changes, and the second
+tools. The places run along the bottom, and step aside while the tools are open. For a hole, a shop or furniture, the first tap shows what it costs and changes, and the second
 tap or the green button pays for it. Hold a button to read what it does.
 
 **The iOS app** runs this folder as it is, so change the game here and not in the app. It relies on `App.save()`, on `bellwickExport` for
@@ -72,6 +76,7 @@ for a private match, and each year ends with a front page and an awards evening.
 | `plan.js` | Area painting, copies, moving buildings, hole names and order, heatmap data |
 | `town.js` | The customer base: six groups of townsfolk, hole styles, invitations and word of mouth |
 | `people.js` | The 14 club golfers: talents, limits, tastes, wishes, training |
+| `todo.js` | What Home suggests, and how close the next star is |
 | `manage.js` | Staff, wages, worn turf, shop stock and events |
 | `hall.js` | The clubhouse: furniture, prices, sizes, doors and combos |
 | `ball.js` | Clubs, lies, ball flight, putting and the computer golfers |

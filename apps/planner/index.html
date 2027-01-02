@@ -29,11 +29,10 @@
 </div>
 
 <nav id="tabs" aria-label="Club office">
-  <button data-tab="goals">Goals</button><button data-tab="club">Clubhouse</button><button data-tab="staff">Staff</button><button data-tab="holes">Holes</button><button data-tab="members">Customers</button>
-  <button data-tab="promote">Promote</button><button data-tab="projects">Projects</button><button data-tab="contests">Contests</button><button data-tab="combos">Combos</button>
-  <button data-tab="books">Books</button><button data-tab="story">Story</button><button data-tab="menu">Menu</button>
+  <button data-area="home"><canvas data-badge="home"></canvas>Home<i id="due" hidden></i></button><button data-area="course"><canvas data-badge="flag"></canvas>Course</button><button data-area="club"><canvas data-badge="hall"></canvas>Club</button>
+  <button data-area="people"><canvas data-badge="folk"></canvas>People</button><button data-area="play"><canvas data-badge="cup"></canvas>Play</button><button data-area="menu"><canvas data-badge="menu"></canvas>Menu</button>
 </nav>
-<aside id="panel" hidden><button id="shut" aria-label="Close panel">×</button><div id="page"></div></aside>
+<aside id="panel" hidden><header><nav id="subs" aria-label="Pages"></nav><button id="shut" aria-label="Close panel">×</button></header><div id="page"></div></aside>
 <div id="news" role="status"></div>
 
 <div id="map" hidden>
@@ -103,6 +102,7 @@
 <script src="range.js"></script>
 <script src="azalea.js"></script>
 <script src="legacy.js"></script>
+<script src="todo.js"></script>
 <script src="golfers.js"></script>
 <script src="pixel.js"></script>
 <script src="hallart.js"></script>

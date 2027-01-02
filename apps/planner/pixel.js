@@ -176,6 +176,12 @@
   const skyIcon = (k) => bake(`sky${k}`, () => new Px(12, 12, 1, 1).rows(SKY[k], 0, 0).outline());
   const ball = () => bake('ball', () => new Px(7, 7, 3, 5).rect(-2, -4, 5, 5, INK).rect(-1, -5, 3, 7, INK).rect(-1, -4, 3, 5, '#ffffff').rect(-2, -3, 5, 3, '#ffffff').rect(0, -1, 2, 1, '#b9c4cb'));
   const ICONS = {
+    home: ['....kk....', '...krrk...', '..krrrrk..', '.krrrrrrk.', 'krrrrrrrrk', 'kkwwwwwwkk', '.kwwkkwwk.', '.kwkNNkwk.', '.kwkNNkwk.', '.kkkkkkkk.'],
+    flag: ['..kkk.....', '..krrkk...', '..krrrrk..', '..krrrrrk.', '..krrrkk..', '..kkkk....', '..k.......', '.gkggggg..', 'gGGGGGGGGg', '.gggggggg.'],
+    hall: ['...kkkk...', '.kkGGGGkk.', 'kGGGGGGGGk', 'kggggggggk', 'kkkkkkkkkk', '.kwkwwkwk.', '.kwkwwkwk.', '.kwkwwkwk.', 'kcccccccck', 'kkkkkkkkkk'],
+    folk: ['..kkk.kk..', '.kooOkoOk.', '.kooOkoOk.', '.kooOkoOk.', '..kkkkkk..', '.krrrkbbk.', 'krrrRkbbBk', 'krrrRkbbBk', 'kkkkkkkkkk', '..........'],
+    cup: ['.kkkkkkkk.', 'kkywyyyrkk', 'k.kwyyrk.k', 'kkkwyyrkkk', '..kyyyrk..', '...kyrk...', '....kk....', '...kyrk...', '..kNNNNk..', '..kkkkkk..'],
+    menu: ['..........', '.kkkkkkkk.', '.kwwwwwwk.', '.kkkkkkkk.', '.kwwwwwwk.', '.kkkkkkkk.', '.kwwwwwwk.', '.kkkkkkkk.', '..........', '..........'],
     coin: ['..kkkkkk..', '.kyyyyyyk.', 'kyywwyyyrk', 'kywykkkyrk', 'kyykyyyyrk', 'kyykykkyrk', 'kyykyykyrk', 'kyyykkyyrk', '.krrrrrrk.', '..kkkkkk..'],
     heart: ['.kkk..kkk.', 'krrrkkrrrk', 'krwwrrrrrk', 'krwrrrrrrk', 'krrrrrrrRk', '.krrrrrRk.', '..krrrRk..', '...krRk...', '....kk....', '..........'],
     cap: ['...kkkk...', '..krrrrkk.', '.krrwrrrrk', '.krrrrrrrk', 'kkRRRRRRRk', 'kwwwwwwkk.', '.kkkkkkk..', '..........', '..........', '..........'],
