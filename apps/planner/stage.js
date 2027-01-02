@@ -301,7 +301,7 @@
       now = look3.use('solid', ...sets); for (const [id, list] of Object.entries(marks)) { const seen = list.filter((q) => (q.x - view.eye[0]) * view.f[0] + (q.z - view.eye[2]) * view.f[2] > -3); if (!seen.length) continue; if (id === 'boat') { copies(model('far boat', FAR.boat), seen.map((q) => ({ ...q, y: q.y + Math.sin(time * 0.9 + q.x) * 0.03, turn: q.turn + Math.sin(time * 0.35 + q.z) * 0.12 }))); continue; } copies(model(`far ${id}`, FAR[id]), seen); if (id === 'windmill') { const a = time * 0.5, c = Math.cos(a), n = Math.sin(a); copies(model('far sails', FAR.sails), seen, new Float32Array([c, n, 0, 0, -n, c, 0, 0, 0, 0, 1, 0, 0, 1.72, 0.6, 1])); } }
     }
     /** Flashes of light: the path of the club, the strike, and where the ball comes down. */
-    const swish = []; function lights(e, K, ground, time) {
+    const STILL = matchMedia('(prefers-reduced-motion: reduce)').matches, swish = []; function lights(e, K, ground, time) {
       const at = e.at, from = e.from, flash = (p, r, k, points = 0) => { const n = points ? points * 2 : 20; for (let i = 0; i < n; i++) { const P = (j) => { const a = (j / n) * TAU + 0.4, q = points && j % 2 ? r * 0.22 : r; return p.map((v, m) => v + (view.r[m] * Math.cos(a) + view.u[m] * Math.sin(a)) * q); }; flatList.push(...p, ...k, ...P(i), k[0], k[1], k[2], 0, ...P(i + 1), k[0], k[1], k[2], 0); } };
       const hoop = ([x, y], r, w, k) => { const a = ring(x, y, Math.max(0.001, r - w), ground, K * 0.03), b = ring(x, y, r, ground, K * 0.03), c = ring(x, y, r + w, ground, K * 0.03), o = [k[0], k[1], k[2], 0]; for (let i = 0; i < a.length; i++) { const j = (i + 1) % a.length; for (const q of [a, c]) flatList.push(...q[i], ...o, ...b[i], ...k, ...q[j], ...o, ...q[j], ...o, ...b[i], ...k, ...b[j], ...k); } };
       if (e.shot && !e.putt && view.club && at > -7 && at < 9) { swish.push([time, view.club]); while (swish.length && time - swish[0][0] > 0.11) swish.shift(); if (swish.length > 2 && (e.full?.down > 0.45 || at >= 0)) { const pts = [], N2 = swish.length - 1; for (let i = 0; i < N2; i++) { const [a, b, c, d] = [-1, 0, 1, 2].map((k) => swish[clamp(i + k, 0, N2)][1]); for (let t = 0; t < 1; t += 0.25) pts.push(b.map((v, m) => 0.5 * (2 * v + (c[m] - a[m]) * t + (2 * a[m] - 5 * v + 4 * c[m] - d[m]) * t * t + (3 * v - a[m] - 3 * c[m] + d[m]) * t * t * t))); } ribbon(pts, K * 0.16, [1, 0.97, 0.8, 0.42 * clamp(1.5 - at / 6, 0, 1)]); } } else swish.length = 0;
@@ -397,7 +397,11 @@
         flush(); if (rich) { streak(trail, (p) => girth(p) * 2.4, [hue[0], hue[1], hue[2], 0.3]); flush(true); }
       }
       player(); lights(e, K, ground, time); gl.bindVertexArray(null);
-      if (own) { const c = view.cut?.hard && view.cut; last.end({ range: [0.02, 420], focus: c ? Math.hypot(c.about[0] - view.eye[0], ground(...c.about) + K * 0.5 - view.eye[1], c.about[1] - view.eye[2]) : 1, blur: c ? { strike: 9, face: 11, green: 5 }[c.id] * h / 900 : 0 }); }
+      // On the wind: only when you stand to the ball or in a close-up of the golfer, never where it could be taken for the ball
+      const aiming = !e.putt && !e.eyes && !e.ball && !e.mood, close4 = ['strike', 'face'].includes(view.cut?.id); view.air = e.rich !== false && !STILL && (aiming || close4) && e.cover < 0.8 ? look3.motes([light], { season: b.coat.season, snow: b.coat.snow, wind: e.wind || [0, 0], dt, scale: h / view.t }) : 0; gl.bindVertexArray(null);
+      // The hills beyond the hole go a little soft while you aim. The first thing to go when a device can't keep up
+      view.haze = own && extras > 1 && !view.cut?.hard ? lerp(view.haze || 0, aiming ? 1 : 0, 1 - Math.exp(-dt * 6)) : 0;
+      if (own && view.haze > 0.08 && !view.cut?.hard) last.end({ range: [0.02, 420], past: Math.max(12, pinDistance * 1.35), blur: 1.9 * view.haze * h / 900 }); else if (own) { const c = view.cut?.hard && view.cut; last.end({ range: [0.02, 420], focus: c ? Math.hypot(c.about[0] - view.eye[0], ground(...c.about) + K * 0.5 - view.eye[1], c.about[1] - view.eye[2]) : 1, blur: c ? { strike: 9, face: 11, green: 5 }[c.id] * h / 900 : 0 }); }
     }
 
     /** The hole from above, turned so that play runs up the picture. Returns how to read a point on it. */
