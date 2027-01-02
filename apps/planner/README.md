@@ -1,8 +1,10 @@
 # Bellwick Course Planner
 
-A golf course management game for the browser, and a place to try ideas before
-they go into the iOS app. Build holes, look after guests, earn stars, and play
-every hole you build. It needs no install or build step.
+The browser and **Clubhouse → Play Bellwick** on iPhone run the same game from
+this folder. Build holes, look after guests, earn stars, and play every hole
+you build. The browser version needs no install or build step.
+
+**Contributors:** [Develop on Windows and test on iPhone](../../docs/golf/BELLWICK-WORKFLOW.md).
 
 **Play:** open `index.html` in Edge or Chrome. The course saves itself in that browser.
 
@@ -59,7 +61,8 @@ for a private match, and each year ends with a front page and an awards evening.
 | `groundsart.js` | The grandstand, museum, golf school, guest rooms and building sites |
 | `stage.js` | The course, golfers and camera in 3D. It only draws: shots come from `ball.js` |
 | `draw.js` | Ground textures, seasons, the scene from four sides, the map and heatmaps |
-| `app.js` | Mouse, keys, panels, saving and the swing meter |
+| `index.html`, `style.css`, `phone.css` | Shared controls, desktop styling and phone layouts in both orientations |
+| `app.js` | Touch, mouse, keys, panels, saving and swing controls |
 | `test.cjs` | Rule checks that need no browser: `node test.cjs`, or `node test.cjs 1/4` for the first quarter |
 
 Guests, contest rivals and you all use the same ball physics. A tile is 30 yards, and a

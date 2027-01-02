@@ -301,6 +301,9 @@ portraits and outfits without changing the app icons.
 
 ## Bellwick Golf Club
 
+**Contributors:** follow the [shared Bellwick development workflow](../../docs/golf/BELLWICK-WORKFLOW.md)
+to test a planner branch in Clubhouse Preview without copying the game into Swift.
+
 Open **Clubhouse → Play Bellwick** to build and run a club or play a hole
 in full screen. Tap **×** in the top corner to return to Clubhouse.
 The app bundles `apps/planner` as the `planner` folder and runs it offline in
